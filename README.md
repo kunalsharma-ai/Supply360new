@@ -37,7 +37,16 @@ S360_ADMIN_PASSWORD='a-long-password-1' pnpm --filter @s360/api tenant:create \
   --slug acme --name "Acme Research" --admin-email you@acme.example --admin-name "Your Name"
 ```
 
-Everything in containers: `docker compose --profile app up --build`.
+Everything in containers: `docker compose --profile app up --build`. There, `tenant:create` takes the admin password
+from `S360_ADMIN_PASSWORD` in `.env`; to type one instead, leave that line out of `.env` and run
+`docker compose exec -it api node dist/scripts/create-tenant.js …`.
+
+Forgot a password, locked out, or lost the authenticator? Reset it from the server (asks for the new password, ends
+the user's sessions; `--reset-mfa` makes them enrol a new authenticator):
+
+```bash
+docker compose exec -it api node dist/scripts/reset-password.js --tenant acme --email you@acme.example [--reset-mfa]
+```
 
 ## Tests
 

@@ -47,7 +47,7 @@ async function axe(label) {
         (v) =>
           `${v.id}(${v.nodes.length}): ${v.nodes
             .slice(0, 3)
-            .map((n) => n.target.join(' '))
+            .map((n) => `${n.target.join(' ')} [${(n.failureSummary ?? '').replace(/\s+/g, ' ').trim()}]`)
             .join(' ; ')}`,
       );
   });
