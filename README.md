@@ -113,6 +113,10 @@ fieldwork reads (Phase 5).
 - **Signed webhooks**: `POST /api/v1/webhooks/samptrek/:tenant/:connection`, verified with SampTrek's
   `X-Projexa-Signature` (HMAC-SHA256 of `{timestamp}.{raw body}`, ±300 s). One inbox row per event id, so duplicates are
   counted and never reprocessed. Bad signatures are counted, not stored.
+- **Secrets from SampTrek**: SampTrek draws its own webhook secret and its own vendor callback secret, so a LIVE
+  connection takes both pasted on its card (`PUT /sources/:id/webhook-secret`, `PUT /sources/:id/callback-secret`).
+  The webhook secret is SampTrek's `whsec_…` from Settings → Developers → Webhooks; the callback secret is on the
+  Supply360 vendor's page in SampTrek (**Show secret**). The secret Supply360 draws is used only by FIXTURE.
 - **Versions**: a new project version is kept whenever the agreed content changes; progress counters update in place.
   Prices, other vendors' links and e-mail addresses are dropped on the way in.
 - **Lifecycle**: `imported → ready → live ⇄ paused → closed`. SampTrek always wins: HOLD forces `source_hold`, CLOSED

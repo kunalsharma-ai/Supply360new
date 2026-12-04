@@ -403,3 +403,27 @@ describe('LIVE connection over HTTP', () => {
     expect(retry.body.status).toBe('failed');
   });
 });
+
+describe("SampTrek's own webhook secret", () => {
+  it('takes the secret SampTrek drew, after which only it verifies deliveries', async () => {
+    const theirs = `whsec_${randomBytes(18).toString('base64url')}`;
+    const { agent: viewer } = await signIn(h, 'acme', 'viewer@acme.example.invalid');
+    expect(
+      (await viewer.put(`/api/v1/sources/${source.id}/webhook-secret`).set(csrf).send({ secret: theirs })).status,
+    ).toBe(403);
+    expect(
+      (await admin.put(`/api/v1/sources/${source.id}/webhook-secret`).set(csrf).send({ secret: 'short' })).status,
+    ).toBe(400);
+    const r = await admin.put(`/api/v1/sources/${source.id}/webhook-secret`).set(csrf).send({ secret: theirs });
+    expect(r.status).toBe(200);
+    const [row] = await db<{ s: string }>('select webhook_secret_sealed s from source_connections where id = $1', [
+      source.id,
+    ]);
+    expect(row!.s).not.toContain(theirs);
+    expect((await deliver(envelope('evt_old_secret', 'fx-prj-10001', 'LIVE'))).status).toBe(401);
+    const ok = await deliver(envelope('evt_their_secret', 'fx-prj-10001', 'LIVE'), theirs);
+    expect(ok.status).toBe(200);
+    expect(JSON.stringify((await admin.get('/api/v1/sources')).body)).not.toContain(theirs);
+    source.webhookSecret = theirs;
+  });
+});
