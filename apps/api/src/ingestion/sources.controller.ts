@@ -1,5 +1,5 @@
-import { Body, Controller, Get, HttpCode, Inject, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
-import { SampTrekProjectStatus, SourceConnectionCreate } from '@s360/contracts';
+import { Body, Controller, Get, HttpCode, Inject, Param, ParseUUIDPipe, Patch, Post, Put, Query } from '@nestjs/common';
+import { SampTrekProjectStatus, SourceConnectionCreate, WebhookSecret } from '@s360/contracts';
 import { inboundEvents, sourceConnections, withTenant, type Db } from '@s360/db';
 import { randomBytes } from 'node:crypto';
 import { and, desc, eq, lt, or, sql } from 'drizzle-orm';
@@ -152,6 +152,30 @@ export class SourcesController {
       });
     });
     return { webhookSecret: secret };
+  }
+
+  /** Takes the secret SampTrek drew for its webhook endpoint, replacing the one Supply360 drew. */
+  @Put(':id/webhook-secret')
+  @HttpCode(200)
+  @RequirePermissions('integrations.manage')
+  async setWebhookSecret(
+    @Ctx() ctx: RequestContext,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodPipe(WebhookSecret)) body: WebhookSecret,
+  ) {
+    await this.load(ctx, id);
+    await withTenant(this.db, ctx.tenantId, async (tx) => {
+      await tx
+        .update(sourceConnections)
+        .set({ webhookSecretSealed: this.ingestion.sealer.seal(body.secret, secretContext(id)) })
+        .where(eq(sourceConnections.id, id));
+      await this.audit.write(tx, actorOf(ctx), {
+        action: 'source.webhook_secret_set',
+        targetType: 'source_connection',
+        targetId: id,
+      });
+    });
+    return { ok: true };
   }
 
   @Post(':id/sync')

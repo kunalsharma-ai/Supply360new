@@ -24,6 +24,7 @@ import {
   UserStatusUpdate,
   UserSummary,
   CallbackSecret,
+  WebhookSecret,
   FlagReview,
   RecontactRequest,
   ReinviteRequest,
@@ -198,6 +199,9 @@ export function buildOpenApi() {
       '/sources/{id}/callback': { get: op('SampTrek S2S callback URL template for the vendor', 'integrations.read') },
       '/sources/{id}/callback-secret': {
         put: op("Set SampTrek's vendor callback secret", 'integrations.manage', CallbackSecret),
+      },
+      '/sources/{id}/webhook-secret': {
+        put: op('Set the signing secret SampTrek drew for its webhook endpoint', 'integrations.manage', WebhookSecret),
       },
       '/sampintel/connection': {
         get: op('SampIntel AI link (token never returned)', 'integrations.read'),

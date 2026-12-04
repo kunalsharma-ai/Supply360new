@@ -86,6 +86,13 @@ export const SourceConnectionCreate = z
   });
 export type SourceConnectionCreate = z.infer<typeof SourceConnectionCreate>;
 
+/**
+ * The signing secret SampTrek showed when its webhook endpoint for Supply360 was added (Settings → Developers →
+ * Webhooks). SampTrek draws the secret itself and cannot take one from Supply360, so it is pasted here.
+ */
+export const WebhookSecret = z.object({ secret: z.string().trim().min(16).max(200) });
+export type WebhookSecret = z.infer<typeof WebhookSecret>;
+
 export const EntryLinkApproval = z.object({
   /**
    * The live entry link SampTrek gave Supply360 as a vendor, e.g. https://samptrek.example/s/Ab12Cd34?uid=[UID].

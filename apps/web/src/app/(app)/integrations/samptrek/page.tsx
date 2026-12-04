@@ -46,7 +46,8 @@ export default function SampTrekPage() {
     mutationFn: (body: unknown) => api<Connection & { webhookSecret: string }>('/sources', { method: 'POST', body }),
     onSuccess: (c) => {
       setAdding(false);
-      setSecret(c.webhookSecret);
+      // A LIVE connection takes SampTrek's own webhook secret (pasted on the card), so this one is never used there.
+      if (c.mode === 'fixture') setSecret(c.webhookSecret);
       refresh();
     },
     onError: (e) => toast.error(errMsg(e)),
@@ -70,6 +71,15 @@ export default function SampTrekPage() {
   const rotate = useMutation({
     mutationFn: (id: string) => api<{ webhookSecret: string }>(`/sources/${id}/rotate-secret`, { method: 'POST' }),
     onSuccess: (r) => setSecret(r.webhookSecret),
+    onError: (e) => toast.error(errMsg(e)),
+  });
+  const paste = useMutation({
+    mutationFn: ({ id, which, secret }: { id: string; which: 'webhook' | 'callback'; secret: string }) =>
+      api(`/sources/${id}/${which}-secret`, { method: 'PUT', body: { secret } }),
+    onSuccess: (_r, v) => {
+      toast.success(v.which === 'webhook' ? 'Webhook secret saved' : 'Callback secret saved');
+      refresh();
+    },
     onError: (e) => toast.error(errMsg(e)),
   });
   const simulate = useMutation({
@@ -189,10 +199,51 @@ export default function SampTrekPage() {
                     </div>
                     <p className="mt-1 text-xs text-muted">Subscribe it to {c.webhookEvents.join(', ')}.</p>
                   </div>
-                  {canManage && (
+                  {canManage && c.mode === 'fixture' && (
                     <Button size="sm" variant="ghost" onClick={() => rotate.mutate(c.id)}>
                       <KeyRound /> New signing secret
                     </Button>
+                  )}
+                  <div>
+                    <p className="text-xs font-medium text-muted">Callback URL for the Supply360 vendor in SampTrek</p>
+                    <div className="mt-1 flex items-center gap-2">
+                      <code
+                        className="min-w-0 flex-1 truncate rounded bg-surface-2 px-2 py-1 font-mono text-xs"
+                        title={c.callbackUrlTemplate}
+                      >
+                        {c.callbackUrlTemplate}
+                      </code>
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        aria-label="Copy callback URL"
+                        onClick={() => copy(c.callbackUrlTemplate)}
+                      >
+                        <Copy />
+                      </Button>
+                    </div>
+                    <p className="mt-1 text-xs text-muted">
+                      Callback secret: {c.hasCallbackSecret ? 'stored sealed' : 'missing, so callbacks are refused'}.
+                    </p>
+                  </div>
+                  {canManage && c.mode === 'live' && (
+                    <>
+                      <SecretForm
+                        id={`wh-${c.id}`}
+                        label="SampTrek webhook secret"
+                        hint="Shown once by SampTrek in Settings → Developers → Webhooks when you add the webhook URL above."
+                        placeholder="whsec_…"
+                        pending={paste.isPending}
+                        onSave={(secret) => paste.mutate({ id: c.id, which: 'webhook', secret })}
+                      />
+                      <SecretForm
+                        id={`cb-${c.id}`}
+                        label="Vendor callback secret"
+                        hint="In SampTrek, open the Supply360 vendor, press Show secret next to Callback signing secret and copy it."
+                        pending={paste.isPending}
+                        onSave={(secret) => paste.mutate({ id: c.id, which: 'callback', secret })}
+                      />
+                    </>
                   )}
                 </div>
                 <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
@@ -325,6 +376,55 @@ export default function SampTrekPage() {
         </div>
       </Dialog>
     </>
+  );
+}
+
+/** Pastes a secret SampTrek drew. Stored sealed; the field empties once saved and the secret is never shown again. */
+function SecretForm({
+  id,
+  label,
+  hint,
+  placeholder,
+  pending,
+  onSave,
+}: {
+  id: string;
+  label: string;
+  hint: string;
+  placeholder?: string;
+  pending: boolean;
+  onSave: (secret: string) => void;
+}) {
+  const [value, setValue] = useState('');
+  return (
+    <form
+      className="space-y-1"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (value.trim().length < 16) return;
+        onSave(value.trim());
+        setValue('');
+      }}
+    >
+      <Label htmlFor={id}>{label}</Label>
+      <div className="flex items-center gap-2">
+        <Input
+          id={id}
+          type="password"
+          autoComplete="off"
+          minLength={16}
+          maxLength={200}
+          required
+          value={value}
+          placeholder={placeholder}
+          onChange={(e) => setValue(e.target.value)}
+        />
+        <Button type="submit" size="sm" disabled={pending}>
+          Save
+        </Button>
+      </div>
+      <p className="text-xs text-muted">{hint}</p>
+    </form>
   );
 }
 
