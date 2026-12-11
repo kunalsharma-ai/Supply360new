@@ -11,6 +11,7 @@ import {
   MdParticipation,
   MdReleased,
   MdReservation,
+  MdSend,
 } from './types.js';
 
 const PREFIX = '/api/v1/supply360';
@@ -97,6 +98,17 @@ export class LiveMadp implements AudienceSource {
   }
   consent(refs: string[]) {
     return this.call('POST', '/consent/check', MdConsent, { refs, purpose: 'survey_invitation' });
+  }
+  /** Asks MADP to deliver invitations, reminders or reinvites. MADP checks consent and contact rules again. */
+  sendInvitations(
+    body: {
+      projectRef: string;
+      survey: { loiMinutes?: number; closesAt?: string };
+      deliveries: { invitationId: string; kind: string; channel: string; link: string }[];
+    },
+    idempotencyKey: string,
+  ) {
+    return this.call('POST', '/invitations/send', MdSend, body, idempotencyKey);
   }
   participation(events: { eventId: string; invitationId: string; event: string; occurredAt: string }[]) {
     return this.call('POST', '/participation/events', MdParticipation, { events });

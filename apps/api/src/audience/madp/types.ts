@@ -109,3 +109,18 @@ export const MdParticipation = z.looseObject({
   unknownInvitations: z.number().int(),
 });
 export type MdParticipation = z.infer<typeof MdParticipation>;
+
+/** Answer of POST /invitations/send: one result per hand-off; `paused` while MADP's sending switch is off. */
+export const MdSend = z.looseObject({
+  paused: z.boolean().default(false),
+  results: z.array(
+    z.looseObject({
+      invitationId: z.string(),
+      status: z.enum(['queued', 'refused']),
+      messageId: z.string().nullable().optional(),
+      notBefore: z.string().nullable().optional(),
+      reason: z.string().optional(),
+    }),
+  ),
+});
+export type MdSend = z.infer<typeof MdSend>;

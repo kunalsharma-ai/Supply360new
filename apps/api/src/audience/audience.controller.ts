@@ -31,7 +31,8 @@ export class AudienceController {
     private readonly audit: AuditService,
   ) {}
 
-  private view(c: AudienceConnection) {
+  private view(c: AudienceConnection, tenantSlug?: string) {
+    const base = this.env.PUBLIC_BASE_URL ?? this.env.WEB_ORIGIN;
     return {
       id: c.id,
       mode: c.mode,
@@ -43,6 +44,11 @@ export class AudienceController {
       lastCheckAt: c.lastCheckAt?.toISOString() ?? null,
       lastCheckResult: c.lastCheckResult,
       createdAt: c.createdAt.toISOString(),
+      /** Where MADP posts delivery reports for this connection (its service client's callback URL). */
+      deliveryEventsUrl:
+        c.mode === 'live' && tenantSlug
+          ? `${base}/api/v1/integrations/madp/${tenantSlug}/${c.id}/delivery-events`
+          : null,
     };
   }
 
@@ -52,7 +58,7 @@ export class AudienceController {
     const rows = await withTenant(this.db, ctx.tenantId, (tx) =>
       tx.select().from(audienceConnections).orderBy(desc(audienceConnections.createdAt)),
     );
-    return { items: rows.map((c) => this.view(c)), activeId: rows.find((c) => c.enabled)?.id ?? null };
+    return { items: rows.map((c) => this.view(c, ctx.tenantSlug)), activeId: rows.find((c) => c.enabled)?.id ?? null };
   }
 
   @Post('connections')

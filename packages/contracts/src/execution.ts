@@ -17,6 +17,9 @@ export const MODE_LABELS: Record<ExecutionMode, string> = {
 
 const hour = z.number().int().min(0).max(23);
 
+export const DeliveryChannel = z.enum(['email', 'sms']);
+export type DeliveryChannel = z.infer<typeof DeliveryChannel>;
+
 export const ExecutionPolicyUpdate = z
   .object({
     mode: ExecutionMode,
@@ -39,6 +42,8 @@ export const ExecutionPolicyUpdate = z
     escalateRefusalPercent: z.number().int().min(1).max(100),
     /** Flag a complete for review when its LOI is under this percentage of the expected LOI. Omit for no flag. */
     speederPercent: z.number().int().min(1).max(100).nullable().optional(),
+    /** How MADP delivers invitations and reminders: e-mail (default) or SMS. Contacts never leave MADP. */
+    deliveryChannel: DeliveryChannel.default('email'),
     reason: z.string().trim().min(3).max(500),
   })
   .refine((p) => p.reminderOffsetsHours.every((h, i, a) => i === 0 || h > a[i - 1]!), {
@@ -86,3 +91,43 @@ export type BatchStatus = z.infer<typeof BatchStatus>;
 
 export const InvitationStatus = z.enum(['authorized', 'sent', 'delivery_unavailable', 'clicked', 'expired']);
 export type InvitationStatus = z.infer<typeof InvitationStatus>;
+
+/**
+ * Autopilot (per project, off by default). It works on top of automatic mode: it sizes each wave from the field
+ * deadline and the cell's response rate, invites the most responsive members first, reinvites dropouts within the
+ * fixed limits (at most 3, a day apart, never after a final outcome), raises behind-schedule alerts and pauses
+ * itself when quality drops. Real members only, through MADP; it never creates respondents or answers.
+ */
+export const AutopilotPace = z.enum(['even', 'front_loaded']);
+export const AutopilotUpdate = z.object({
+  enabled: z.boolean(),
+  pace: AutopilotPace.default('even'),
+  maxWaveSize: z.number().int().min(1).max(5000).default(500),
+  excludeQualityFailPercent: z.number().int().min(1).max(100).default(50),
+  autoReinvite: z.boolean().default(true),
+  reinviteAfterHours: z.number().int().min(24).max(336).default(48),
+  behindAlertPercent: z.number().int().min(1).max(100).default(15),
+  pauseQualityPercent: z.number().int().min(1).max(100).default(20),
+  reason: z.string().trim().min(3).max(500),
+});
+export type AutopilotUpdate = z.infer<typeof AutopilotUpdate>;
+
+/** What MADP posts back about each message (contract: MADP invitations/send brief). */
+export const DELIVERY_STATUSES = ['sent', 'delivered', 'opened', 'bounced', 'complained', 'failed', 'dropped'] as const;
+export const MadpDeliveryEvents = z.object({
+  events: z
+    .array(
+      z.object({
+        eventId: z.string().regex(/^[A-Za-z0-9._:-]{6,120}$/),
+        invitationId: z.string().min(1).max(100),
+        messageId: z.string().max(200).nullable().optional(),
+        kind: z.enum(['invitation', 'reminder', 'reinvite']),
+        channel: DeliveryChannel,
+        status: z.enum(DELIVERY_STATUSES),
+        occurredAt: z.iso.datetime({ offset: true }),
+      }),
+    )
+    .min(1)
+    .max(500),
+});
+export type MadpDeliveryEvents = z.infer<typeof MadpDeliveryEvents>;

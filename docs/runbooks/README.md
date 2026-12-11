@@ -7,6 +7,7 @@
 | [incidents.md](incidents.md) | Something is wrong: triage, kill switches, communication |
 | [key-rotation.md](key-rotation.md) | Rotating the field encryption key, session secret, metrics token or integration secrets |
 | [backup-restore.md](backup-restore.md) | Taking backups, restoring, and the quarterly restore drill |
+| [madp-sending-and-autopilot.md](madp-sending-and-autopilot.md) | How invitations reach members through MADP, delivery reports, and what Autopilot does |
 
 Ground rules that hold in every runbook:
 

@@ -1,0 +1,548 @@
+import { createServer, type Server } from 'node:http';
+import { randomBytes } from 'node:crypto';
+import pg from 'pg';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { signMadp } from '../src/audience/madp/signing.js';
+import { madpConnection, prepareAudience, quotas, type Cell } from './audience-setup.js';
+import { PASSWORD, signIn, startHarness, tenant, type Harness } from './harness.js';
+
+/**
+ * MADP invitation sending (the endpoint agreed in the MADP brief), MADP's signed delivery reports, and Autopilot:
+ * paced waves, best responders first, quality pause, behind-schedule alert, automatic reinvites. A local stub
+ * stands in for MADP and verifies Supply360's signature exactly as MADP does.
+ */
+let h: Harness;
+const csrf = { 'x-s360-csrf': '1' };
+type Agent = Awaited<ReturnType<typeof signIn>>['agent'];
+let admin: Agent;
+let pid: string;
+let cells: Cell[];
+let liveId: string;
+const CLIENT = 's360_test_client';
+const SECRET = 'madp-secret-for-the-test-only-0002';
+
+const db = async <T extends pg.QueryResultRow>(q: string, p: unknown[] = []) => {
+  const c = new pg.Client({ connectionString: h.adminUrl });
+  await c.connect();
+  try {
+    return (await c.query<T>(q, p)).rows;
+  } finally {
+    await c.end();
+  }
+};
+
+/** Copies a row with some columns changed, whatever columns the table has today. */
+async function cloneRow(table: string, id: string, over: Record<string, unknown>) {
+  const cols = (
+    await db<{ c: string }>(
+      "select column_name c from information_schema.columns where table_schema = 'public' and table_name = $1 and column_name <> 'id' order by ordinal_position",
+      [table],
+    )
+  ).map((x) => x.c);
+  const params: unknown[] = [id];
+  const sel = cols.map((c) => {
+    if (!(c in over)) return `"${c}"`;
+    params.push(over[c]);
+    return `$${params.length}`;
+  });
+  const q = `insert into ${table} (${cols.map((c) => `"${c}"`).join(', ')}) select ${sel.join(', ')} from ${table} where id = $1 returning id`;
+  return (await db<{ id: string }>(q, params))[0]!.id;
+}
+
+// ── a MADP stand-in ──────────────────────────────────────────────────────────
+interface SendBody {
+  projectRef: string;
+  survey: { loiMinutes?: number; closesAt?: string };
+  deliveries: { invitationId: string; kind: string; channel: string; link: string }[];
+}
+const stub = {
+  mode: 'queue' as 'queue' | 'paused' | 'missing',
+  refuseFirst: false,
+  calls: [] as { body: SendBody; key: string | undefined; signed: boolean }[],
+};
+let server: Server;
+let port = 0;
+function startStub() {
+  server = createServer((req, res) => {
+    const chunks: Buffer[] = [];
+    req.on('data', (c) => chunks.push(c));
+    req.on('end', () => {
+      const raw = Buffer.concat(chunks).toString('utf8');
+      const path = req.url!.split('?')[0]!;
+      const sig = signMadp(
+        SECRET,
+        String(req.headers['x-madp-timestamp']),
+        String(req.headers['x-madp-nonce']),
+        req.method!,
+        path,
+        raw,
+      );
+      const signed = sig === req.headers['x-madp-signature'] && req.headers['x-madp-client'] === CLIENT;
+      if (signed && path === '/api/v1/supply360/consent/check') {
+        const { refs } = JSON.parse(raw) as { refs: string[] };
+        res.writeHead(200, { 'content-type': 'application/json' });
+        return res.end(
+          JSON.stringify({
+            purpose: 'survey_invitation',
+            results: refs.map((ref) => ({ ref, panel: 't2o', consent: 'granted', eligible: true })),
+            unknownRefs: [],
+          }),
+        );
+      }
+      if (!signed || path !== '/api/v1/supply360/invitations/send' || stub.mode === 'missing') {
+        res.writeHead(signed ? 404 : 401, { 'content-type': 'application/json' });
+        return res.end(JSON.stringify({ message: signed ? 'Not Found' : 'bad signature' }));
+      }
+      const body = JSON.parse(raw) as SendBody;
+      stub.calls.push({ body, key: req.headers['idempotency-key'] as string | undefined, signed });
+      const paused = stub.mode === 'paused';
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(
+        JSON.stringify({
+          paused,
+          results: body.deliveries.map((d) =>
+            paused
+              ? { invitationId: d.invitationId, status: 'refused', reason: 'sending_off' }
+              : stub.refuseFirst && d === body.deliveries[0]
+                ? { invitationId: d.invitationId, status: 'refused', reason: 'no_consent' }
+                : { invitationId: d.invitationId, status: 'queued', messageId: `msg-${d.invitationId}` },
+          ),
+        }),
+      );
+    });
+  });
+  return new Promise<void>((ok) =>
+    server.listen(0, '127.0.0.1', () => {
+      port = (server.address() as { port: number }).port;
+      ok();
+    }),
+  );
+}
+
+const BASE = {
+  mode: 'manual',
+  batchSize: 10,
+  dailyMax: 10_000,
+  reviewIntervalMinutes: 5,
+  quietStartHour: 0,
+  quietEndHour: 0,
+  timezone: 'UTC',
+  reminderOffsetsHours: [24],
+  allowedPanels: ['t2o'],
+  linkValidDays: 7,
+  escalateRefusalPercent: 90,
+  reason: 'test policy',
+};
+const policy = (over: Record<string, unknown> = {}) =>
+  admin
+    .put(`/api/v1/projects/${pid}/execution/policy`)
+    .set(csrf)
+    .send({ ...BASE, ...over });
+const batch = (cellId: string, size: number) =>
+  admin.post(`/api/v1/projects/${pid}/batches`).set(csrf).send({ cellId, size, reason: 'test batch' });
+const tick = () => admin.post('/api/v1/execution/tick').set(csrf).send({});
+const autopilot = (over: Record<string, unknown> = {}) =>
+  admin
+    .put(`/api/v1/projects/${pid}/autopilot`)
+    .set(csrf)
+    .send({ enabled: true, maxWaveSize: 5, reason: 'grow real completes', ...over });
+const female = () => cells.find((c) => c.name === 'Female')!;
+const male = () => cells.find((c) => c.name === 'Male')!;
+
+function report(events: Record<string, unknown>[], o: { nonce?: string; secret?: string; ts?: number } = {}) {
+  const path = `/api/v1/integrations/madp/acme/${liveId}/delivery-events`;
+  const raw = JSON.stringify({ events });
+  const ts = String(o.ts ?? Math.floor(Date.now() / 1000));
+  const nonce = o.nonce ?? randomBytes(12).toString('base64url');
+  return h.http
+    .post(path)
+    .set('content-type', 'application/json')
+    .set('x-madp-client', CLIENT)
+    .set('x-madp-timestamp', ts)
+    .set('x-madp-nonce', nonce)
+    .set('x-madp-signature', signMadp(o.secret ?? SECRET, ts, nonce, 'POST', path, raw))
+    .send(raw);
+}
+
+beforeAll(async () => {
+  await startStub();
+  h = await startHarness();
+  await tenant(h, 'acme');
+  ({ agent: admin } = await signIn(h, 'acme', 'admin@acme.example.invalid'));
+  const s = await admin
+    .post('/api/v1/sources')
+    .set(csrf)
+    .send({ kind: 'samptrek', name: 'SampTrek (FIXTURE)', mode: 'fixture', vendorCode: 'S360' });
+  await admin.post(`/api/v1/sources/${s.body.id}/sync`).set(csrf).send({ full: true });
+  pid = (await admin.get('/api/v1/projects')).body.items.find(
+    (x: { projectCode: string }) => x.projectCode === 'PRX10001',
+  ).id;
+  const d = (await admin.get(`/api/v1/projects/${pid}`)).body;
+  for (const m of d.markets)
+    await admin
+      .put(`/api/v1/projects/${pid}/markets/${m.countryCode}/entry-link`)
+      .set(csrf)
+      .send({ entryUrl: `https://st.example/s/${m.countryCode}?uid=[UID]` });
+  const act = (action: string) =>
+    admin.post(`/api/v1/projects/${pid}/lifecycle`).set(csrf).send({ action, reason: 'test' });
+  await act('mark_ready');
+  await madpConnection(admin);
+  await prepareAudience(admin, pid, 400, 120);
+  expect((await act('launch')).body.lifecycle).toBe('live');
+  cells = (await quotas(admin, pid)).cells;
+  // People are held through the FIXTURE connection; delivery goes through the newest connection: LIVE, the stub.
+  const live = await admin
+    .post('/api/v1/audience/connections')
+    .set(csrf)
+    .send({
+      name: 'MADP (LIVE stub)',
+      mode: 'live',
+      baseUrl: `http://127.0.0.1:${port}`,
+      clientId: CLIENT,
+      secret: SECRET,
+    });
+  expect(live.status).toBe(201);
+  liveId = live.body.id;
+  expect((await policy()).status).toBe(200);
+});
+afterAll(async () => {
+  await h?.close();
+  server?.close();
+});
+
+describe('sending through MADP', () => {
+  it('hands invitations to MADP signed, with the link and survey length only', async () => {
+    const before = stub.calls.length;
+    const first = await batch(female().id, 6);
+    expect(first.body).toMatchObject({ status: 'sent', sent: 6 });
+    const call = stub.calls[before]!;
+    expect(call.signed).toBe(true);
+    expect(call.key).toMatch(/^s360-send-[0-9a-f]{40}$/);
+    expect(call.body.projectRef).toBe(`s360:${pid}`);
+    expect(call.body.deliveries).toHaveLength(6);
+    for (const d of call.body.deliveries) {
+      expect(d).toMatchObject({ kind: 'invitation', channel: 'email' });
+      expect(d.link).toMatch(/\/api\/v1\/i\/acme\/[A-Za-z0-9_-]{44}$/);
+    }
+    // No MADP reference, e-mail address or name ever goes back to MADP in the hand-off.
+    expect(JSON.stringify(call.body)).not.toMatch(/@|ref_/);
+    const msg = await db<{ detail: string }>(
+      'select a.detail from delivery_attempts a join invitations i on i.id = a.invitation_id where i.batch_id = $1',
+      [first.body.id],
+    );
+    expect(msg).toHaveLength(6);
+    expect(msg.every((m) => m.detail.startsWith('msg-'))).toBe(true);
+  });
+
+  it('keeps a person MADP turns away apart and sends the rest', async () => {
+    stub.refuseFirst = true;
+    const b = await batch(male().id, 4);
+    stub.refuseFirst = false;
+    expect(b.body).toMatchObject({ status: 'sent', sent: 3 });
+    const refused = await db<{ status: string; delivery_status: string }>(
+      "select status, delivery_status from invitations where batch_id = $1 and status <> 'sent'",
+      [b.body.id],
+    );
+    expect(refused).toEqual([{ status: 'delivery_refused', delivery_status: 'dropped' }]);
+    const [att] = await db<{ status: string; detail: string }>(
+      "select a.status, a.detail from delivery_attempts a join invitations i on i.id = a.invitation_id where i.batch_id = $1 and a.status = 'refused'",
+      [b.body.id],
+    );
+    expect(att).toEqual({ status: 'refused', detail: 'no_consent' });
+  });
+
+  it('waits while MADP sending is switched off, then goes once it is on', async () => {
+    stub.mode = 'paused';
+    const b = await batch(female().id, 3);
+    expect(b.body).toMatchObject({ status: 'sending', blockedReason: 'madp_paused', sent: 0 });
+    stub.mode = 'queue';
+    await tick();
+    const [row] = await db<{ status: string; sent: number }>(
+      'select status, sent from invitation_batches where id = $1',
+      [b.body.id],
+    );
+    expect(row).toMatchObject({ status: 'sent', sent: 3 });
+  });
+
+  it('stops as blocked, and tells a person, when MADP has no send endpoint', async () => {
+    stub.mode = 'missing';
+    const b = await batch(female().id, 2);
+    expect(b.body).toMatchObject({ status: 'blocked', blockedReason: 'delivery_unavailable', sent: 0 });
+    const n = (await admin.get('/api/v1/notifications')).body.items;
+    expect(
+      n.some(
+        (x: { kind: string; body: string }) => x.kind === 'execution.batch_blocked' && /send endpoint/.test(x.body),
+      ),
+    ).toBe(true);
+    stub.mode = 'queue';
+  });
+});
+
+describe('delivery reports from MADP', () => {
+  let inv: { id: string; madp: string }[];
+  beforeAll(async () => {
+    inv = await db<{ id: string; madp: string }>(
+      "select id, madp_invitation_id madp from invitations where project_id = $1 and status = 'sent' order by created_at limit 3",
+      [pid],
+    );
+  });
+  const ev = (i: { madp: string }, status: string, n = 1) => ({
+    eventId: `ev-${i.madp}-${status}-${n}`,
+    invitationId: i.madp,
+    messageId: `msg-${i.madp}`,
+    kind: 'invitation',
+    channel: 'email',
+    status,
+    occurredAt: new Date().toISOString(),
+  });
+
+  it('shows the callback URL to give MADP on the LIVE connection', async () => {
+    const c = (await admin.get('/api/v1/audience/connections')).body.items.find((x: { id: string }) => x.id === liveId);
+    expect(c.deliveryEventsUrl).toMatch(new RegExp(`/api/v1/integrations/madp/acme/${liveId}/delivery-events$`));
+  });
+
+  it('records delivered and opened, never moves back, and counts a repeat once', async () => {
+    const r = await report([ev(inv[0]!, 'opened'), ev(inv[0]!, 'delivered'), ev(inv[1]!, 'delivered')]);
+    expect(r.status).toBe(200);
+    expect(r.body).toEqual({ accepted: 3, duplicates: 0, unknownInvitations: 0 });
+    const again = await report([ev(inv[1]!, 'delivered')]);
+    expect(again.body).toMatchObject({ accepted: 0, duplicates: 1 });
+    const rows = await db<{ id: string; delivery_status: string; opened_at: Date | null; delivered_at: Date | null }>(
+      'select id, delivery_status, opened_at, delivered_at from invitations where id = any($1::uuid[])',
+      [inv.map((i) => i.id)],
+    );
+    const a = rows.find((x) => x.id === inv[0]!.id)!;
+    expect(a.delivery_status).toBe('opened');
+    expect(a.opened_at).not.toBeNull();
+    expect(a.delivered_at).not.toBeNull();
+  });
+
+  it('a bounce stops the pending reminders of that invitation', async () => {
+    const r = await report([ev(inv[2]!, 'bounced')]);
+    expect(r.body.accepted).toBe(1);
+    const rem = await db<{ status: string; reason: string }>(
+      'select status, reason from reminder_jobs where invitation_id = $1',
+      [inv[2]!.id],
+    );
+    expect(rem.length).toBeGreaterThan(0);
+    expect(rem.every((x) => x.status === 'cancelled' && x.reason === 'bounced')).toBe(true);
+  });
+
+  it('refuses a wrong signature, a replayed nonce, an old timestamp and an unknown connection', async () => {
+    expect((await report([ev(inv[0]!, 'opened', 2)], { secret: 'not-the-secret-000000000000000000' })).status).toBe(
+      401,
+    );
+    const nonce = randomBytes(12).toString('base64url');
+    expect((await report([ev(inv[0]!, 'opened', 3)], { nonce })).status).toBe(200);
+    expect((await report([ev(inv[0]!, 'opened', 4)], { nonce })).status).toBe(401);
+    expect((await report([ev(inv[0]!, 'opened', 5)], { ts: Math.floor(Date.now() / 1000) - 900 })).status).toBe(401);
+    const r = await h.http
+      .post(`/api/v1/integrations/madp/acme/00000000-0000-4000-8000-000000000000/delivery-events`)
+      .set('content-type', 'application/json')
+      .send('{}');
+    expect(r.status).toBe(404);
+  });
+});
+
+describe('Autopilot', () => {
+  it('is off by default and needs automatic mode before it can be turned on', async () => {
+    const v = (await admin.get(`/api/v1/projects/${pid}/autopilot`)).body;
+    expect(v).toMatchObject({ status: 'off', canRun: false });
+    expect(v.settings.enabled).toBe(false);
+    expect(v.limits.join(' ')).toMatch(/never creates respondents/);
+    const r = await autopilot();
+    expect(r.status).toBe(409);
+    expect(r.body.code).toBe('needs_auto_mode');
+  });
+
+  it('invites the most responsive members first and skips people with repeated quality failures', async () => {
+    const held = await db<{ ref: string }>(
+      `select r.ref from reserved_refs r where r.cell_id = $1 and r.expires_at > now()
+         and not exists (select 1 from invitations i where i.project_id = r.project_id and i.ref = r.ref) order by r.ref`,
+      [female().id],
+    );
+    const bad = held[0]!.ref; // first in the plain order
+    const good = held.at(-1)!.ref; // last in the plain order
+    // History in another project of the same tenant: the good one completed, the bad one failed quality twice.
+    const other = {
+      id: await cloneRow('projects', pid, {
+        source_project_id: 'history-1',
+        project_code: 'HIST1',
+        lifecycle: 'closed',
+      }),
+    };
+    const cell = { id: await cloneRow('quota_cells', female().id, { project_id: other.id, source_cell_id: 'hist' }) };
+    const [b] = await db<{ id: string }>(
+      `insert into invitation_batches (tenant_id, project_id, cell_id, size, status, mode, policy_version, origin)
+       select tenant_id, $1, $2, 3, 'sent', 'manual', 1, 'person' from projects where id = $1 returning id`,
+      [other.id, cell.id],
+    );
+    const hist = (ref: string, outcome: string, n: number) =>
+      db(
+        `insert into invitations (tenant_id, project_id, cell_id, batch_id, ref, panel, country_code, madp_invitation_id, status, sent_at, clicked_at, outcome, outcome_at, expires_at)
+         select tenant_id, $1, $2, $3, $4, 't2o', 'US', $5, 'sent', now() - interval '20 days', now() - interval '20 days', $6, now() - interval '19 days', now()
+         from projects where id = $1`,
+        [other.id, cell.id, b!.id, `${ref}`, `hist-${ref}-${n}`, outcome],
+      );
+    await hist(good, 'complete', 1);
+    // Two failures need two projects (one invitation per person per project).
+    await hist(bad, 'quality_fail', 1);
+    const other2 = {
+      id: await cloneRow('projects', pid, {
+        source_project_id: 'history-2',
+        project_code: 'HIST2',
+        lifecycle: 'closed',
+      }),
+    };
+    const cell2 = { id: await cloneRow('quota_cells', female().id, { project_id: other2.id, source_cell_id: 'hist' }) };
+    const [b2] = await db<{ id: string }>(
+      `insert into invitation_batches (tenant_id, project_id, cell_id, size, status, mode, policy_version, origin)
+       select tenant_id, $1, $2, 3, 'sent', 'manual', 1, 'person' from projects where id = $1 returning id`,
+      [other2.id, cell2.id],
+    );
+    await db(
+      `insert into invitations (tenant_id, project_id, cell_id, batch_id, ref, panel, country_code, madp_invitation_id, status, sent_at, outcome, outcome_at, expires_at)
+       select tenant_id, $1, $2, $3, $4, 't2o', 'US', $5, 'sent', now() - interval '10 days', 'quality_fail', now() - interval '9 days', now()
+       from projects where id = $1`,
+      [other2.id, cell2.id, b2!.id, bad, `hist-${bad}-2`],
+    );
+
+    expect((await policy({ mode: 'auto', batchSize: 50 })).status).toBe(200);
+    // Only the female cell may get a wave in this test: close the others' holds for a moment.
+    await db(
+      "update reserved_refs set expires_at = now() - interval '1 second' where project_id = $1 and cell_id <> $2",
+      [pid, female().id],
+    );
+    const on = await autopilot();
+    expect(on.status).toBe(200);
+    expect(on.body).toMatchObject({ enabled: true, maxWaveSize: 5 });
+    await tick();
+    const waves = await db<{ id: string; reason: string; size: number; origin: string }>(
+      "select id, reason, size, origin from invitation_batches where project_id = $1 and origin = 'system' order by created_at",
+      [pid],
+    );
+    expect(waves).toHaveLength(1);
+    expect(waves[0]!.reason).toMatch(/^Autopilot wave: /);
+    expect(waves[0]!.size).toBe(5);
+    const invited = (await db<{ ref: string }>('select ref from invitations where batch_id = $1', [waves[0]!.id])).map(
+      (x) => x.ref,
+    );
+    expect(invited).toContain(good);
+    expect(invited).not.toContain(bad);
+    const v = (await admin.get(`/api/v1/projects/${pid}/autopilot`)).body;
+    expect(v.status).toBe('running');
+    expect(v.actions.some((a: { kind: string }) => a.kind === 'wave')).toBe(true);
+    expect(v.lastPlan.cells.length).toBeGreaterThan(0);
+    expect(v.lastPlan.cells[0]).toHaveProperty('limitedBy');
+  });
+
+  it('reinvites dropouts who clicked but did not finish, after the wait, within the limits', async () => {
+    const [d] = await db<{ id: string; madp: string }>(
+      "select id, madp_invitation_id madp from invitations where project_id = $1 and status = 'sent' and bounced_at is null order by created_at limit 1",
+      [pid],
+    );
+    await db(
+      "update invitations set sent_at = now() - interval '3 days', clicked_at = now() - interval '3 days', started_at = now() - interval '3 days' where id = $1",
+      [d!.id],
+    );
+    const before = stub.calls.length;
+    await tick();
+    const reinv = stub.calls
+      .slice(before)
+      .flatMap((c) => c.body.deliveries)
+      .filter((x) => x.kind === 'reinvite');
+    expect(reinv.map((x) => x.invitationId)).toContain(d!.madp);
+    const [row] = await db<{ reinvite_count: number }>('select reinvite_count from invitations where id = $1', [d!.id]);
+    expect(row!.reinvite_count).toBe(1);
+    // Not again the same day.
+    const again = stub.calls.length;
+    await tick();
+    expect(
+      stub.calls
+        .slice(again)
+        .flatMap((c) => c.body.deliveries)
+        .filter((x) => x.invitationId === d!.madp),
+    ).toHaveLength(0);
+  });
+
+  it('raises one behind-schedule alert a day', async () => {
+    await db(
+      "update projects set field_start_at = now() - interval '5 days', field_end_at = now() + interval '5 days' where id = $1",
+      [pid],
+    );
+    await tick();
+    await tick();
+    const n = (await admin.get('/api/v1/notifications')).body.items.filter(
+      (x: { kind: string }) => x.kind === 'autopilot.behind_schedule',
+    );
+    expect(n).toHaveLength(1);
+    expect(n[0].body).toMatch(/behind/);
+  });
+
+  it('pauses itself when quality drops, and a person saving it again resumes it', async () => {
+    expect((await batch(female().id, 20)).body.status).toBe('sent');
+    const rows = await db<{ id: string }>(
+      "select id from invitations where project_id = $1 and status = 'sent' and outcome is null limit 25",
+      [pid],
+    );
+    expect(rows.length).toBeGreaterThanOrEqual(20);
+    await db(
+      "update invitations set outcome = 'quality_fail', outcome_at = now() - interval '1 hour' where id = any($1::uuid[])",
+      [rows.map((r) => r.id)],
+    );
+    await tick();
+    const v = (await admin.get(`/api/v1/projects/${pid}/autopilot`)).body;
+    expect(v.status).toBe('paused');
+    expect(v.settings.pausedReason).toMatch(/failed quality/);
+    const n = (await admin.get('/api/v1/notifications')).body.items;
+    expect(
+      n.some(
+        (x: { kind: string; severity: string }) => x.kind === 'autopilot.quality_pause' && x.severity === 'critical',
+      ),
+    ).toBe(true);
+    // While paused: no new waves.
+    const waves = (
+      await db<{ n: number }>(
+        "select count(*)::int n from invitation_batches where project_id = $1 and origin = 'system'",
+        [pid],
+      )
+    )[0]!.n;
+    await db('update execution_policies set last_review_at = null where project_id = $1', [pid]);
+    await tick();
+    expect(
+      (
+        await db<{ n: number }>(
+          "select count(*)::int n from invitation_batches where project_id = $1 and origin = 'system'",
+          [pid],
+        )
+      )[0]!.n,
+    ).toBe(waves);
+    const resumed = await autopilot({ reason: 'reviewed the flags' });
+    expect(resumed.body.pausedAt).toBeNull();
+  });
+
+  it('turning it on needs execution.approve; turning it off does not', async () => {
+    expect(
+      (
+        await admin
+          .post('/api/v1/users')
+          .set(csrf)
+          .send({
+            email: 'ai@acme.example.invalid',
+            name: 'AI ops',
+            roles: ['ai_operations_manager'],
+            password: PASSWORD,
+          })
+      ).status,
+    ).toBe(201);
+    const { agent } = await signIn(h, 'acme', 'ai@acme.example.invalid');
+    const on = await agent.put(`/api/v1/projects/${pid}/autopilot`).set(csrf).send({ enabled: true, reason: 'try' });
+    expect(on.status).toBe(403);
+    const off = await agent
+      .put(`/api/v1/projects/${pid}/autopilot`)
+      .set(csrf)
+      .send({ enabled: false, reason: 'stop it' });
+    expect(off.status).toBe(200);
+    expect((await admin.get(`/api/v1/projects/${pid}/autopilot`)).body.status).toBe('off');
+  });
+});

@@ -114,6 +114,7 @@ export class SetupService {
             linkValidDays: pol.linkValidDays,
             escalateRefusalPercent: pol.escalateRefusalPercent,
             speederPercent: pol.speederPercent,
+            deliveryChannel: pol.deliveryChannel as 'email' | 'sms',
           }
         : null,
       allocationMode: (plan?.mode as AllocationMode | undefined) ?? null,
