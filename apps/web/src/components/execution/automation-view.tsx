@@ -10,10 +10,11 @@ import { useCan } from '@/components/session';
 import { Button } from '@/components/ui/button';
 import { Card, CardBody, CardHeader } from '@/components/ui/card';
 import { Dialog } from '@/components/ui/dialog';
-import { Input, Label } from '@/components/ui/input';
+import { Input, Label, Select } from '@/components/ui/input';
 import { Empty, ErrorState, Loading } from '@/components/ui/states';
 import { api } from '@/lib/api';
 import { ESCALATION_TEXT, when, type Overview, type Policy } from '@/lib/execution';
+import { AutopilotCard } from './autopilot-card';
 import { BatchesTable } from './batches-table';
 import { SendState, useProjectExecution } from './invitations-view';
 import { errMsg, useBatchActions } from './use-batch-actions';
@@ -42,6 +43,7 @@ const EMPTY = {
   linkValidDays: '',
   escalateRefusalPercent: '',
   speederPercent: '',
+  deliveryChannel: 'email',
   reason: '',
 };
 type Draft = typeof EMPTY;
@@ -59,6 +61,7 @@ const fromPolicy = (p: Policy): Draft => ({
   linkValidDays: String(p.linkValidDays),
   escalateRefusalPercent: String(p.escalateRefusalPercent),
   speederPercent: p.speederPercent == null ? '' : String(p.speederPercent),
+  deliveryChannel: p.deliveryChannel ?? 'email',
   reason: '',
 });
 
@@ -79,6 +82,7 @@ const toBody = (d: Draft): Form => ({
   linkValidDays: Number(d.linkValidDays),
   escalateRefusalPercent: Number(d.escalateRefusalPercent),
   speederPercent: d.speederPercent.trim() ? Number(d.speederPercent) : null,
+  deliveryChannel: d.deliveryChannel === 'sms' ? 'sms' : 'email',
   reason: d.reason,
 });
 
@@ -273,6 +277,17 @@ export function AutomationView() {
                       placeholder="Off"
                     />
                   </div>
+                  <div>
+                    <Label htmlFor="p-channel">MADP sends invitations by</Label>
+                    <Select
+                      id="p-channel"
+                      value={draft.deliveryChannel}
+                      onChange={(e) => setDraft((x) => ({ ...x, deliveryChannel: e.target.value }))}
+                    >
+                      <option value="email">E-mail</option>
+                      <option value="sms">SMS</option>
+                    </Select>
+                  </div>
                   <div className="sm:col-span-2">
                     <Label htmlFor="p-rem">
                       Reminders, hours after the invitation (comma separated, empty for none)
@@ -329,6 +344,7 @@ export function AutomationView() {
               </form>
             </CardBody>
           </Card>
+          {id && <AutopilotCard projectId={id} />}
         </div>
       )}
       <Card className="mt-4">

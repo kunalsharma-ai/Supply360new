@@ -10,6 +10,7 @@ import { ENV, type Env } from '../config.js';
 import { DB } from '../db/db.module.js';
 import { FieldworkService } from '../fieldwork/fieldwork.service.js';
 import { batchView, ExecutionService, policyView } from './execution.service.js';
+import { AutopilotService } from '../autopilot/autopilot.service.js';
 
 @Controller()
 export class ExecutionController {
@@ -18,6 +19,7 @@ export class ExecutionController {
     @Inject(ENV) private readonly env: Env,
     private readonly exec: ExecutionService,
     private readonly fieldwork: FieldworkService,
+    private readonly autopilot: AutopilotService,
   ) {}
 
   /** Policy, today's count against the daily maximum, cells with people left to invite, batches and totals. */
@@ -108,6 +110,8 @@ export class ExecutionController {
   async tick(@Ctx() ctx: RequestContext) {
     if (this.env.NODE_ENV === 'production') throw problem.notFound();
     const [t] = await this.db.select({ id: tenants.id }).from(tenants).where(eq(tenants.id, ctx.tenantId));
-    return { ...(await this.exec.tick(t!.id)), ...(await this.fieldwork.tick(t!.id)) };
+    const autopilot = await this.autopilot.tick(t!.id);
+    const exec = await this.exec.tick(t!.id);
+    return { ...exec, autopilot, ...(await this.fieldwork.tick(t!.id)) };
   }
 }

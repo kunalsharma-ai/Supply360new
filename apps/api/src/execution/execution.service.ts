@@ -2,6 +2,8 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import type { BatchCreate, BatchDecision, ExecutionPolicyUpdate, KillSwitch } from '@s360/contracts';
 import {
   audienceConnections,
+  autopilotActions,
+  autopilotSettings,
   deliveryAttempts,
   executionControls,
   executionPolicies,
@@ -15,6 +17,7 @@ import {
   reservations,
   reservedRefs,
   routerEvents,
+  settings,
   tenants,
   withTenant,
   type Db,
@@ -28,11 +31,24 @@ import { problem } from '../common/problem.js';
 import { ENV, type Env } from '../config.js';
 import { DB } from '../db/db.module.js';
 import { AudienceService, type AudienceConnection } from '../audience/audience.service.js';
-import { FixtureDelivery, LiveMadpDelivery, type DeliveryChannel } from '../audience/delivery.js';
+import {
+  FixtureDelivery,
+  LiveMadpDelivery,
+  MAX_SEND,
+  type DeliveryChannel,
+  type DeliveryRequest,
+  type SurveyInfo,
+} from '../audience/delivery.js';
+import { projectRef } from '../audience/audience.service.js';
+import type { LiveMadp } from '../audience/madp/live.js';
 import { AudienceError, type AudienceSource } from '../audience/madp/source.js';
 import { dispatchAllowed, marketDispatchAllowed } from '../ingestion/lifecycle.js';
 import { inQuietHours, isScanner, localParts, quietEndsAt } from './policy.js';
 import { TokenSigner } from './token.js';
+import { activeShare, behindSchedule, completionRate, planWave, type WavePlan } from '../autopilot/pacing.js';
+
+export type AutopilotRow = typeof autopilotSettings.$inferSelect;
+const BAD_OUTCOMES = sql.raw(`('quality_fail', 'security_reject', 'duplicate')`);
 
 export type Policy = typeof executionPolicies.$inferSelect;
 export type Batch = typeof invitationBatches.$inferSelect;
@@ -50,6 +66,7 @@ const TRANSIENT = new Set([
   'project_not_live',
   'market_not_dispatchable',
   'madp_unavailable',
+  'madp_paused',
 ]);
 
 export const REASON_TEXT: Record<string, string> = {
@@ -59,6 +76,7 @@ export const REASON_TEXT: Record<string, string> = {
   project_not_live: 'The project is not live',
   market_not_dispatchable: 'The market is not live, or its entry link is not approved',
   madp_unavailable: 'MADP could not be reached',
+  madp_paused: 'Sending from MADP is switched off; the batch waits and goes once it is on',
   madp_rejected: 'MADP refused the request',
   project_closed: 'The project is closed',
   qa_mode_synthetic_only: 'This project is set to authorized synthetic QA only, so no human invitations go out',
@@ -67,7 +85,7 @@ export const REASON_TEXT: Record<string, string> = {
   cell_target_reached: 'The quota cell has all the completes it needs',
   market_target_reached: "Supply360's target in this market is reached",
   no_people_held: 'Nobody held for this cell is left to invite',
-  delivery_unavailable: 'MADP cannot deliver invitations yet; nothing was sent',
+  delivery_unavailable: 'MADP could not deliver (its sending is off or not set up); nothing more was sent',
   policy_missing: 'The project has no execution policy',
   high_refusal: 'Too many people were refused',
   all_refused: 'MADP refused everyone in the batch (consent or contact rules)',
@@ -113,7 +131,22 @@ export class ExecutionService {
   // ───────────────────────────── helpers ─────────────────────────────
 
   delivery(c: AudienceConnection): DeliveryChannel {
-    return c.mode === 'fixture' ? new FixtureDelivery(c.id) : new LiveMadpDelivery();
+    return c.mode === 'fixture'
+      ? new FixtureDelivery(c.id)
+      : new LiveMadpDelivery(this.audience.sourceFor(c) as LiveMadp);
+  }
+
+  /** What MADP needs to word the message: length and closing date only, never the client or topic. */
+  async surveyInfo(tx: Tx, p: Project, countryCode: string): Promise<SurveyInfo> {
+    const [m] = await tx
+      .select({ loi: projectMarkets.loiMinutes })
+      .from(projectMarkets)
+      .where(and(eq(projectMarkets.projectId, p.id), eq(projectMarkets.countryCode, countryCode)));
+    return {
+      projectRef: projectRef(p.id),
+      loiMinutes: m?.loi ?? null,
+      closesAt: p.fieldEndAt?.toISOString() ?? null,
+    };
   }
 
   linkFor(tenantSlug: string, invitationId: string) {
@@ -159,7 +192,26 @@ export class ExecutionService {
   }
 
   /** People held for a cell who can still be invited, oldest hold first. */
-  private candidates(tx: Tx, cellId: string, projectId: string, panels: string[], now: Date, limit: number) {
+  /**
+   * People held for a cell who can still be invited, oldest hold first. With Autopilot (`rankExcludePercent` set),
+   * the most responsive first instead: completes count double, clicks once, quality failures in other projects
+   * cost points, and people whose past surveys failed quality at least that often (twice or more) are skipped.
+   */
+  private candidates(
+    tx: Tx,
+    cellId: string,
+    projectId: string,
+    panels: string[],
+    now: Date,
+    limit: number,
+    rankExcludePercent: number | null = null,
+  ) {
+    const history = sql`from ${invitations} o where o.tenant_id = ${reservedRefs.tenantId} and o.ref = ${reservedRefs.ref} and o.project_id <> ${projectId}`;
+    const score = sql`(select (2.0 * count(*) filter (where o.outcome = 'complete') + count(*) filter (where o.clicked_at is not null) + 1.0)
+        / (count(*) filter (where o.sent_at is not null) + 2.0)
+        - 3.0 * count(*) filter (where o.outcome in ${BAD_OUTCOMES}) / (count(*) filter (where o.outcome is not null) + 1.0) ${history})`;
+    const excluded = sql`(select count(*) filter (where o.outcome in ${BAD_OUTCOMES}) >= 2
+        and count(*) filter (where o.outcome in ${BAD_OUTCOMES}) * 100 >= ${rankExcludePercent ?? 100} * greatest(1, count(*) filter (where o.outcome is not null)) ${history})`;
     return tx
       .select({
         ref: reservedRefs.ref,
@@ -176,10 +228,93 @@ export class ExecutionService {
           gt(reservedRefs.expiresAt, now),
           inArray(reservedRefs.panel, panels.length ? panels : ['-']),
           sql`not exists (select 1 from ${invitations} where ${invitations.projectId} = ${projectId} and ${invitations.ref} = ${reservedRefs.ref})`,
+          rankExcludePercent === null ? undefined : sql`not ${excluded}`,
         ),
       )
-      .orderBy(asc(reservedRefs.ref))
+      .orderBy(...(rankExcludePercent === null ? [asc(reservedRefs.ref)] : [sql`${score} desc`, asc(reservedRefs.ref)]))
       .limit(limit);
+  }
+
+  /** The planner looks at the project at its next pass, not after the old review interval. */
+  async touchReview(tx: Tx, projectId: string) {
+    await tx.update(executionPolicies).set({ lastReviewAt: null }).where(eq(executionPolicies.projectId, projectId));
+  }
+
+  async autopilotOf(tx: Tx, projectId: string): Promise<AutopilotRow | null> {
+    const [a] = await tx.select().from(autopilotSettings).where(eq(autopilotSettings.projectId, projectId));
+    return a ?? null;
+  }
+
+  /** Cold-start completion per invitation from the tenant's forecast assumptions (Delivery forecast settings). */
+  private async priorRate(tx: Tx) {
+    const [row] = await tx.select().from(settings).where(eq(settings.key, 'forecast.assumptions')).limit(1);
+    const v = row?.value as
+      { startRatePercent: number; qualificationRatePercent: number; qualifiedToCompletePercent: number } | undefined;
+    if (!v) return 0.1 * 0.5 * 0.9;
+    return (v.startRatePercent / 100) * (v.qualificationRatePercent / 100) * (v.qualifiedToCompletePercent / 100);
+  }
+
+  /** What a cell still needs and how it converts, for Autopilot. */
+  async cellProgress(tx: Tx, p: Project, cell: Cell, now: Date) {
+    const [c] = await tx
+      .select({
+        sent: sql<number>`count(*) filter (where ${invitations.sentAt} is not null)::int`,
+        completes: sql<number>`count(*) filter (where ${invitations.outcome} = 'complete')::int`,
+        outstanding: sql<number>`count(*) filter (where ${invitations.sentAt} is not null and ${invitations.outcome} is null and ${invitations.expiresAt} > ${now} and ${invitations.bouncedAt} is null)::int`,
+      })
+      .from(invitations)
+      .where(eq(invitations.cellId, cell.id));
+    let target = cell.allocationTarget ?? null;
+    let done = c?.completes ?? 0;
+    if (!target) {
+      // No cell cap: the market's Supply360 target is what counts.
+      const [m] = await tx
+        .select()
+        .from(projectMarkets)
+        .where(and(eq(projectMarkets.projectId, p.id), eq(projectMarkets.countryCode, cell.countryCode)));
+      target = m?.vendorTarget ?? m?.targetCompletes ?? 0;
+      done = await this.completes(
+        tx,
+        and(eq(invitations.projectId, p.id), eq(invitations.countryCode, cell.countryCode))!,
+      );
+    }
+    return { target, completes: done, sent: c?.sent ?? 0, outstanding: c?.outstanding ?? 0 };
+  }
+
+  /** Autopilot's wave for one cell, inside the policy's limits. */
+  async autopilotWave(
+    tx: Tx,
+    p: Project,
+    cell: Cell,
+    policy: Policy,
+    ap: AutopilotRow,
+    now: Date,
+    available: number,
+    room: number,
+  ): Promise<WavePlan & { rate: number; target: number; completes: number }> {
+    const prog = await this.cellProgress(tx, p, cell, now);
+    const rate = completionRate({ completes: prog.completes, sent: prog.sent, prior: await this.priorRate(tx) });
+    const sched = behindSchedule({
+      target: prog.target,
+      completes: prog.completes,
+      fieldStart: p.fieldStartAt,
+      fieldEnd: p.fieldEndAt,
+      now,
+    });
+    const plan = planWave(
+      {
+        remaining: prog.target - prog.completes,
+        outstanding: prog.outstanding,
+        rate,
+        hoursLeft: p.fieldEndAt ? (p.fieldEndAt.getTime() - now.getTime()) / HOUR : null,
+        intervalMinutes: policy.reviewIntervalMinutes,
+        activeShare: activeShare(policy.quietStartHour, policy.quietEndHour),
+        pace: ap.pace as 'even' | 'front_loaded',
+        elapsedShare: sched.elapsedShare,
+      },
+      { batchSize: policy.batchSize, available, room, maxWave: ap.maxWaveSize },
+    );
+    return { ...plan, rate, target: prog.target, completes: prog.completes };
   }
 
   private async available(tx: Tx, cell: Cell, policy: Policy, now: Date) {
@@ -274,6 +409,7 @@ export class ExecutionService {
         linkValidDays: body.linkValidDays,
         escalateRefusalPercent: body.escalateRefusalPercent,
         speederPercent: body.speederPercent ?? null,
+        deliveryChannel: body.deliveryChannel ?? 'email',
         escalatedAt: null,
         escalationReason: null,
         // A saved policy is reviewed at the next scheduler pass, not after the old interval.
@@ -534,7 +670,16 @@ export class ExecutionService {
       const room = policy!.dailyMax - (await this.sentToday(tx, p.id, policy!, now));
       if (room <= 0) return this.stop(tenantId, b!.id, 'daily_cap', undefined, tx);
       const want = Math.min(b!.size, policy!.batchSize, room);
-      const cands = await this.candidates(tx, cell!.id, p.id, policy!.allowedPanels as string[], now, want);
+      const pilot = b!.origin === 'system' ? await this.autopilotOf(tx, p.id) : null;
+      const cands = await this.candidates(
+        tx,
+        cell!.id,
+        p.id,
+        policy!.allowedPanels as string[],
+        now,
+        want,
+        pilot?.enabled ? pilot.excludeQualityFailPercent : null,
+      );
       if (!cands.length) return this.stop(tenantId, b!.id, 'no_people_held', undefined, tx);
 
       // Consent is checked at MADP right before authorising, per connection.
@@ -647,33 +792,50 @@ export class ExecutionService {
       );
       const sent: string[] = [];
       const attempts: (typeof deliveryAttempts.$inferInsert)[] = [];
-      let unavailable: string | null = null;
-      for (const inv of todo) {
-        const key = `inv-${inv.id}`;
-        if (done.has(key)) {
-          sent.push(inv.id); // handed off before a crash; never hand it off twice
-          continue;
-        }
-        const r = await channel.send({
-          idempotencyKey: key,
+      let unavailable: { detail: string; retryable: boolean; paused: boolean } | null = null;
+      let refusedNow = 0;
+      const survey = await this.surveyInfo(tx, p, cell!.countryCode);
+      const fresh = todo.filter((inv) => {
+        if (!done.has(`inv-${inv.id}`)) return true;
+        sent.push(inv.id); // handed off before a crash; never hand it off twice
+        return false;
+      });
+      for (let i = 0; i < fresh.length && !unavailable; i += MAX_SEND) {
+        const chunk = fresh.slice(i, i + MAX_SEND);
+        const reqs: DeliveryRequest[] = chunk.map((inv) => ({
+          idempotencyKey: `inv-${inv.id}`,
           kind: 'invitation',
           madpInvitationId: inv.madpInvitationId,
           link: this.linkFor(t!.slug, inv.id),
-        });
-        attempts.push({
-          tenantId,
-          invitationId: inv.id,
-          kind: 'invitation',
-          idempotencyKey: key,
-          status: r.status,
-          detail: r.status === 'unavailable' ? r.detail : null,
-        });
-        if (r.status === 'unavailable') {
-          unavailable = r.detail;
-          await tx.update(invitations).set({ status: 'delivery_unavailable' }).where(eq(invitations.id, inv.id));
-          break; // a missing channel stops the batch safely; the rest stay authorized and unsent
+          channel: (policy!.deliveryChannel as 'email' | 'sms') ?? 'email',
+          survey,
+        }));
+        const results = await channel.sendMany(reqs);
+        for (const [n, inv] of chunk.entries()) {
+          const r = results[n]!;
+          if (r.status === 'unavailable') {
+            // A missing or switched-off channel stops the batch safely; the rest stay authorized and unsent.
+            unavailable = { detail: r.detail, retryable: !!r.retryable, paused: !!r.paused };
+            break;
+          }
+          attempts.push({
+            tenantId,
+            invitationId: inv.id,
+            kind: 'invitation',
+            idempotencyKey: `inv-${inv.id}`,
+            status: r.status,
+            detail: r.status === 'refused' ? r.reason : (r.messageId ?? null),
+          });
+          if (r.status === 'refused') {
+            refusedNow++;
+            await tx
+              .update(invitations)
+              .set({ status: 'delivery_refused', deliveryStatus: 'dropped' })
+              .where(eq(invitations.id, inv.id));
+            continue;
+          }
+          sent.push(inv.id);
         }
-        sent.push(inv.id);
       }
       if (attempts.length) await tx.insert(deliveryAttempts).values(attempts).onConflictDoNothing();
       for (let i = 0; i < sent.length; i += 1000) {
@@ -698,9 +860,16 @@ export class ExecutionService {
       }
       await tx
         .update(invitationBatches)
-        .set({ sent: sql`${invitationBatches.sent} + ${sent.length}` })
+        .set({
+          sent: sql`${invitationBatches.sent} + ${sent.length}`,
+          refused: sql`${invitationBatches.refused} + ${refusedNow}`,
+        })
         .where(eq(invitationBatches.id, b!.id));
-      if (unavailable) return this.stop(tenantId, b!.id, 'delivery_unavailable', unavailable, tx);
+      if (unavailable) {
+        const u = unavailable as { detail: string; retryable: boolean; paused: boolean };
+        const why = u.paused ? 'madp_paused' : u.retryable ? 'madp_unavailable' : 'delivery_unavailable';
+        return this.stop(tenantId, b!.id, why, u.detail, tx);
+      }
       await tx
         .update(invitationBatches)
         .set({ status: 'sent', finishedAt: now, blockedReason: null })
@@ -761,13 +930,18 @@ export class ExecutionService {
         if (blocked && TRANSIENT.has(blocked)) return wait(blocked, new Date(now.getTime() + 15 * 60_000));
         if (blocked) return finish('skipped', blocked);
         if (!consent.get(inv.ref)) return finish('skipped', 'no_consent');
+        if (inv.bouncedAt) return finish('skipped', 'bounced');
         const key = `rem-${inv.id}-${job.attempt}`;
         const r = await channel.send({
           idempotencyKey: key,
           kind: 'reminder',
           madpInvitationId: inv.madpInvitationId,
           link: this.linkFor(t!.slug, inv.id),
+          channel: (policy!.deliveryChannel as 'email' | 'sms') ?? 'email',
+          survey: await this.surveyInfo(tx, p!, inv.countryCode),
         });
+        if (r.status === 'unavailable' && r.retryable)
+          return wait(r.paused ? 'madp_paused' : 'madp_unavailable', new Date(now.getTime() + 15 * 60_000));
         await tx
           .insert(deliveryAttempts)
           .values({
@@ -776,12 +950,12 @@ export class ExecutionService {
             kind: 'reminder',
             idempotencyKey: key,
             status: r.status,
-            detail: r.status === 'unavailable' ? r.detail : null,
+            detail: r.status === 'unavailable' ? r.detail : r.status === 'refused' ? r.reason : (r.messageId ?? null),
           })
           .onConflictDoNothing();
         await finish(
-          r.status === 'accepted' ? 'sent' : 'blocked',
-          r.status === 'accepted' ? null : 'delivery_unavailable',
+          r.status === 'accepted' ? 'sent' : r.status === 'refused' ? 'skipped' : 'blocked',
+          r.status === 'accepted' ? null : r.status === 'refused' ? r.reason : 'delivery_unavailable',
         );
         done++;
       });
@@ -946,10 +1120,32 @@ export class ExecutionService {
             ),
           );
         let n = 0;
+        const ap = await this.autopilotOf(tx, p.id);
+        // Autopilot paused itself (quality): no system waves at all until a person saves it again.
+        if (ap?.enabled && ap.pausedAt) return 0;
+        const pilot = !!ap?.enabled && policy.mode === 'auto';
+        const cellPlans: Record<string, unknown>[] = [];
         for (const cell of cells) {
           if (open.has(cell.id) || room <= 0) continue;
           const avail = await this.available(tx, cell, policy, now);
-          const size = Math.min(policy.batchSize, avail, room);
+          let size = Math.min(policy.batchSize, avail, room);
+          let wave: Awaited<ReturnType<ExecutionService['autopilotWave']>> | null = null;
+          if (pilot) {
+            wave = await this.autopilotWave(tx, p, cell, policy, ap!, now, avail, room);
+            size = wave.size;
+            cellPlans.push({
+              cellId: cell.id,
+              cell: `${cell.countryCode} ${cell.name}`,
+              target: wave.target,
+              completes: wave.completes,
+              ratePercent: Math.round(wave.rate * 1000) / 10,
+              need: wave.need,
+              wavesLeft: wave.wavesLeft,
+              size: wave.size,
+              available: avail,
+              limitedBy: wave.limitedBy,
+            });
+          }
           if (size <= 0) continue;
           const auto = policy.mode === 'auto';
           const [b] = await tx
@@ -964,9 +1160,28 @@ export class ExecutionService {
               policyVersion: policy.version,
               origin: 'system',
               approvedAt: auto ? now : null,
-              reason: auto ? 'Automatic mode, within the policy limits' : 'Proposed by semi-automatic mode',
+              reason: wave
+                ? `Autopilot wave: ${wave.need} more invitations needed at ${(wave.rate * 100).toFixed(1)} % completion, over ${wave.wavesLeft} waves`
+                : auto
+                  ? 'Automatic mode, within the policy limits'
+                  : 'Proposed by semi-automatic mode',
             })
             .returning();
+          if (wave)
+            await tx.insert(autopilotActions).values({
+              tenantId,
+              projectId: p.id,
+              kind: 'wave',
+              summary: `${cell.countryCode} ${cell.name}: ${size} invitations (${wave.completes} of ${wave.target} completes)`,
+              details: {
+                batchId: b!.id,
+                cellId: cell.id,
+                size,
+                need: wave.need,
+                rate: wave.rate,
+                limitedBy: wave.limitedBy,
+              },
+            });
           await this.audit.write(tx, systemActor(tenantId), {
             action: 'invitations.batch_created',
             targetType: 'invitation_batch',
@@ -986,6 +1201,11 @@ export class ExecutionService {
           room -= size;
           n++;
         }
+        if (pilot)
+          await tx
+            .update(autopilotSettings)
+            .set({ lastRunAt: now, lastPlan: { at: now.toISOString(), cells: cellPlans } })
+            .where(eq(autopilotSettings.projectId, p.id));
         return n;
       });
     }
@@ -1199,6 +1419,7 @@ export const policyView = (p: Policy) => ({
   linkValidDays: p.linkValidDays,
   escalateRefusalPercent: p.escalateRefusalPercent,
   speederPercent: p.speederPercent,
+  deliveryChannel: p.deliveryChannel,
   escalatedAt: p.escalatedAt?.toISOString() ?? null,
   escalationReason: p.escalationReason,
   version: p.version,

@@ -423,8 +423,8 @@ describe('automatic mode (gate: obeys the limits and escalates)', () => {
   });
 });
 
-describe('missing delivery API (gate: pauses safely)', () => {
-  it('with LIVE MADP, which has no send endpoint yet, a batch stops as blocked and nothing is sent', async () => {
+describe('MADP unreachable (gate: pauses safely)', () => {
+  it('with LIVE MADP out of reach, a batch waits, nothing is sent, and it goes once MADP answers', async () => {
     const live = await admin.post('/api/v1/audience/connections').set(csrf).send({
       name: 'MADP (LIVE)',
       mode: 'live',
@@ -434,16 +434,21 @@ describe('missing delivery API (gate: pauses safely)', () => {
     });
     const before = fixtureOutbox(madp).size;
     const b = await batch(male().id, 5);
-    expect(b.body).toMatchObject({ status: 'blocked', blockedReason: 'delivery_unavailable', sent: 0 });
+    expect(b.body).toMatchObject({ status: 'sending', blockedReason: 'madp_unavailable', sent: 0 });
     expect(fixtureOutbox(madp).size).toBe(before);
-    const [att] = await db<{ status: string }>(
+    const att = await db(
       'select a.status from delivery_attempts a join invitations i on i.id = a.invitation_id where i.batch_id = $1',
       [b.body.id],
     );
-    expect(att!.status).toBe('unavailable');
-    const n = (await admin.get('/api/v1/notifications')).body.items;
-    expect(n.some((x: { kind: string }) => x.kind === 'execution.batch_blocked')).toBe(true);
+    expect(att).toHaveLength(0);
     await admin.patch(`/api/v1/audience/connections/${live.body.id}`).set(csrf).send({ enabled: false });
+    // Back on the FIXTURE connection: the waiting batch finishes on the next pass, each person once.
+    await tick();
+    const [done] = await db<{ status: string; sent: number }>(
+      'select status, sent from invitation_batches where id = $1',
+      [b.body.id],
+    );
+    expect(done).toMatchObject({ status: 'sent', sent: b.body.authorized });
   });
 });
 

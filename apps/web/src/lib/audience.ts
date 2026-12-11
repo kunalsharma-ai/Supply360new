@@ -21,6 +21,8 @@ export interface AudienceConnection {
   baseUrl: string | null;
   clientId: string | null;
   hasSecret: boolean;
+  /** LIVE only: the callback URL to give MADP for delivery reports. */
+  deliveryEventsUrl?: string | null;
   enabled: boolean;
   lastCheckAt: string | null;
   lastCheckResult: {

@@ -18,7 +18,7 @@ import {
   type Db,
 } from '@s360/db';
 import { type SQL, and, asc, count, desc, eq, gte, inArray, isNotNull, isNull, lt, lte, or, sql } from 'drizzle-orm';
-import { actorOf, AuditService } from '../audit/audit.service.js';
+import { actorOf, AuditService, type Actor } from '../audit/audit.service.js';
 import { AudienceService } from '../audience/audience.service.js';
 import type { RequestContext } from '../common/context.js';
 import { problem } from '../common/problem.js';
@@ -32,7 +32,7 @@ const REINVITE_GAP_MS = DAY;
 const participatedAt = sql<Date>`coalesce(${invitations.outcomeAt}, ${invitations.startedAt}, ${invitations.clickedAt})`;
 
 /** Each dropout kind as a condition on invitations. Final outcomes are never dropouts. */
-const DROPOUT: Record<DropoutKind, SQL> = {
+export const DROPOUT: Record<DropoutKind, SQL> = {
   not_clicked: and(isNotNull(invitations.sentAt), isNull(invitations.clickedAt), isNull(invitations.outcome))!,
   not_started: and(isNotNull(invitations.clickedAt), isNull(invitations.startedAt), isNull(invitations.outcome))!,
   not_finished: and(isNotNull(invitations.startedAt), isNull(invitations.outcome))!,
@@ -283,7 +283,12 @@ export class RecontactService {
    * Reinvite at once cannot send twice; each hand-off also has its own idempotency key.
    */
   async reinvite(ctx: RequestContext, projectId: string, body: ReinviteRequest) {
-    const prep = await withTenant(this.db, ctx.tenantId, async (tx) => {
+    return this.reinviteAs(ctx.tenantId, actorOf(ctx), projectId, body);
+  }
+
+  /** The reinvite itself, for a person or for Autopilot (the system actor), under the same limits. */
+  async reinviteAs(tenantId: string, actor: Actor, projectId: string, body: ReinviteRequest) {
+    const prep = await withTenant(this.db, tenantId, async (tx) => {
       const [p] = await tx.select().from(projects).where(eq(projects.id, projectId)).for('update');
       if (!p) throw problem.notFound('No such project');
       if ((await this.exec.halted(tx)).halted) throw problem.conflict('halted', REASON_TEXT.halted!);
@@ -367,11 +372,11 @@ export class RecontactService {
     );
     const eligible = new Set(consent.results.filter((x) => x.eligible).map((x) => x.ref));
     const channel = this.exec.delivery(prep.conn);
-    const [t] = await this.db.select({ slug: tenants.slug }).from(tenants).where(eq(tenants.id, ctx.tenantId));
+    const [t] = await this.db.select({ slug: tenants.slug }).from(tenants).where(eq(tenants.id, tenantId));
     let reinvited = 0;
     let refused = 0;
     let stopped: string | null = null;
-    await withTenant(this.db, ctx.tenantId, async (tx) => {
+    await withTenant(this.db, tenantId, async (tx) => {
       await tx.select({ id: projects.id }).from(projects).where(eq(projects.id, projectId)).for('update');
       if ((await this.exec.halted(tx)).halted) {
         stopped = 'halted';
@@ -391,16 +396,33 @@ export class RecontactService {
           kind: 'reinvite',
           madpInvitationId: cur.madpInvitationId,
           link: this.exec.linkFor(t!.slug, cur.id),
+          channel: (prep.policy.deliveryChannel as 'email' | 'sms') ?? 'email',
+          survey: await this.exec.surveyInfo(tx, prep.p, cur.countryCode),
         });
+        if (r.status === 'refused') {
+          await tx
+            .insert(deliveryAttempts)
+            .values({
+              tenantId: tenantId,
+              invitationId: cur.id,
+              kind: 'reinvite',
+              idempotencyKey: key,
+              status: 'refused',
+              detail: r.reason,
+            })
+            .onConflictDoNothing();
+          refused++;
+          continue;
+        }
         await tx
           .insert(deliveryAttempts)
           .values({
-            tenantId: ctx.tenantId,
+            tenantId: tenantId,
             invitationId: cur.id,
             kind: 'reinvite',
             idempotencyKey: key,
             status: r.status,
-            detail: r.status === 'unavailable' ? r.detail : null,
+            detail: r.status === 'unavailable' ? r.detail : (r.messageId ?? null),
           })
           .onConflictDoNothing();
         if (r.status === 'unavailable') {
@@ -423,7 +445,7 @@ export class RecontactService {
           .where(and(eq(reminderJobs.invitationId, cur.id), eq(reminderJobs.status, 'pending')));
         reinvited++;
       }
-      await this.audit.write(tx, actorOf(ctx), {
+      await this.audit.write(tx, actor, {
         action: 'invitations.reinvited',
         targetType: 'project',
         targetId: projectId,

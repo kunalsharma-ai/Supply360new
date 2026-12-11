@@ -4,6 +4,9 @@ import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { AudienceController } from './audience/audience.controller.js';
 import { AudienceService } from './audience/audience.service.js';
 import { QuotasController } from './audience/quotas.controller.js';
+import { DeliveryEventsController, DeliveryEventsService } from './audience/delivery-events.js';
+import { AutopilotController } from './autopilot/autopilot.controller.js';
+import { AutopilotService } from './autopilot/autopilot.service.js';
 import { AuditController } from './audit/audit.controller.js';
 import { AuditService } from './audit/audit.service.js';
 import { AuthController } from './auth/auth.controller.js';
@@ -77,6 +80,8 @@ export class AppModule {
         DispatchScheduler,
         FieldworkService,
         RecontactService,
+        DeliveryEventsService,
+        AutopilotService,
         { provide: APP_GUARD, useClass: ThrottlerGuard },
         { provide: APP_GUARD, useClass: SessionGuard },
         { provide: APP_FILTER, useClass: ProblemFilter },
@@ -107,6 +112,8 @@ export class AppModule {
         RouterController,
         FieldworkController,
         S2sController,
+        DeliveryEventsController,
+        AutopilotController,
       ],
     };
   }

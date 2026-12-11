@@ -494,6 +494,8 @@ export const executionPolicies = pgTable('execution_policies', {
   reminderOffsetsHours: jsonb('reminder_offsets_hours').notNull(),
   allowedPanels: jsonb('allowed_panels').notNull(),
   linkValidDays: integer('link_valid_days').notNull(),
+  /** How MADP delivers invitations and reminders for this project: email or sms. Member contacts stay in MADP. */
+  deliveryChannel: text('delivery_channel').notNull().default('email'),
   /** Flag a complete for review when its LOI is under this share of the expected LOI. Null: no speeder flag. */
   speederPercent: integer('speeder_percent'),
   /** Automatic mode stops proposing and asks a person when more than this share of a batch is refused. */
@@ -594,6 +596,11 @@ export const invitations = pgTable(
     /** Times a person invited this dropout again to finish the same survey (capped). */
     reinviteCount: integer('reinvite_count').notNull().default(0),
     lastReinvitedAt: timestamp('last_reinvited_at', { withTimezone: true }),
+    /** Latest delivery report from MADP: sent | delivered | opened | bounced | complained | failed | dropped. */
+    deliveryStatus: text('delivery_status'),
+    deliveredAt: timestamp('delivered_at', { withTimezone: true }),
+    openedAt: timestamp('opened_at', { withTimezone: true }),
+    bouncedAt: timestamp('bounced_at', { withTimezone: true }),
     expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
     createdAt: createdAt(),
   },
@@ -606,6 +613,9 @@ export const invitations = pgTable(
     /** Recontact searches past participants by when they took part, and reinvites list a project's dropouts. */
     index('invitations_participated').on(t.tenantId, t.outcomeAt.desc()),
     index('invitations_project_outcome').on(t.projectId, t.outcome),
+    /** Autopilot scores a person by their history across this tenant's projects. */
+    index('invitations_ref_history').on(t.tenantId, t.ref),
+    index('invitations_madp_id').on(t.tenantId, t.madpInvitationId),
   ],
 );
 
@@ -981,3 +991,92 @@ export const copilotAi = pgTable('copilot_ai', {
   updatedBy: uuid('updated_by'),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });
+
+/**
+ * Delivery reports MADP posts back (signed with the connection's client secret): one row per MADP event id, so a
+ * retried callback is harmless. Member contacts never come with them.
+ */
+export const deliveryEvents = pgTable(
+  'delivery_events',
+  {
+    id: id(),
+    tenantId: tenantId(),
+    connectionId: uuid('connection_id')
+      .notNull()
+      .references(() => audienceConnections.id, { onDelete: 'cascade' }),
+    eventId: text('event_id').notNull(),
+    invitationId: uuid('invitation_id').references(() => invitations.id, { onDelete: 'cascade' }),
+    madpInvitationId: text('madp_invitation_id').notNull(),
+    messageId: text('message_id'),
+    kind: text('kind').notNull(),
+    channel: text('channel').notNull(),
+    status: text('status').notNull(),
+    occurredAt: timestamp('occurred_at', { withTimezone: true }).notNull(),
+    receivedAt: timestamp('received_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('delivery_events_once').on(t.tenantId, t.connectionId, t.eventId),
+    index('delivery_events_invitation').on(t.invitationId, t.occurredAt),
+  ],
+);
+
+/** Nonces of MADP callbacks inside the 300-second window; a repeat is a replay. Old rows are pruned. */
+export const madpCallbackNonces = pgTable(
+  'madp_callback_nonces',
+  {
+    tenantId: tenantId(),
+    nonce: text('nonce').notNull(),
+    at: timestamp('at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('madp_callback_nonces_once').on(t.tenantId, t.nonce)],
+);
+
+/**
+ * Autopilot per project (off by default): sizes automatic-mode waves from the field deadline and the cell's
+ * response rate, invites the most responsive members first, reinvites dropouts within the fixed limits, raises
+ * behind-schedule alerts and pauses itself when quality drops. It only ever invites real members through MADP.
+ */
+export const autopilotSettings = pgTable('autopilot_settings', {
+  projectId: uuid('project_id')
+    .primaryKey()
+    .references(() => projects.id, { onDelete: 'cascade' }),
+  tenantId: tenantId(),
+  enabled: boolean('enabled').notNull().default(false),
+  /** even | front_loaded */
+  pace: text('pace').notNull().default('even'),
+  maxWaveSize: integer('max_wave_size').notNull().default(500),
+  /** Members whose past surveys failed quality this often are not invited by Autopilot. */
+  excludeQualityFailPercent: integer('exclude_quality_fail_percent').notNull().default(50),
+  autoReinvite: boolean('auto_reinvite').notNull().default(true),
+  reinviteAfterHours: integer('reinvite_after_hours').notNull().default(48),
+  behindAlertPercent: integer('behind_alert_percent').notNull().default(15),
+  /** Autopilot pauses the project's waves when this share of the last day's outcomes is flagged or failed. */
+  pauseQualityPercent: integer('pause_quality_percent').notNull().default(20),
+  /** Set when Autopilot paused itself; a person saving the settings again clears it. */
+  pausedAt: timestamp('paused_at', { withTimezone: true }),
+  pausedReason: text('paused_reason'),
+  lastRunAt: timestamp('last_run_at', { withTimezone: true }),
+  lastBehindAlertAt: timestamp('last_behind_alert_at', { withTimezone: true }),
+  lastPlan: jsonb('last_plan'),
+  version: integer('version').notNull().default(1),
+  updatedBy: uuid('updated_by'),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** What Autopilot did and why, for the project's timeline. */
+export const autopilotActions = pgTable(
+  'autopilot_actions',
+  {
+    id: id(),
+    tenantId: tenantId(),
+    projectId: uuid('project_id')
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    /** wave | reinvite | behind_schedule | quality_pause | quota_reached | waiting */
+    kind: text('kind').notNull(),
+    summary: text('summary').notNull(),
+    details: jsonb('details').notNull(),
+    at: timestamp('at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('autopilot_actions_project').on(t.tenantId, t.projectId, t.at.desc())],
+);

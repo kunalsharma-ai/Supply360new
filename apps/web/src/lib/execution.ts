@@ -13,6 +13,7 @@ export interface Policy {
   linkValidDays: number;
   escalateRefusalPercent: number;
   speederPercent: number | null;
+  deliveryChannel: 'email' | 'sms';
   escalatedAt: string | null;
   escalationReason: string | null;
   version: number;
