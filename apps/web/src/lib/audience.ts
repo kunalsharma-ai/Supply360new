@@ -114,6 +114,19 @@ const human = (s: string) => s.replaceAll('_', ' ');
 /** A value as people read it: MADP's wording when it sent one. */
 export const valueLabel = (a: Attribute | undefined, v: string) =>
   human(a?.options?.find((o) => o.value === v)?.label ?? v);
+/** MADP has no approved question behind it, so a filter on it can only count nobody. */
+export const isUnmapped = (a: Attribute | undefined) => a?.approvedMappings === 0;
+/** Labels of attribute filters that cannot match anyone yet: no question approved in MADP, or no value chosen. */
+export function unfinished(c: AudienceCriteria, attrs: Attribute[]): string[] {
+  return (c.attributes ?? [])
+    .filter((f) => {
+      const a = attrs.find((x) => x.key === f.key);
+      // "value" is the placeholder earlier versions saved when nobody typed anything.
+      const blank = !f.values.some((v) => v.trim() && (v !== 'value' || a?.values?.includes(v)));
+      return isUnmapped(a) || blank;
+    })
+    .map((f) => attrs.find((x) => x.key === f.key)?.label ?? f.key);
+}
 /** One line describing criteria, e.g. "t2o · US · Gender: female". */
 export function describeCriteria(c: AudienceCriteria | null, attrs: Attribute[] = []): string {
   if (!c) return 'Not mapped';

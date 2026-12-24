@@ -19,6 +19,7 @@ import {
   describeConditions,
   describeCriteria,
   fmtN,
+  unfinished,
   type Catalogue,
   type Counts,
   type ProjectQuotas,
@@ -299,7 +300,7 @@ function MapDialog({
     (cell.criteria as AudienceCriteria) ?? { panels: ['t2o'] },
   );
   const feas = useMutation({
-    mutationFn: () =>
+    mutationFn: (criteria: AudienceCriteria) =>
       api<Counts>(`/projects/${projectId}/quotas/${cell.id}/feasibility`, { method: 'POST', body: { criteria } }),
     onError: (e) => toast.error(errMsg(e)),
   });
@@ -316,22 +317,38 @@ function MapDialog({
     },
     onError: (e) => toast.error(errMsg(e)),
   });
+  const blocked = unfinished(criteria, attrs);
   return (
     <Dialog
       open
+      size="lg"
       onOpenChange={(o) => !o && onClose()}
       title={`Map ${cellLabel(cell)}`}
       description={`SampTrek: ${describeConditions(cell.conditions)}. Supply360 adds the market country (${cell.countryCode}).`}
     >
-      <div className="max-h-[60vh] space-y-4 overflow-y-auto pr-1">
+      <div className="max-h-[70vh] space-y-4 overflow-y-auto pr-2">
         <CriteriaBuilder value={criteria} onChange={setCriteria} attributes={attrs} forCell showCountries={false} />
-        {feas.data && <CountsView counts={feas.data} />}
+        {feas.data && (
+          <div className="space-y-3 border-t border-border pt-4">
+            {JSON.stringify(feas.variables) !== JSON.stringify(criteria) && (
+              <p className="text-xs text-warning">You changed the criteria after this count. Press Count again.</p>
+            )}
+            <CountsView counts={feas.data} />
+          </div>
+        )}
       </div>
-      <div className="mt-4 flex justify-end gap-2">
-        <Button variant="ghost" onClick={() => feas.mutate()} disabled={feas.isPending}>
+      <div className="mt-4 flex flex-wrap items-center justify-end gap-2">
+        {blocked.length > 0 && (
+          <p className="mr-auto text-xs text-warning">Finish or remove first: {blocked.join(', ')}</p>
+        )}
+        <Button variant="ghost" onClick={() => feas.mutate(criteria)} disabled={feas.isPending || blocked.length > 0}>
           <Calculator /> Count
         </Button>
-        <Button variant="primary" onClick={() => save.mutate()} disabled={save.isPending || !criteria.panels?.length}>
+        <Button
+          variant="primary"
+          onClick={() => save.mutate()}
+          disabled={save.isPending || !criteria.panels?.length || blocked.length > 0}
+        >
           Save mapping
         </Button>
       </div>

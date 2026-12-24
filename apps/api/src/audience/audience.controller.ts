@@ -199,7 +199,7 @@ export class AudienceController {
   async createSegment(@Ctx() ctx: RequestContext, @Body(new ZodPipe(SegmentCreate)) body: SegmentCreate) {
     return withTenant(this.db, ctx.tenantId, async (tx) => {
       const c = await this.audience.active(tx);
-      if (c) await this.audience.validate(c, body.criteria);
+      if (c) await this.audience.validateForSave(c, body.criteria);
       const [s] = await tx
         .insert(audienceSegments)
         .values({
