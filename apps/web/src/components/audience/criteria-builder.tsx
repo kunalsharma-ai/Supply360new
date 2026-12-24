@@ -58,7 +58,11 @@ export function CriteriaBuilder({
               key={p}
               aria-pressed={!!value.panels?.includes(p)}
               className={chip(!!value.panels?.includes(p))}
-              onClick={() => set({ panels: toggle(value.panels, p) })}
+              onClick={() => {
+                const panels = toggle(value.panels, p);
+                // A cell always keeps a panel: pressing its only one leaves it selected.
+                if (panels.length || !forCell) set({ panels });
+              }}
             >
               {PANEL_LABELS[p]}
             </button>
