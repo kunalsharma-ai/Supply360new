@@ -37,6 +37,9 @@ async function axe(label) {
         .map((a) => a.finished.catch(() => {})),
     ),
   );
+  // Audit from the top: scrolled down, the sticky top bar half covers whatever is under it, which axe reports as a
+  // target that is too small. Which row that is depends on how many alerts the scheduler has raised by then.
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
   await page.addScriptTag({ content: AXE });
   const r = await page.evaluate(async () => {
     // eslint-disable-next-line no-undef
