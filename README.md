@@ -135,8 +135,9 @@ fieldwork reads (Phase 5).
   counts a person in two panels once; memberships are shown beside it, never added up. Special-category (health)
   attributes are never offered and are refused by the API.
 - **Quota cells** come from SampTrek's `GET /projects/{ref}/quotas` for Supply360's own markets; a market without cells
-  gets one whole-market cell. A person maps each cell to MADP criteria with exactly one panel (MADP issues one reference
-  per panel membership, so one panel per project keeps anyone from being invited twice). A change to a cell's conditions at
+  gets one whole-market cell. A person maps each cell to MADP criteria with one or more panels. MADP issues one
+  reference per panel membership, so with several panels Supply360 asks for one membership per person (`onePerPerson`)
+  and refuses to hold anyone if MADP is too old to do that. A change to a cell's conditions at
   SampTrek clears its mapping.
 - **Allocation** (`/allocation`): proportional, equal or manual split of Supply360's market target per SampTrek group, and a
   cap on people held per cell.

@@ -84,10 +84,13 @@ export class LiveMadp implements AudienceSource {
   counts(criteria: AudienceCriteria) {
     return this.call('POST', '/counts', MdCounts, criteria);
   }
-  match(q: AudienceCriteria & { projectRef: string; limit: number }) {
+  match(q: AudienceCriteria & { projectRef: string; limit: number; onePerPerson?: boolean }) {
     return this.call('POST', '/match', MdMatch, q);
   }
-  reserve(q: { projectRef: string; refs: string[]; expiresAt: string }, idempotencyKey: string) {
+  reserve(
+    q: { projectRef: string; refs: string[]; expiresAt: string; onePerPerson?: boolean },
+    idempotencyKey: string,
+  ) {
     return this.call('POST', '/reservations', MdReservation, q, idempotencyKey);
   }
   async release(id: string) {

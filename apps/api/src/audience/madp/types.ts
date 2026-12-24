@@ -16,10 +16,14 @@ export const MdAttributes = z.looseObject({
       label: z.string(),
       sensitivity: z.enum(['standard', 'personal', 'special_category']),
       /**
-       * Not in MADP today: canonical values, which MADP does not list yet. FIXTURE fills it as a proposed addition
-       * so the filter builder can offer choices; without it people type values.
+       * The values a filter can match, from MADP's approved question mappings. Older MADP versions and attributes
+       * with no or too many options leave it out; people type values then.
        */
       values: z.array(z.string()).optional(),
+      /** The same values with MADP's wording for each. */
+      options: z.array(z.looseObject({ value: z.string(), label: z.string() })).optional(),
+      /** Approved questions behind the attribute; 0 means a filter on it counts nobody. */
+      approvedMappings: z.number().int().optional(),
     }),
   ),
 });
@@ -54,6 +58,8 @@ export type MdCounts = z.infer<typeof MdCounts>;
 export const MdMatch = z.looseObject({
   dataMode: z.enum(['demo', 'live']),
   projectRef: z.string(),
+  /** Repeated by a MADP that applied it; an older MADP ignores the request flag and leaves it out. */
+  onePerPerson: z.boolean().optional(),
   eligible: z.number().int().nullable(),
   suppressed: z.boolean(),
   minimumCellSize: z.number().int(),
@@ -73,6 +79,7 @@ export type MdMatch = z.infer<typeof MdMatch>;
 export const MdReservation = z.looseObject({
   reservationId: z.string().min(1),
   projectRef: z.string(),
+  onePerPerson: z.boolean().optional(),
   expiresAt: iso,
   held: z.number().int(),
   refused: z.array(z.looseObject({ ref: z.string(), reason: z.string() })),

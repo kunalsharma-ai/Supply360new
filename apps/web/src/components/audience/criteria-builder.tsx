@@ -4,7 +4,7 @@ import { Plus, X } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input, Label, Select } from '@/components/ui/input';
-import type { Attribute } from '@/lib/audience';
+import { valueLabel, type Attribute } from '@/lib/audience';
 import { cn } from '@/lib/cn';
 
 const chip = (on: boolean) =>
@@ -21,14 +21,14 @@ export function CriteriaBuilder({
   value,
   onChange,
   attributes,
-  singlePanel = false,
+  forCell = false,
   showCountries = true,
 }: {
   value: AudienceCriteria;
   onChange: (c: AudienceCriteria) => void;
   attributes: Attribute[];
-  /** Quota mappings need exactly one panel. */
-  singlePanel?: boolean;
+  /** A quota cell's mapping: at least one panel, and with several each person is still invited once. */
+  forCell?: boolean;
   showCountries?: boolean;
 }) {
   const [countryText, setCountryText] = useState((value.countries ?? []).join(', '));
@@ -49,7 +49,7 @@ export function CriteriaBuilder({
     <div className="space-y-4">
       <fieldset>
         <legend className="mb-1.5 text-xs font-medium text-muted">
-          Panel{singlePanel ? ' (exactly one: MADP gives one reference per panel membership)' : 's'}
+          Panels{forCell ? ' (one or more; someone in several panels is invited only once)' : ''}
         </legend>
         <div className="flex flex-wrap gap-1">
           {PanelCode.options.map((p) => (
@@ -58,7 +58,11 @@ export function CriteriaBuilder({
               key={p}
               aria-pressed={!!value.panels?.includes(p)}
               className={chip(!!value.panels?.includes(p))}
-              onClick={() => set({ panels: singlePanel ? [p] : toggle(value.panels, p) })}
+              onClick={() => {
+                const panels = toggle(value.panels, p);
+                // A cell always keeps a panel: pressing its only one leaves it selected.
+                if (panels.length || !forCell) set({ panels });
+              }}
             >
               {PANEL_LABELS[p]}
             </button>
@@ -141,7 +145,7 @@ export function CriteriaBuilder({
                         });
                       }}
                     >
-                      {v.replaceAll('_', ' ')}
+                      {valueLabel(a, v)}
                     </button>
                   ))}
                 </div>
@@ -162,6 +166,18 @@ export function CriteriaBuilder({
                     });
                   }}
                 />
+              )}
+              {a?.approvedMappings === 0 ? (
+                <p className="mt-2 text-xs text-muted">
+                  No question is approved for this attribute in MADP yet, so it counts nobody. Approve one on
+                  MADP&apos;s Mappings page.
+                </p>
+              ) : (
+                !a?.values?.length &&
+                f.values.length === 1 &&
+                f.values[0] === 'value' && (
+                  <p className="mt-2 text-xs text-muted">Replace “value” with a real value; it matches nobody.</p>
+                )
               )}
             </div>
           );

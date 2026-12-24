@@ -4,8 +4,12 @@ export interface Attribute {
   key: string;
   label: string;
   sensitivity: 'standard' | 'personal' | 'special_category';
-  /** FIXTURE only: MADP does not list canonical values yet. */
+  /** The values MADP can match. Missing when it lists none (or too many): people type values then. */
   values?: string[];
+  /** The same values with MADP's wording for each. */
+  options?: { value: string; label: string }[];
+  /** Approved questions behind the attribute in MADP; 0 means a filter on it counts nobody. */
+  approvedMappings?: number;
 }
 export interface Catalogue {
   categories: string[];
@@ -107,6 +111,9 @@ export const cellLabel = (c: Pick<QuotaCell, 'countryCode' | 'name' | 'isMarketC
   c.isMarketCell ? `${c.countryCode} · whole market` : `${c.countryCode} · ${c.name}`;
 
 const human = (s: string) => s.replaceAll('_', ' ');
+/** A value as people read it: MADP's wording when it sent one. */
+export const valueLabel = (a: Attribute | undefined, v: string) =>
+  human(a?.options?.find((o) => o.value === v)?.label ?? v);
 /** One line describing criteria, e.g. "t2o · US · Gender: female". */
 export function describeCriteria(c: AudienceCriteria | null, attrs: Attribute[] = []): string {
   if (!c) return 'Not mapped';
@@ -115,9 +122,10 @@ export function describeCriteria(c: AudienceCriteria | null, attrs: Attribute[] 
     ...(c.countries?.length ? [c.countries.join(', ')] : []),
     ...(c.categories?.length ? [c.categories.map(human).join(' or ')] : []),
     ...(c.verifiedEmailOnly ? ['verified e-mail'] : []),
-    ...(c.attributes ?? []).map(
-      (f) => `${attrs.find((a) => a.key === f.key)?.label ?? f.key}: ${f.values.map(human).join(' or ')}`,
-    ),
+    ...(c.attributes ?? []).map((f) => {
+      const a = attrs.find((x) => x.key === f.key);
+      return `${a?.label ?? f.key}: ${f.values.map((v) => valueLabel(a, v)).join(' or ')}`;
+    }),
   ];
   return parts.join(' · ');
 }
