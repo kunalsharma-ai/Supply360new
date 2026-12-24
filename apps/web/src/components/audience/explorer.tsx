@@ -109,7 +109,7 @@ export function AudienceExplorer({ variant }: { variant: 'finder' | 'filter' }) 
                 key={segmentId ?? 'new'}
                 value={criteria}
                 onChange={setCriteria}
-                attributes={variant === 'finder' ? [] : (catalogue.data?.attributes ?? [])}
+                attributes={catalogue.data?.attributes ?? []}
               />
               <Button
                 variant="primary"

@@ -2,7 +2,7 @@ import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { FixtureMadp, fixturePopulation } from './madp/fixture.js';
+import { FixtureMadp, fixturePopulation, fixtureRef } from './madp/fixture.js';
 import { LiveMadp } from './madp/live.js';
 import { AudienceError } from './madp/source.js';
 import { allocate, audienceChecks, split, suggestedCap, type CellState } from './quotas.js';
@@ -149,11 +149,34 @@ describe('launch checks for audience', () => {
   });
 });
 
+describe('one membership per person across panels', () => {
+  it('matches and holds a person once, and keeps the membership already held', async () => {
+    const madp = new FixtureMadp('one-per-person');
+    const q = { countries: ['US'], projectRef: 's360:multi', limit: 5000 };
+    const person = new Map(fixturePopulation().flatMap((p) => p.memberships.map((m) => [fixtureRef(m.id), p.n])));
+    const plain = await madp.match(q);
+    expect(plain.onePerPerson).toBeUndefined();
+    const one = await madp.match({ ...q, onePerPerson: true });
+    const people = new Set(plain.members.map((m) => person.get(m.ref)));
+    expect(people.size).toBeLessThan(plain.returned);
+    expect(one).toMatchObject({ onePerPerson: true, returned: people.size });
+    const refs = plain.members.map((m) => m.ref);
+    const expiresAt = new Date(Date.now() + 86_400_000).toISOString();
+    const r = await madp.reserve({ projectRef: q.projectRef, refs, expiresAt, onePerPerson: true }, 'one-per-person-1');
+    expect(r).toMatchObject({ onePerPerson: true, held: people.size });
+    expect(r.refused.every((x) => x.reason === 'same_person')).toBe(true);
+    const again = await madp.match({ ...q, onePerPerson: true });
+    const refused = new Set(r.refused.map((x) => x.ref));
+    expect(again.members.some((m) => refused.has(m.ref))).toBe(false);
+  });
+});
+
 describe('LIVE MADP client against a stub that verifies like MADP', () => {
   let server: Server;
   let base: string;
   const secret = 'madp-test-secret-0123456789abcdef';
   const nonces = new Set<string>();
+  let attributesBody: unknown;
   const seen: { method: string; path: string; idem?: string; verdict: string }[] = [];
   const read = (req: IncomingMessage) =>
     new Promise<Buffer>((ok) => {
@@ -185,7 +208,7 @@ describe('LIVE MADP client against a stub that verifies like MADP', () => {
       if (verdict !== 'ok' || req.headers['x-madp-client'] !== 's360-client')
         return send(401, { message: 'Bad request signature' });
       const fx = new FixtureMadp('stub');
-      if (path === '/api/v1/supply360/attributes') return send(200, await fx.attributes());
+      if (path === '/api/v1/supply360/attributes') return send(200, attributesBody ?? (await fx.attributes()));
       if (path === '/api/v1/supply360/counts') return send(200, await fx.counts(JSON.parse(raw.toString())));
       if (path === '/api/v1/supply360/match') return send(200, await fx.match(JSON.parse(raw.toString())));
       if (path === '/api/v1/supply360/reservations')
@@ -217,6 +240,28 @@ describe('LIVE MADP client against a stub that verifies like MADP', () => {
     await live.release(r.reservationId);
     expect(seen.map((s) => s.verdict)).toEqual(['ok', 'ok', 'ok', 'ok', 'ok']);
     expect(seen.find((s) => s.path.endsWith('/reservations'))?.idem).toBe('s360-idem-key-1');
+  });
+  it("keeps MADP's options and approved mappings, and still reads an older MADP that sends neither", async () => {
+    const live = new LiveMadp(base, 's360-client', secret);
+    const base0 = { key: 'b2b.employment_status', label: 'Employment status', sensitivity: 'standard' };
+    const full = {
+      ...base0,
+      approvedMappings: 2,
+      values: ['full_time', '7'],
+      options: [
+        { value: 'full_time', label: 'full_time' },
+        { value: '7', label: 'Self-employed' },
+      ],
+    };
+    attributesBody = { categories: ['consumer'], attributes: [full, { ...base0, key: 'location.city' }] };
+    try {
+      const { attributes } = await live.attributes();
+      expect(attributes[0]).toEqual(full);
+      expect(attributes[1]!.values).toBeUndefined();
+      expect(attributes[1]!.approvedMappings).toBeUndefined();
+    } finally {
+      attributesBody = undefined;
+    }
   });
   it('fails with a clear error on a wrong secret, and never retries a 401', async () => {
     const live = new LiveMadp(base, 's360-client', 'wrong-secret-wrong-secret-xx');

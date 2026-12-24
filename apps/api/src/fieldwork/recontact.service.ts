@@ -185,7 +185,7 @@ export class RecontactService {
       const picked: { ref: string; panel: string }[] = [];
       const want = Math.min(body.max, h.room);
       for (const r of rows) {
-        if (r.panel !== h.panel) skipped.otherPanel++;
+        if (!(h.panels as string[]).includes(r.panel)) skipped.otherPanel++;
         else if (r.countryCode !== h.cell.countryCode) skipped.otherMarket++;
         else if (invited.has(r.ref) || h.mine.has(r.ref)) skipped.alreadyInProject++;
         else if (picked.length >= want) skipped.overCap++;
@@ -195,7 +195,7 @@ export class RecontactService {
         throw problem.conflict(
           'no_one_to_recontact',
           rows.length
-            ? `None of the ${rows.length} people can be recontacted for this cell: ${describe(skipped, h.panel, h.cell.countryCode)}`
+            ? `None of the ${rows.length} people can be recontacted for this cell: ${describe(skipped, h.panels.join(' or '), h.cell.countryCode)}`
             : 'Nobody who took part matches this selection',
         );
       const r = await this.audience.hold(

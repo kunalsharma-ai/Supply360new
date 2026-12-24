@@ -1,6 +1,6 @@
 import pg from 'pg';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { fixturePopulation } from '../src/audience/madp/fixture.js';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { FixtureMadp, fixturePopulation, fixtureRef } from '../src/audience/madp/fixture.js';
 import { fixtureCells } from '../src/ingestion/samptrek/fixture.js';
 import { madpConnection, quotas, type Cell } from './audience-setup.js';
 import { signIn, startHarness, tenant, type Harness } from './harness.js';
@@ -132,9 +132,10 @@ describe('quota cells from SampTrek', () => {
     expect(us.allocation).toBe(200);
     expect(q.checks.find((c) => c.key === 'quota_map')).toMatchObject({ ok: false });
   });
-  it('mapping needs exactly one panel', async () => {
+  it('mapping needs at least one panel, each once', async () => {
     const c = await cellOf('PRX10001', 'US', 'Female');
-    expect((await map(ids.PRX10001!, c.id, { panels: ['t2o', 'mfr'] })).status).toBe(400);
+    expect((await map(ids.PRX10001!, c.id, { panels: [] })).status).toBe(400);
+    expect((await map(ids.PRX10001!, c.id, { panels: ['t2o', 't2o'] })).status).toBe(400);
     expect((await map(ids.PRX10001!, c.id, {})).status).toBe(400);
   });
   it('a change to the cell conditions at SampTrek clears the mapping', async () => {
@@ -225,6 +226,41 @@ describe('reservations (gate: concurrent reserves never pass the cap)', () => {
     const r = await reserve(ids.PRX10001!, gb.id, 10);
     expect(r.status).toBe(409);
     expect(r.body.code).toBe('panel_mixing');
+  });
+
+  it('holds several panels when a cell is mapped to them, with each person once in the project', async () => {
+    const pid = ids.PRX10001!;
+    const gb = await cellOf('PRX10001', 'GB');
+    expect((await map(pid, gb.id, { panels: ['t2o', 'mfr', 'mho'] })).status).toBe(200);
+    await caps(pid, { [gb.id]: 5000 });
+    // A MADP that ignores the flag would hand over people twice, so nothing is held with it.
+    const real = FixtureMadp.prototype.match;
+    const old = vi.spyOn(FixtureMadp.prototype, 'match').mockImplementation(function (this: FixtureMadp, q) {
+      return real.call(this, { ...q, onePerPerson: undefined });
+    });
+    const refused = await reserve(pid, gb.id, 10);
+    old.mockRestore();
+    expect(refused.body.code).toBe('madp_update_needed');
+    expect((await cellOf('PRX10001', 'GB')).held).toBe(0);
+    const r = await reserve(pid, gb.id, 5000);
+    expect(r.status).toBe(200);
+    expect(r.body.excluded.same_person).toBeGreaterThan(0);
+    const byRef = new Map(fixturePopulation().flatMap((p) => p.memberships.map((m) => [fixtureRef(m.id), p.n])));
+    const rows = await db<{ ref: string; panel: string }>(
+      'select ref, panel from reserved_refs where project_id = $1',
+      [pid],
+    );
+    expect(new Set(rows.map((x) => x.panel))).toEqual(new Set(['t2o', 'mfr', 'mho']));
+    expect(new Set(rows.map((x) => byRef.get(x.ref))).size).toBe(rows.length);
+    expect((await admin.get(`/api/v1/projects/${pid}/quotas`)).body.panelInUse).toBe('mfr + mho + t2o');
+    // Put the cell back as the tests after this one expect it.
+    const held = (await admin.get(`/api/v1/projects/${pid}/quotas`)).body.reservations.find(
+      (x: { cellId: string; status: string }) => x.cellId === gb.id && x.status === 'active',
+    );
+    const rel = `/api/v1/projects/${pid}/reservations/${held.id}/release`;
+    expect((await admin.post(rel).set(csrf).send({ reason: 'test release' })).status).toBe(200);
+    await map(pid, gb.id, { panels: ['mfr'] });
+    await caps(pid, { [gb.id]: 20 });
   });
 
   it('a mapping cannot change while people are held under it', async () => {

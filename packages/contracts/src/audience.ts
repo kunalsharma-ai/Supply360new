@@ -47,12 +47,18 @@ export const AudienceCriteria = z.object({
 export type AudienceCriteria = z.infer<typeof AudienceCriteria>;
 
 /**
- * A quota cell's mapping. The cell's market country is added by Supply360, and exactly one panel is required:
- * MADP issues one reference per panel membership, so two panels could put the same person in front of a project
- * twice. Within one panel, a reference is unique per project.
+ * A quota cell's mapping. The cell's market country is added by Supply360, and at least one panel is required.
+ * MADP issues one reference per panel membership, so with several panels Supply360 asks MADP for one membership
+ * per person (`onePerPerson`). Within one panel, a reference is unique per project anyway.
  */
 export const CellMapping = z.object({
-  criteria: AudienceCriteria.omit({ countries: true }).extend({ panels: z.array(PanelCode).length(1) }),
+  criteria: AudienceCriteria.omit({ countries: true }).extend({
+    panels: z
+      .array(PanelCode)
+      .min(1)
+      .max(PanelCode.options.length)
+      .refine((p) => new Set(p).size === p.length, 'Each panel once'),
+  }),
 });
 export type CellMapping = z.infer<typeof CellMapping>;
 

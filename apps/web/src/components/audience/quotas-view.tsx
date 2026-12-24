@@ -324,18 +324,14 @@ function MapDialog({
       description={`SampTrek: ${describeConditions(cell.conditions)}. Supply360 adds the market country (${cell.countryCode}).`}
     >
       <div className="max-h-[60vh] space-y-4 overflow-y-auto pr-1">
-        <CriteriaBuilder value={criteria} onChange={setCriteria} attributes={attrs} singlePanel showCountries={false} />
+        <CriteriaBuilder value={criteria} onChange={setCriteria} attributes={attrs} forCell showCountries={false} />
         {feas.data && <CountsView counts={feas.data} />}
       </div>
       <div className="mt-4 flex justify-end gap-2">
         <Button variant="ghost" onClick={() => feas.mutate()} disabled={feas.isPending}>
           <Calculator /> Count
         </Button>
-        <Button
-          variant="primary"
-          onClick={() => save.mutate()}
-          disabled={save.isPending || criteria.panels?.length !== 1}
-        >
+        <Button variant="primary" onClick={() => save.mutate()} disabled={save.isPending || !criteria.panels?.length}>
           Save mapping
         </Button>
       </div>

@@ -77,11 +77,11 @@ export class QuotasController {
       const cells = await cellStates(tx, id, ms);
       const [plan] = await tx.select().from(allocationPlans).where(eq(allocationPlans.projectId, id));
       const conn = await this.audience.active(tx);
-      const [held] = await tx
-        .select({ panel: reservedRefs.panel })
+      const held = await tx
+        .selectDistinct({ panel: reservedRefs.panel })
         .from(reservedRefs)
         .where(eq(reservedRefs.projectId, id))
-        .limit(1);
+        .orderBy(reservedRefs.panel);
       const rs = await this.audience.reservationsOf(tx, id);
       const now = Date.now();
       return {
@@ -90,7 +90,7 @@ export class QuotasController {
         name: p.name,
         lifecycle: p.lifecycle,
         allocationMode: plan?.mode ?? 'proportional',
-        panelInUse: held?.panel ?? null,
+        panelInUse: held.map((x) => x.panel).join(' + ') || null,
         source: conn ? { id: conn.id, name: conn.name, mode: conn.mode } : null,
         markets: ms
           .filter((m) => m.vendorLinkId)
