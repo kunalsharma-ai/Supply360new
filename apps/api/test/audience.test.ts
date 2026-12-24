@@ -138,6 +138,27 @@ describe('quota cells from SampTrek', () => {
     expect((await map(ids.PRX10001!, c.id, { panels: ['t2o', 't2o'] })).status).toBe(400);
     expect((await map(ids.PRX10001!, c.id, {})).status).toBe(400);
   });
+  it('never saves a filter nobody can match: an attribute without an approved question, or the word "value"', async () => {
+    const c = await cellOf('PRX10001', 'US', 'Female');
+    const criteria = (values: string[]) => ({ panels: ['t2o'], attributes: [{ key: 'b2b.job_role', values }] });
+    const real = FixtureMadp.prototype.attributes;
+    const spy = vi.spyOn(FixtureMadp.prototype, 'attributes').mockImplementation(async function (this: FixtureMadp) {
+      const a = await real.call(this);
+      return { ...a, attributes: a.attributes.map((x) => ({ ...x, values: undefined, approvedMappings: 0 })) };
+    });
+    const unmapped = await map(ids.PRX10001!, c.id, criteria(['finance']));
+    const segment = await admin
+      .post('/api/v1/audience/segments')
+      .set(csrf)
+      .send({ name: 'Unmapped', criteria: criteria(['finance']) });
+    spy.mockRestore();
+    expect(unmapped.status).toBe(400);
+    expect(unmapped.body.code).toBe('attribute_not_mapped');
+    expect(segment.body.code).toBe('attribute_not_mapped');
+    const blank = await map(ids.PRX10001!, c.id, criteria(['value']));
+    expect(blank.body.code).toBe('attribute_value_missing');
+    expect((await cellOf('PRX10001', 'US', 'Female')).criteria).toBeNull();
+  });
   it('a change to the cell conditions at SampTrek clears the mapping', async () => {
     const c = await cellOf('PRX10002', 'DE');
     expect((await map(ids.PRX10002!, c.id, { panels: ['mfr'] })).status).toBe(200);

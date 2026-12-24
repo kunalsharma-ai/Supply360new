@@ -109,6 +109,24 @@ export class AudienceService {
     }
   }
 
+  /** Before criteria are saved: `validate`, and every attribute filter must be able to match someone. */
+  async validateForSave(c: AudienceConnection, criteria: AudienceCriteria) {
+    await this.validate(c, criteria);
+    if (!criteria.attributes?.length) return;
+    const all = await this.call(() => this.sourceFor(c).attributes());
+    for (const f of criteria.attributes) {
+      const a = all.attributes.find((x) => x.key === f.key)!;
+      if (a.approvedMappings === 0)
+        throw problem.badRequest(
+          'attribute_not_mapped',
+          `${a.label} has no approved question in MADP, so nobody can match it. Approve one on MADP's Mappings page first.`,
+        );
+      // "value" is what the form used to fill in when nobody typed anything.
+      if (f.values.every((v) => v === 'value') && !a.values?.includes('value'))
+        throw problem.badRequest('attribute_value_missing', `Choose or type a value for ${a.label}`);
+    }
+  }
+
   /** Lazily ends holds that ran out: their rows go, so they stop counting against caps or blocking references. */
   private async expire(tx: Tx, projectId: string, now: Date) {
     await tx.delete(reservedRefs).where(and(eq(reservedRefs.projectId, projectId), lte(reservedRefs.expiresAt, now)));

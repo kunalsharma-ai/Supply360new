@@ -4,7 +4,7 @@ import { Plus, X } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input, Label, Select } from '@/components/ui/input';
-import { valueLabel, type Attribute } from '@/lib/audience';
+import { isUnmapped, unfinished, valueLabel, type Attribute } from '@/lib/audience';
 import { cn } from '@/lib/cn';
 
 const chip = (on: boolean) =>
@@ -44,6 +44,8 @@ export function CriteriaBuilder({
     list?.includes(x) ? list.filter((y) => y !== x) : [...(list ?? []), x];
   const filters = value.attributes ?? [];
   const unused = attributes.filter((a) => !filters.some((f) => f.key === a.key));
+  const ready = unused.filter((a) => !isUnmapped(a));
+  const waiting = unused.filter(isUnmapped);
 
   return (
     <div className="space-y-4">
@@ -149,35 +151,29 @@ export function CriteriaBuilder({
                     </button>
                   ))}
                 </div>
-              ) : (
-                <Input
-                  aria-label={`Values for ${a?.label ?? f.key}`}
-                  placeholder="Canonical values, comma separated"
-                  defaultValue={f.values.join(', ')}
-                  onBlur={(e) => {
-                    const values = e.target.value
-                      .split(',')
-                      .map((x) => x.trim())
-                      .filter(Boolean);
-                    set({
-                      attributes: filters.map((x, j) =>
-                        j === i ? { ...x, values: values.length ? values : x.values } : x,
-                      ),
-                    });
-                  }}
-                />
-              )}
-              {a?.approvedMappings === 0 ? (
-                <p className="mt-2 text-xs text-muted">
-                  No question is approved for this attribute in MADP yet, so it counts nobody. Approve one on
-                  MADP&apos;s Mappings page.
+              ) : isUnmapped(a) ? (
+                <p className="text-xs text-warning">
+                  No question is approved for this attribute in MADP yet, so nobody can match it. Approve one on
+                  MADP&apos;s Mappings page, or remove this attribute.
                 </p>
               ) : (
-                !a?.values?.length &&
-                f.values.length === 1 &&
-                f.values[0] === 'value' && (
-                  <p className="mt-2 text-xs text-muted">Replace “value” with a real value; it matches nobody.</p>
-                )
+                <>
+                  <Input
+                    aria-label={`Values for ${a?.label ?? f.key}`}
+                    placeholder="Type the values, comma separated"
+                    defaultValue={unfinished({ attributes: [f] }, attributes).length ? '' : f.values.join(', ')}
+                    onChange={(e) => {
+                      const values = e.target.value
+                        .split(',')
+                        .map((x) => x.trim())
+                        .filter(Boolean);
+                      set({ attributes: filters.map((x, j) => (j === i ? { ...x, values } : x)) });
+                    }}
+                  />
+                  <p className="mt-2 text-xs text-muted">
+                    MADP sends no list for this attribute, so type each value exactly as MADP stores it.
+                  </p>
+                </>
               )}
             </div>
           );
@@ -191,16 +187,25 @@ export function CriteriaBuilder({
                 const a = attributes.find((x) => x.key === e.target.value);
                 if (a)
                   set({
-                    attributes: [...filters, { key: a.key, values: a.values?.length ? [a.values[0]!] : ['value'] }],
+                    attributes: [...filters, { key: a.key, values: a.values?.length ? [a.values[0]!] : [] }],
                   });
               }}
             >
               <option value="">Add an attribute…</option>
-              {unused.map((a) => (
+              {ready.map((a) => (
                 <option key={a.key} value={a.key}>
                   {a.label}
                 </option>
               ))}
+              {waiting.length > 0 && (
+                <optgroup label="Approve on MADP's Mappings page first">
+                  {waiting.map((a) => (
+                    <option key={a.key} value={a.key} disabled>
+                      {a.label}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
             </Select>
             <Plus className="size-4 text-muted" aria-hidden />
           </div>

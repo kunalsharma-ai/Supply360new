@@ -14,7 +14,7 @@ import { Card, CardBody, CardHeader } from '@/components/ui/card';
 import { Input, Label } from '@/components/ui/input';
 import { Empty, ErrorState, Loading, NoPermission } from '@/components/ui/states';
 import { api, ApiError } from '@/lib/api';
-import { describeCriteria, type Catalogue, type Counts, type Segment } from '@/lib/audience';
+import { describeCriteria, unfinished, type Catalogue, type Counts, type Segment } from '@/lib/audience';
 import { CountsView } from './counts-view';
 import { CriteriaBuilder } from './criteria-builder';
 
@@ -67,6 +67,7 @@ export function AudienceExplorer({ variant }: { variant: 'finder' | 'filter' }) 
     variant === 'finder'
       ? 'How many people MADP can reach, by panel and geography. A person in two panels is one person here.'
       : "Filter on MADP's canonical attributes. Health and other special-category attributes are never offered.";
+  const blocked = unfinished(criteria, catalogue.data?.attributes ?? []);
   const noSource = catalogue.error instanceof ApiError && catalogue.error.problem.code === 'no_audience_source';
 
   return (
@@ -114,11 +115,14 @@ export function AudienceExplorer({ variant }: { variant: 'finder' | 'filter' }) 
               <Button
                 variant="primary"
                 className="w-full"
-                disabled={count.isPending}
+                disabled={count.isPending || blocked.length > 0}
                 onClick={() => count.mutate(criteria)}
               >
                 <Calculator /> Count
               </Button>
+              {blocked.length > 0 && (
+                <p className="text-xs text-warning">Finish or remove first: {blocked.join(', ')}</p>
+              )}
               {variant === 'filter' && canSave && (
                 <form
                   className="space-y-2 border-t border-border pt-4"
@@ -135,7 +139,7 @@ export function AudienceExplorer({ variant }: { variant: 'finder' | 'filter' }) 
                       value={name}
                       onChange={(e) => setName(e.target.value)}
                     />
-                    <Button type="submit" disabled={name.trim().length < 2 || save.isPending}>
+                    <Button type="submit" disabled={name.trim().length < 2 || save.isPending || blocked.length > 0}>
                       <Save /> Save
                     </Button>
                   </div>

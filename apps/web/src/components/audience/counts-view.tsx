@@ -14,8 +14,13 @@ function Breakdown({ title, rows, label }: { title: string; rows: Counts['byPane
       ) : (
         <ul className="space-y-1.5">
           {rows.map((r) => (
-            <li key={r.key} className="grid grid-cols-[7rem_1fr_4.5rem] items-center gap-2 text-sm">
-              <span className="truncate">{label(r.key)}</span>
+            <li
+              key={r.key}
+              className="grid grid-cols-[minmax(0,7rem)_minmax(1rem,1fr)_auto] items-center gap-2 text-sm"
+            >
+              <span className="truncate" title={label(r.key)}>
+                {label(r.key)}
+              </span>
               <span className="h-2 rounded bg-surface-3" aria-hidden>
                 <span className="block h-2 rounded bg-accent" style={{ width: `${((r.value ?? 0) / max) * 100}%` }} />
               </span>
@@ -33,7 +38,7 @@ function Breakdown({ title, rows, label }: { title: string; rows: Counts['byPane
 /** Unique people is the number to plan with. Memberships count a person once per panel, so they are larger. */
 export function CountsView({ counts }: { counts: Counts }) {
   return (
-    <div className="space-y-5">
+    <div className="@container space-y-5">
       <div className="flex flex-wrap items-end gap-6">
         <div>
           <p className="text-xs text-muted">Unique people</p>
@@ -58,7 +63,7 @@ export function CountsView({ counts }: { counts: Counts }) {
           panel. They are counted once in unique people; the panel split below counts them in each panel.
         </p>
       )}
-      <div className="grid gap-6 md:grid-cols-3">
+      <div className="grid gap-6 @2xl:grid-cols-3">
         <Breakdown title="By panel (people)" rows={counts.byPanel} label={(k) => PANEL_LABELS[k as PanelCode] ?? k} />
         <Breakdown title="By country (people)" rows={counts.byCountry.slice(0, 10)} label={(k) => k} />
         <Breakdown

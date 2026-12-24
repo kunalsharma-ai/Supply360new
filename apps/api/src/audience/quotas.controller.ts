@@ -141,7 +141,7 @@ export class QuotasController {
           'People are held under the current mapping; release them before changing it',
         );
       const conn = await this.audience.activeOrThrow(tx);
-      await this.audience.validate(conn, body.criteria);
+      await this.audience.validateForSave(conn, body.criteria);
       await tx
         .update(quotaCells)
         .set({ criteria: body.criteria, mappedBy: ctx.userId, mappedAt: new Date(), updatedAt: new Date() })
