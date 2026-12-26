@@ -18,9 +18,12 @@ import {
   type Tx,
 } from '@s360/db';
 import { randomBytes } from 'node:crypto';
-import { and, asc, count, desc, eq, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, inArray, isNotNull, isNull, lt, lte, or, sql } from 'drizzle-orm';
 import { actorOf, AuditService, type Actor } from '../audit/audit.service.js';
 import { AudienceService } from '../audience/audience.service.js';
+import type { LiveMadp } from '../audience/madp/live.js';
+import { AudienceError } from '../audience/madp/source.js';
+import type { MdRewards } from '../audience/madp/types.js';
 import type { RequestContext } from '../common/context.js';
 import { problem } from '../common/problem.js';
 import { ENV, type Env } from '../config.js';
@@ -65,6 +68,18 @@ export interface Recorded {
   invitationId: string;
 }
 
+const REWARDS_PER_CALL = 500;
+const REWARD_RETRY_MS = 10 * 60_000;
+/** Why MADP will not add points for a person, in plain words. */
+const REWARD_REFUSALS: Record<string, string> = {
+  not_on_panel: 'The survey was never on this member’s Surveys page, so no points were offered',
+  points_over_limit: 'The points are at or above the panel’s second-admin limit in MADP',
+  already_approved: 'MADP already added the points for this complete',
+  already_rejected: 'This complete was already rejected in MADP',
+  unknown_invitation: 'MADP does not know this invitation',
+  demo_member: 'DEMO member: no points are added',
+};
+
 /**
  * Participation tracking, live fieldwork, quality flags, reconciliation and rewards (spec §9).
  *
@@ -74,8 +89,8 @@ export interface Recorded {
  * - Every event is stored once per dedupe key and applied under the invitation row lock, so a retry, a replay or
  *   two sources reporting the same thing never count twice, whatever order they arrive in.
  * - Quality flags are for a person to accept or dismiss. They never reject anyone by themselves.
- * - A reward event is queued once per client-approved complete and handed to MADP with an idempotency key.
- *   Supply360 never credits a wallet.
+ * - The client's decision on a complete is queued once and handed to MADP, which has the panel add the points the
+ *   member was offered. Supply360 never credits a wallet.
  */
 @Injectable()
 export class FieldworkService {
@@ -202,30 +217,36 @@ export class FieldworkService {
         .where(and(eq(reminderJobs.invitationId, inv.id), eq(reminderJobs.status, 'pending')));
 
     // Rewards follow the client's final decision on a complete.
-    if (inv.outcome === 'complete' && inv.approval === 'approved')
-      await tx
-        .insert(rewardEvents)
-        .values({
+    const decision = inv.outcome === 'complete' ? inv.approval : null;
+    if (decision || 'approval' in patch || 'outcome' in patch) {
+      const [r] = await tx.select().from(rewardEvents).where(eq(rewardEvents.invitationId, inv.id)).for('update');
+      if (r?.status === 'acknowledged' && r.decision === 'approved') {
+        if (decision !== 'approved')
+          await tx
+            .insert(qualityFlags)
+            .values({
+              tenantId: inv.tenantId,
+              projectId: inv.projectId,
+              invitationId: inv.id,
+              kind: 'reward_after_reversal',
+              detail: { outcome: inv.outcome, approval: inv.approval },
+            })
+            .onConflictDoNothing();
+      } else if (!r && decision)
+        await tx.insert(rewardEvents).values({
           tenantId: inv.tenantId,
           projectId: inv.projectId,
           invitationId: inv.id,
           idempotencyKey: `s360-reward-${inv.id}`,
-        })
-        .onConflictDoNothing();
-    else if ('approval' in patch || 'outcome' in patch) {
-      const [r] = await tx.select().from(rewardEvents).where(eq(rewardEvents.invitationId, inv.id));
-      if (r && r.status !== 'acknowledged') await tx.delete(rewardEvents).where(eq(rewardEvents.id, r.id));
-      else if (r)
+          decision,
+        });
+      else if (r && decision && (r.decision !== decision || r.status === 'cancelled'))
         await tx
-          .insert(qualityFlags)
-          .values({
-            tenantId: inv.tenantId,
-            projectId: inv.projectId,
-            invitationId: inv.id,
-            kind: 'reward_after_reversal',
-            detail: { outcome: inv.outcome, approval: inv.approval },
-          })
-          .onConflictDoNothing();
+          .update(rewardEvents)
+          .set({ decision, status: 'pending', detail: null, nextAttemptAt: null, sentAt: null })
+          .where(eq(rewardEvents.id, r.id));
+      else if (r && !decision && r.status !== 'acknowledged')
+        await tx.update(rewardEvents).set({ status: 'cancelled' }).where(eq(rewardEvents.id, r.id));
     }
     return { status: 'recorded', effect: change.effect, invitationId: inv.id };
   }
@@ -509,48 +530,97 @@ export class FieldworkService {
   }
 
   /**
-   * Hands reward events to MADP. FIXTURE acknowledges them (nothing is credited anywhere). LIVE answers
-   * `unavailable`: MADP has no reward endpoint yet, and Supply360 never credits a wallet itself.
+   * Hands the client's decisions to MADP, which has the panel add the points. FIXTURE acknowledges them (nothing is
+   * credited anywhere). What MADP can't take now is tried again by itself; `retryAll` (a person's "Hand over now")
+   * does so at once and also repeats refused ones.
    */
   async flushRewards(
     tenantId: string,
-    retryUnavailable = false,
+    retryAll = false,
     limit = 1000,
-  ): Promise<{ acknowledged: number; unavailable: number }> {
-    return withTenant(this.db, tenantId, async (tx) => {
+  ): Promise<{ acknowledged: number; unavailable: number; refused: number }> {
+    const out = { acknowledged: 0, unavailable: 0, refused: 0 };
+    const now = new Date();
+    const work = await withTenant(this.db, tenantId, async (tx) => {
       const conn = await this.audience.active(tx);
+      if (!conn) return null;
       const rows = await tx
-        .select()
+        .select({ id: rewardEvents.id, decision: rewardEvents.decision, madp: invitations.madpInvitationId })
         .from(rewardEvents)
+        .innerJoin(invitations, eq(invitations.id, rewardEvents.invitationId))
         .where(
-          retryUnavailable
-            ? inArray(rewardEvents.status, ['pending', 'unavailable'])
-            : eq(rewardEvents.status, 'pending'),
+          retryAll
+            ? inArray(rewardEvents.status, ['pending', 'unavailable', 'refused'])
+            : and(
+                inArray(rewardEvents.status, ['pending', 'unavailable']),
+                or(isNull(rewardEvents.nextAttemptAt), lte(rewardEvents.nextAttemptAt, now)),
+              ),
         )
-        .orderBy(asc(rewardEvents.createdAt))
-        .limit(limit)
-        .for('update', { skipLocked: true });
-      if (!rows.length || !conn) return { acknowledged: 0, unavailable: 0 };
-      const ok = conn.mode === 'fixture';
-      const now = new Date();
-      await tx
-        .update(rewardEvents)
-        .set({
-          status: ok ? 'acknowledged' : 'unavailable',
-          detail: ok
-            ? 'FIXTURE: acknowledged by the demo MADP; nothing was credited'
-            : 'MADP has no reward endpoint yet; nothing was credited',
-          attempts: sql`${rewardEvents.attempts} + 1`,
-          sentAt: ok ? now : null,
-        })
-        .where(
-          inArray(
-            rewardEvents.id,
-            rows.map((r) => r.id),
-          ),
-        );
-      return ok ? { acknowledged: rows.length, unavailable: 0 } : { acknowledged: 0, unavailable: rows.length };
+        .orderBy(sql`${rewardEvents.nextAttemptAt} asc nulls first`, asc(rewardEvents.createdAt))
+        .limit(limit);
+      return { conn, rows };
     });
+    if (!work?.rows.length) return out;
+    const { conn } = work;
+    for (let i = 0; i < work.rows.length; i += REWARDS_PER_CALL) {
+      const part = work.rows.slice(i, i + REWARDS_PER_CALL);
+      let answers = new Map<string, MdRewards['results'][number]>();
+      let failure: string | null = null;
+      if (conn.mode !== 'fixture')
+        try {
+          const r = await (this.audience.sourceFor(conn) as LiveMadp).rewards(
+            part.map((x) => ({ invitationId: x.madp, decision: x.decision === 'rejected' ? 'reject' : 'approve' })),
+          );
+          answers = new Map(r.results.map((x) => [x.invitationId, x]));
+        } catch (e) {
+          failure =
+            e instanceof AudienceError && e.status === 404
+              ? 'MADP needs its new version before it can add points; nothing was added'
+              : (e as Error).message;
+          this.log.warn(`reward decisions wait: ${failure}`);
+        }
+      await withTenant(this.db, tenantId, async (tx) => {
+        for (const row of part) {
+          const a = answers.get(row.madp);
+          const set =
+            conn.mode === 'fixture'
+              ? {
+                  status: 'acknowledged',
+                  detail: 'FIXTURE: acknowledged by the demo MADP; nothing was credited',
+                }
+              : a?.status === 'done'
+                ? { status: 'acknowledged', detail: null, points: a.points }
+                : a?.status === 'refused'
+                  ? {
+                      status: 'refused',
+                      detail: REWARD_REFUSALS[a.reason ?? ''] ?? `MADP refused (${a.reason ?? 'no reason'})`,
+                    }
+                  : {
+                      status: 'unavailable',
+                      detail: failure ?? 'MADP has not booked this complete yet; tried again by itself',
+                    };
+          // Only if the decision is still the one that was sent.
+          const done = await tx
+            .update(rewardEvents)
+            .set({
+              ...set,
+              attempts: sql`${rewardEvents.attempts} + 1`,
+              sentAt: set.status === 'acknowledged' ? now : null,
+              nextAttemptAt: set.status === 'unavailable' ? new Date(now.getTime() + REWARD_RETRY_MS) : null,
+            })
+            .where(
+              and(
+                eq(rewardEvents.id, row.id),
+                eq(rewardEvents.decision, row.decision),
+                inArray(rewardEvents.status, ['pending', 'unavailable', 'refused']),
+              ),
+            )
+            .returning({ id: rewardEvents.id });
+          if (done.length) out[set.status as keyof typeof out]++;
+        }
+      });
+    }
+    return out;
   }
 
   /** One scheduler pass: report outcomes and hand over rewards. */
@@ -891,6 +961,8 @@ export class FieldworkService {
           countryCode,
           invitationId: r.invitationId,
           idempotencyKey: r.idempotencyKey,
+          decision: r.decision,
+          points: r.points,
           status: r.status,
           detail: r.detail,
           attempts: r.attempts,

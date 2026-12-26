@@ -11,6 +11,7 @@ import {
   MdParticipation,
   MdReleased,
   MdReservation,
+  MdRewards,
   MdSend,
 } from './types.js';
 
@@ -106,12 +107,19 @@ export class LiveMadp implements AudienceSource {
   sendInvitations(
     body: {
       projectRef: string;
-      survey: { loiMinutes?: number; closesAt?: string };
-      deliveries: { invitationId: string; kind: string; channel: string; link: string }[];
+      survey: { name?: string; loiMinutes?: number; closesAt?: string };
+      deliveries: { invitationId: string; kind: string; channel: string; link: string; points?: number }[];
     },
     idempotencyKey: string,
   ) {
     return this.call('POST', '/invitations/send', MdSend, body, idempotencyKey);
+  }
+  /**
+   * The client's decision on completes. MADP has the panel add the points the member was offered, once; sending the
+   * same decision again changes nothing.
+   */
+  rewards(decisions: { invitationId: string; decision: 'approve' | 'reject' }[]) {
+    return this.call('POST', '/rewards', MdRewards, { decisions });
   }
   participation(events: { eventId: string; invitationId: string; event: string; occurredAt: string }[]) {
     return this.call('POST', '/participation/events', MdParticipation, { events });

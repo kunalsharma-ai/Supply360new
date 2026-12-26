@@ -397,6 +397,7 @@ export class RecontactService {
           madpInvitationId: cur.madpInvitationId,
           link: this.exec.linkFor(t!.slug, cur.id),
           channel: (prep.policy.deliveryChannel as 'email' | 'sms') ?? 'email',
+          points: cur.memberPoints ?? prep.policy.memberPoints,
           survey: await this.exec.surveyInfo(tx, prep.p, cur.countryCode),
         });
         if (r.status === 'refused') {

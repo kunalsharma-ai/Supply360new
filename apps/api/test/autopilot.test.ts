@@ -2,6 +2,7 @@ import { createServer, type Server } from 'node:http';
 import { randomBytes } from 'node:crypto';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { fixtureSessions } from '../src/ingestion/samptrek/fixture.js';
 import { signMadp } from '../src/audience/madp/signing.js';
 import { madpConnection, prepareAudience, quotas, type Cell } from './audience-setup.js';
 import { PASSWORD, signIn, startHarness, tenant, type Harness } from './harness.js';
@@ -16,6 +17,7 @@ const csrf = { 'x-s360-csrf': '1' };
 type Agent = Awaited<ReturnType<typeof signIn>>['agent'];
 let admin: Agent;
 let pid: string;
+let src: string;
 let cells: Cell[];
 let liveId: string;
 const CLIENT = 's360_test_client';
@@ -52,12 +54,14 @@ async function cloneRow(table: string, id: string, over: Record<string, unknown>
 // ── a MADP stand-in ──────────────────────────────────────────────────────────
 interface SendBody {
   projectRef: string;
-  survey: { loiMinutes?: number; closesAt?: string };
-  deliveries: { invitationId: string; kind: string; channel: string; link: string }[];
+  survey: { name?: string; loiMinutes?: number; closesAt?: string };
+  deliveries: { invitationId: string; kind: string; channel: string; link: string; points?: number }[];
 }
 const stub = {
   mode: 'queue' as 'queue' | 'paused' | 'missing',
   refuseFirst: false,
+  rewards: 'missing' as 'missing' | 'done' | 'refuse',
+  decisions: [] as { invitationId: string; decision: string }[],
   calls: [] as { body: SendBody; key: string | undefined; signed: boolean }[],
 };
 let server: Server;
@@ -86,6 +90,25 @@ function startStub() {
             purpose: 'survey_invitation',
             results: refs.map((ref) => ({ ref, panel: 't2o', consent: 'granted', eligible: true })),
             unknownRefs: [],
+          }),
+        );
+      }
+      if (signed && path === '/api/v1/supply360/participation/events') {
+        const { events } = JSON.parse(raw) as { events: unknown[] };
+        res.writeHead(200, { 'content-type': 'application/json' });
+        return res.end(JSON.stringify({ accepted: events.length, duplicates: 0, unknownInvitations: 0 }));
+      }
+      if (signed && path === '/api/v1/supply360/rewards' && stub.rewards !== 'missing') {
+        const { decisions } = JSON.parse(raw) as { decisions: typeof stub.decisions };
+        stub.decisions.push(...decisions);
+        res.writeHead(200, { 'content-type': 'application/json' });
+        return res.end(
+          JSON.stringify({
+            results: decisions.map((d) =>
+              stub.rewards === 'refuse'
+                ? { invitationId: d.invitationId, status: 'refused', points: 0, reason: 'points_over_limit' }
+                : { invitationId: d.invitationId, status: 'done', points: d.decision === 'approve' ? 150 : 0 },
+            ),
           }),
         );
       }
@@ -173,6 +196,7 @@ beforeAll(async () => {
     .post('/api/v1/sources')
     .set(csrf)
     .send({ kind: 'samptrek', name: 'SampTrek (FIXTURE)', mode: 'fixture', vendorCode: 'S360' });
+  src = s.body.id;
   await admin.post(`/api/v1/sources/${s.body.id}/sync`).set(csrf).send({ full: true });
   pid = (await admin.get('/api/v1/projects')).body.items.find(
     (x: { projectCode: string }) => x.projectCode === 'PRX10001',
@@ -544,5 +568,130 @@ describe('Autopilot', () => {
       .send({ enabled: false, reason: 'stop it' });
     expect(off.status).toBe(200);
     expect((await admin.get(`/api/v1/projects/${pid}/autopilot`)).body.status).toBe('off');
+  });
+});
+
+describe('points and the survey name for members', () => {
+  let ids: { id: string; madp: string }[] = [];
+  const row = async (invitationId: string) =>
+    (
+      await db<{ status: string; decision: string; points: number | null; detail: string | null }>(
+        'select status, decision, points, detail from reward_events where invitation_id = $1',
+        [invitationId],
+      )
+    )[0];
+
+  it('go to MADP with every hand-off; what a person was offered never changes', async () => {
+    // Not set: the hand-off is what it was before.
+    expect(
+      stub.calls.every((c) => !('name' in c.body.survey) && c.body.deliveries.every((d) => !('points' in d))),
+    ).toBe(true);
+    expect((await policy({ memberTitle: 'Your morning coffee', memberPoints: 150 })).body.policy).toMatchObject({
+      memberTitle: 'Your morning coffee',
+      memberPoints: 150,
+    });
+    const at = stub.calls.length;
+    const b = await batch(female().id, 4);
+    expect(b.body).toMatchObject({ status: 'sent', sent: 4 });
+    expect(stub.calls[at]!.body.survey).toMatchObject({ name: 'Your morning coffee' });
+    expect(stub.calls[at]!.body.deliveries.every((d) => d.points === 150)).toBe(true);
+    ids = await db<{ id: string; madp: string }>(
+      'select id, madp_invitation_id as madp from invitations where batch_id = $1 order by id',
+      [b.body.id],
+    );
+    // A policy saved without the two fields keeps them; new points are for new invitations only.
+    expect((await policy()).body.policy).toMatchObject({ memberTitle: 'Your morning coffee', memberPoints: 150 });
+    expect((await policy({ memberPoints: 90 })).body.policy.memberPoints).toBe(90);
+    await db("update reminder_jobs set status = 'cancelled' where status = 'pending' and invitation_id <> $1", [
+      ids[0]!.id,
+    ]);
+    await db('update reminder_jobs set due_at = now() where invitation_id = $1', [ids[0]!.id]);
+    await tick();
+    const last = stub.calls.at(-1)!.body.deliveries;
+    expect(last).toMatchObject([{ kind: 'reminder', invitationId: ids[0]!.madp, points: 150 }]);
+  });
+
+  it("the client's decision reaches MADP by itself, waits while MADP can't take it, and is booked once", async () => {
+    for (const i of ids.slice(0, 3))
+      expect(
+        (
+          await admin
+            .post(`/api/v1/sources/${src}/fixture/outcome`)
+            .set(csrf)
+            .send({ invitationId: i.id, status: 'complete', loiMinutes: 12 })
+        ).status,
+      ).toBeLessThan(300);
+    const reconcile = () => admin.post(`/api/v1/projects/${pid}/reconciliation`).set(csrf).send({});
+    const decide = async (invitationId: string, approval: 'APPROVED' | 'REJECTED') => {
+      const [i] = await db<{ session_ref: string }>('select session_ref from invitations where id = $1', [
+        invitationId,
+      ]);
+      fixtureSessions(src).get(i!.session_ref)!.approval = approval;
+    };
+    await reconcile();
+    expect(await row(ids[0]!.id)).toBeUndefined(); // no decision, no points
+    await decide(ids[0]!.id, 'APPROVED');
+    await decide(ids[1]!.id, 'REJECTED');
+    await reconcile();
+    expect(await row(ids[0]!.id)).toMatchObject({ status: 'unavailable', decision: 'approved', points: null });
+    expect((await row(ids[0]!.id))!.detail).toMatch(/new version/);
+
+    stub.rewards = 'done';
+    await tick(); // not due again yet
+    expect(stub.decisions).toEqual([]);
+    await db('update reward_events set next_attempt_at = now()');
+    await tick();
+    expect(stub.decisions).toHaveLength(2);
+    expect(stub.decisions).toEqual(
+      expect.arrayContaining([
+        { invitationId: ids[0]!.madp, decision: 'approve' },
+        { invitationId: ids[1]!.madp, decision: 'reject' },
+      ]),
+    );
+    expect(await row(ids[0]!.id)).toMatchObject({ status: 'acknowledged', points: 150 });
+    expect(await row(ids[1]!.id)).toMatchObject({ status: 'acknowledged', decision: 'rejected', points: 0 });
+    await db('update reward_events set next_attempt_at = null');
+    await tick();
+    await reconcile();
+    expect(stub.decisions).toHaveLength(2);
+
+    // MADP says no: the reason shows, and only a person repeats it.
+    stub.rewards = 'refuse';
+    await decide(ids[2]!.id, 'APPROVED');
+    await reconcile();
+    expect(await row(ids[2]!.id)).toMatchObject({ status: 'refused' });
+    await tick();
+    expect(stub.decisions).toHaveLength(3);
+    stub.rewards = 'done';
+    expect((await admin.post('/api/v1/rewards/sync').set(csrf).send({})).body).toEqual({
+      acknowledged: 1,
+      unavailable: 0,
+      refused: 0,
+    });
+  });
+
+  it('an approval taken back before it reached MADP is not sent; one already booked is flagged', async () => {
+    const outcome = async (invitationId: string, status: string) => {
+      const [i] = await db<{ session_ref: string }>('select session_ref from invitations where id = $1', [
+        invitationId,
+      ]);
+      const s = fixtureSessions(src).get(i!.session_ref)!;
+      s.status = status as typeof s.status;
+      s.approval = 'NOT_APPLICABLE';
+      await admin.post(`/api/v1/projects/${pid}/reconciliation`).set(csrf).send({});
+    };
+    await db(
+      "update reward_events set status = 'unavailable', next_attempt_at = now() + interval '1 hour' where invitation_id = $1",
+      [ids[2]!.id],
+    );
+    await outcome(ids[2]!.id, 'TERMINATE');
+    expect(await row(ids[2]!.id)).toMatchObject({ status: 'cancelled' });
+    await outcome(ids[0]!.id, 'TERMINATE');
+    expect(await row(ids[0]!.id)).toMatchObject({ status: 'acknowledged' });
+    const flags = (await admin.get(`/api/v1/quality/flags?projectId=${pid}`)).body.items as {
+      kind: string;
+      invitationId: string;
+    }[];
+    expect(flags.some((f) => f.kind === 'reward_after_reversal' && f.invitationId === ids[0]!.id)).toBe(true);
   });
 });

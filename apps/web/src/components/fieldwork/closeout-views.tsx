@@ -366,11 +366,17 @@ export function RewardsView() {
     queryFn: () => api<{ totals: Record<string, number>; items: RewardRow[] }>('/rewards'),
   });
   const sync = useMutation({
-    mutationFn: () => api<{ acknowledged: number; unavailable: number }>('/rewards/sync', { method: 'POST', body: {} }),
+    mutationFn: () =>
+      api<{ acknowledged: number; unavailable: number; refused: number }>('/rewards/sync', {
+        method: 'POST',
+        body: {},
+      }),
     onSuccess: (r) => {
-      if (r.unavailable)
-        toast.warning(`${r.unavailable} waiting: MADP has no reward endpoint yet, nothing was credited`);
-      else toast.success(`${r.acknowledged} handed to MADP`);
+      if (r.unavailable || r.refused)
+        toast.warning(
+          `${r.acknowledged} booked, ${r.unavailable} waiting, ${r.refused} refused by MADP. The reason is in the list.`,
+        );
+      else toast.success(`${r.acknowledged} booked by MADP`);
       void qc.invalidateQueries({ queryKey: ['fieldwork'] });
     },
     onError: (e) => toast.error(errMsg(e)),
@@ -379,7 +385,7 @@ export function RewardsView() {
     <>
       <PageHeader
         title="Reward Event Synchronization"
-        description="One reward event per client-approved complete, handed to MADP with an idempotency key so a retry is never paid twice. Supply360 never credits a wallet: the panel's own ledger does, after MADP accepts."
+        description="Once the client approves a complete, MADP has the panel add the points that person was offered, once. A rejected complete gets none. This runs by itself; Supply360 never credits a wallet."
         actions={
           canSync && (
             <Button variant="primary" onClick={() => sync.mutate()} disabled={sync.isPending}>
@@ -389,14 +395,15 @@ export function RewardsView() {
         }
       />
       {q.data && (
-        <dl className="mb-4 grid gap-3 sm:grid-cols-3">
+        <dl className="mb-4 grid gap-3 sm:grid-cols-4">
           <Stat label="Waiting" value={fmtN(q.data.totals.pending ?? 0)} />
-          <Stat label="Acknowledged by MADP" value={fmtN(q.data.totals.acknowledged ?? 0)} />
+          <Stat label="Booked by MADP" value={fmtN(q.data.totals.acknowledged ?? 0)} />
           <Stat
             label="MADP cannot take yet"
             value={fmtN(q.data.totals.unavailable ?? 0)}
-            hint="Retried on Hand over now"
+            hint="Tried again every 10 minutes"
           />
+          <Stat label="Refused by MADP" value={fmtN(q.data.totals.refused ?? 0)} hint="The reason is in the list" />
         </dl>
       )}
       <Card>
@@ -406,7 +413,9 @@ export function RewardsView() {
         ) : !q.data ? (
           <Loading />
         ) : !q.data.items.length ? (
-          <Empty title="No reward events yet">They appear once the client approves completes at SampTrek.</Empty>
+          <Empty title="No reward events yet">
+            They appear once the client approves or rejects completes at SampTrek.
+          </Empty>
         ) : (
           <CardBody>
             <Table
@@ -415,6 +424,8 @@ export function RewardsView() {
                   <Th>Created</Th>
                   <Th>Project</Th>
                   <Th>Person</Th>
+                  <Th>Client</Th>
+                  <Th right>Points</Th>
                   <Th>Status</Th>
                   <Th>Idempotency key</Th>
                   <Th right>Attempts</Th>
@@ -430,9 +441,19 @@ export function RewardsView() {
                   <Td mono>
                     {r.countryCode} …{r.invitationId.slice(-8)}
                   </Td>
+                  <Td>{r.decision}</Td>
+                  <Td right>{r.points === null ? '—' : fmtN(r.points)}</Td>
                   <Td>
                     <Badge
-                      tone={r.status === 'acknowledged' ? 'success' : r.status === 'pending' ? 'warning' : 'danger'}
+                      tone={
+                        r.status === 'acknowledged'
+                          ? 'success'
+                          : r.status === 'pending'
+                            ? 'warning'
+                            : r.status === 'cancelled'
+                              ? 'neutral'
+                              : 'danger'
+                      }
                     >
                       {r.status}
                     </Badge>

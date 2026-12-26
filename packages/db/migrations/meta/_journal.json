@@ -155,6 +155,13 @@
       "when": 1797012131853,
       "tag": "0021_autopilot_delivery_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1798268877599,
+      "tag": "0022_member_points",
+      "breakpoints": true
     }
   ]
 }

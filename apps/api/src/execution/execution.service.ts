@@ -136,7 +136,7 @@ export class ExecutionService {
       : new LiveMadpDelivery(this.audience.sourceFor(c) as LiveMadp);
   }
 
-  /** What MADP needs to word the message: length and closing date only, never the client or topic. */
+  /** What MADP shows the member: the name a person wrote for members, length and closing date. Never the client. */
   async surveyInfo(tx: Tx, p: Project, countryCode: string): Promise<SurveyInfo> {
     const [m] = await tx
       .select({ loi: projectMarkets.loiMinutes })
@@ -144,6 +144,7 @@ export class ExecutionService {
       .where(and(eq(projectMarkets.projectId, p.id), eq(projectMarkets.countryCode, countryCode)));
     return {
       projectRef: projectRef(p.id),
+      name: (await this.policyOf(tx, p.id))?.memberTitle ?? null,
       loiMinutes: m?.loi ?? null,
       closesAt: p.fieldEndAt?.toISOString() ?? null,
     };
@@ -410,6 +411,8 @@ export class ExecutionService {
         escalateRefusalPercent: body.escalateRefusalPercent,
         speederPercent: body.speederPercent ?? null,
         deliveryChannel: body.deliveryChannel ?? 'email',
+        memberTitle: body.memberTitle === undefined ? (prev?.memberTitle ?? null) : body.memberTitle,
+        memberPoints: body.memberPoints === undefined ? (prev?.memberPoints ?? null) : body.memberPoints,
         escalatedAt: null,
         escalationReason: null,
         // A saved policy is reviewed at the next scheduler pass, not after the old interval.
@@ -723,6 +726,7 @@ export class ExecutionService {
             panel: panelOf.get(x.ref)!,
             countryCode: cell!.countryCode,
             madpInvitationId: x.invitationId,
+            memberPoints: policy!.memberPoints,
             status: 'authorized',
             expiresAt,
           }));
@@ -808,6 +812,7 @@ export class ExecutionService {
           madpInvitationId: inv.madpInvitationId,
           link: this.linkFor(t!.slug, inv.id),
           channel: (policy!.deliveryChannel as 'email' | 'sms') ?? 'email',
+          points: inv.memberPoints ?? policy!.memberPoints,
           survey,
         }));
         const results = await channel.sendMany(reqs);
@@ -840,7 +845,14 @@ export class ExecutionService {
       if (attempts.length) await tx.insert(deliveryAttempts).values(attempts).onConflictDoNothing();
       for (let i = 0; i < sent.length; i += 1000) {
         const ids = sent.slice(i, i + 1000);
-        await tx.update(invitations).set({ status: 'sent', sentAt: now }).where(inArray(invitations.id, ids));
+        await tx
+          .update(invitations)
+          .set({
+            status: 'sent',
+            sentAt: now,
+            memberPoints: sql`coalesce(${invitations.memberPoints}, ${policy!.memberPoints}::int)`,
+          })
+          .where(inArray(invitations.id, ids));
         const offsets = policy!.reminderOffsetsHours as number[];
         if (offsets.length)
           await tx
@@ -938,6 +950,7 @@ export class ExecutionService {
           madpInvitationId: inv.madpInvitationId,
           link: this.linkFor(t!.slug, inv.id),
           channel: (policy!.deliveryChannel as 'email' | 'sms') ?? 'email',
+          points: inv.memberPoints ?? policy!.memberPoints,
           survey: await this.surveyInfo(tx, p!, inv.countryCode),
         });
         if (r.status === 'unavailable' && r.retryable)
@@ -1420,6 +1433,8 @@ export const policyView = (p: Policy) => ({
   escalateRefusalPercent: p.escalateRefusalPercent,
   speederPercent: p.speederPercent,
   deliveryChannel: p.deliveryChannel,
+  memberTitle: p.memberTitle,
+  memberPoints: p.memberPoints,
   escalatedAt: p.escalatedAt?.toISOString() ?? null,
   escalationReason: p.escalationReason,
   version: p.version,

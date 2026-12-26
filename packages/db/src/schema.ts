@@ -496,6 +496,10 @@ export const executionPolicies = pgTable('execution_policies', {
   linkValidDays: integer('link_valid_days').notNull(),
   /** How MADP delivers invitations and reminders for this project: email or sms. Member contacts stay in MADP. */
   deliveryChannel: text('delivery_channel').notNull().default('email'),
+  /** The survey name members see on their panel's Surveys page. */
+  memberTitle: text('member_title'),
+  /** Points for an approved complete. Null: not set, so MADP only mails the survey. */
+  memberPoints: integer('member_points'),
   /** Flag a complete for review when its LOI is under this share of the expected LOI. Null: no speeder flag. */
   speederPercent: integer('speeder_percent'),
   /** Automatic mode stops proposing and asks a person when more than this share of a batch is refused. */
@@ -574,6 +578,8 @@ export const invitations = pgTable(
     panel: text('panel').notNull(),
     countryCode: text('country_code').notNull(),
     madpInvitationId: text('madp_invitation_id').notNull(),
+    /** Points this person was offered for a complete; a later policy change leaves it alone. */
+    memberPoints: integer('member_points'),
     status: text('status').notNull(),
     sentAt: timestamp('sent_at', { withTimezone: true }),
     clickedAt: timestamp('clicked_at', { withTimezone: true }),
@@ -760,8 +766,8 @@ export const reconciliationRuns = pgTable(
 );
 
 /**
- * Reward events: one per client-approved complete, handed to MADP with an idempotency key. Supply360 never credits
- * a wallet; the panel's own ledger does, after MADP acknowledges.
+ * Reward events: one per complete the client decided on, handed to MADP, which has the panel add the points the member
+ * was offered (approved) or none (rejected). Supply360 never credits a wallet; the panel's own ledger does.
  */
 export const rewardEvents = pgTable(
   'reward_events',
@@ -775,10 +781,16 @@ export const rewardEvents = pgTable(
       .notNull()
       .references(() => invitations.id, { onDelete: 'cascade' }),
     idempotencyKey: text('idempotency_key').notNull(),
-    /** pending | acknowledged | unavailable */
+    /** approved | rejected: the client's decision. */
+    decision: text('decision').notNull().default('approved'),
+    /** Points MADP confirmed. */
+    points: integer('points'),
+    /** pending | acknowledged | refused | unavailable | cancelled (the decision was taken back before it went) */
     status: text('status').notNull().default('pending'),
     detail: text('detail'),
     attempts: integer('attempts').notNull().default(0),
+    /** Not handed over again before this, after MADP could not take it. */
+    nextAttemptAt: timestamp('next_attempt_at', { withTimezone: true }),
     createdAt: createdAt(),
     sentAt: timestamp('sent_at', { withTimezone: true }),
   },

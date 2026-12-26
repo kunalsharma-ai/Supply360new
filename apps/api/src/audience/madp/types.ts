@@ -117,6 +117,19 @@ export const MdParticipation = z.looseObject({
 });
 export type MdParticipation = z.infer<typeof MdParticipation>;
 
+/** Answer of POST /rewards: `waiting` means MADP has no complete for this person yet. */
+export const MdRewards = z.looseObject({
+  results: z.array(
+    z.looseObject({
+      invitationId: z.string(),
+      status: z.enum(['done', 'waiting', 'refused']),
+      points: z.number().int(),
+      reason: z.string().optional(),
+    }),
+  ),
+});
+export type MdRewards = z.infer<typeof MdRewards>;
+
 /** Answer of POST /invitations/send: one result per hand-off; `paused` while MADP's sending switch is off. */
 export const MdSend = z.looseObject({
   paused: z.boolean().default(false),

@@ -14,6 +14,8 @@ export interface Policy {
   escalateRefusalPercent: number;
   speederPercent: number | null;
   deliveryChannel: 'email' | 'sms';
+  memberTitle: string | null;
+  memberPoints: number | null;
   escalatedAt: string | null;
   escalationReason: string | null;
   version: number;

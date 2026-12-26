@@ -334,6 +334,7 @@ describe('reconciliation and rewards', () => {
     expect((await admin.post('/api/v1/rewards/sync').set(csrf).send({})).body).toEqual({
       acknowledged: 0,
       unavailable: 0,
+      refused: 0,
     });
   });
   it('a client decision on something that is not a complete is flagged, not applied', async () => {
