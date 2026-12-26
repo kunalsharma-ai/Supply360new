@@ -15,6 +15,8 @@ import { AudienceError } from './madp/source.js';
 export interface SurveyInfo {
   /** Supply360's project reference at MADP (`s360:<project id>`). */
   projectRef: string;
+  /** The survey name members see; null lets MADP use a neutral one. */
+  name?: string | null;
   loiMinutes: number | null;
   closesAt: string | null;
 }
@@ -25,6 +27,8 @@ export interface DeliveryRequest {
   /** Supply360's participation link: an opaque token, no personal data. */
   link: string;
   channel: 'email' | 'sms';
+  /** Points for an approved complete. Without it MADP only mails the survey and shows nothing on the Surveys page. */
+  points?: number | null;
   survey: SurveyInfo;
 }
 export type DeliveryResult =
@@ -57,6 +61,7 @@ export const REFUSAL_TEXT: Record<string, string> = {
   bounced_or_complained: 'Earlier mail bounced or was reported',
   member_daily_cap: "The person's daily invitation limit is reached",
   bad_link: 'MADP refused the link',
+  points_over_limit: "The points are at or above the panel's second-admin limit in MADP",
 };
 
 export const MAX_SEND = 500;
@@ -114,6 +119,7 @@ export class LiveMadpDelivery implements DeliveryChannel {
         {
           projectRef: survey.projectRef,
           survey: {
+            ...(survey.name ? { name: survey.name } : {}),
             ...(survey.loiMinutes ? { loiMinutes: survey.loiMinutes } : {}),
             ...(survey.closesAt ? { closesAt: survey.closesAt } : {}),
           },
@@ -122,6 +128,7 @@ export class LiveMadpDelivery implements DeliveryChannel {
             kind: r.kind,
             channel: r.channel,
             link: r.link,
+            ...(r.points == null ? {} : { points: r.points }),
           })),
         },
         key,

@@ -6,7 +6,8 @@
 2. Supply360 hands each authorised invitation to MADP: `POST /api/v1/supply360/invitations/send` (scope
    `invitations.send`, service signing v1, idempotency key per call). It sends the MADP invitation id, its own
    participation link, `kind` (invitation, reminder, reinvite), `channel` (the policy's "MADP sends invitations by")
-   and the survey length and close date. No names, e-mail addresses or phone numbers travel either way.
+   and the survey length and close date, plus the survey name for members and their points (Workflow Automation → What
+   members see). No personal names, e-mail addresses or phone numbers travel either way.
 3. MADP checks consent, opt-outs, minors, bounces, caps and quiet hours again, renders the brand's message and sends it
    through the provider set up in MADP.
 4. MADP posts delivery reports back to the connection's **Delivery reports URL** (shown on Integrations → MADP for a
@@ -14,15 +15,28 @@
 
 What Supply360 does with MADP's answer:
 
-| MADP answer | Batch | Person |
-| --- | --- | --- |
-| queued | sent | `sent`, message id kept on the delivery attempt |
-| refused (consent, opt-out, cap, ...) | carries on | `delivery_refused`, reason on the delivery attempt |
-| `paused` / `sending_off` | waits (`madp_paused`), goes once MADP sending is on | stays authorised |
-| unreachable, 5xx | waits (`madp_unavailable`) | stays authorised |
-| 404 (no endpoint) or 403 (no scope) | blocked (`delivery_unavailable`), a person is told | stays authorised |
+| MADP answer                          | Batch                                               | Person                                             |
+| ------------------------------------ | --------------------------------------------------- | -------------------------------------------------- |
+| queued                               | sent                                                | `sent`, message id kept on the delivery attempt    |
+| refused (consent, opt-out, cap, ...) | carries on                                          | `delivery_refused`, reason on the delivery attempt |
+| `paused` / `sending_off`             | waits (`madp_paused`), goes once MADP sending is on | stays authorised                                   |
+| unreachable, 5xx                     | waits (`madp_unavailable`)                          | stays authorised                                   |
+| 404 (no endpoint) or 403 (no scope)  | blocked (`delivery_unavailable`), a person is told  | stays authorised                                   |
 
 A bounce, complaint, failure or drop cancels that invitation's pending reminders.
+
+## Surveys page and points
+
+- With points set, MADP also shows the survey on the member's Surveys page (T2O, MFR, MHO). Without them only the mail
+  goes, as before, and the invitations screen says so.
+- Each person keeps the points they were offered; a new amount is for new invitations.
+- When SampTrek reports the client's decision on a complete (reconciliation, automatic every `RECONCILE_MINUTES`),
+  Supply360 hands it to MADP: `POST /api/v1/supply360/rewards`. Approved: the panel adds the points, once. Rejected:
+  none. MADP answers with the points it booked.
+- What MADP can't take is tried again every 10 minutes. A refusal shows its reason on Reward Event Synchronization;
+  **Hand over now** repeats it.
+- An approval taken back before it reached MADP is not sent. After the points were booked it raises a quality flag, and
+  a person decides.
 
 ## Autopilot
 

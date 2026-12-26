@@ -311,6 +311,8 @@ for (const [sel, v] of [
   ['#p-link', '7'],
   ['#p-rem', '24, 72'],
   ['#p-speed', '40'],
+  ['#p-title', 'Your morning coffee'],
+  ['#p-points', '150'],
   ['#p-reason', 'E2E policy'],
 ])
   await page.fill(sel, v);
@@ -445,7 +447,7 @@ await axe('quality intelligence');
 await shot('34-quality');
 
 await page.goto(`${BASE}/rewards`);
-await page.getByText('Acknowledged by MADP').waitFor();
+await page.getByText('Booked by MADP', { exact: true }).waitFor();
 check(
   'approved completes become reward events, never wallet credits',
   (await page.getByRole('cell', { name: /^s360-reward-/ }).count()) >= 1,
@@ -617,8 +619,14 @@ await page.getByRole('toolbar').getByRole('button', { name: 'Copy setup' }).clic
 const tplOption = page.locator('#setup-source option', { hasText: 'E2E wave template' });
 await tplOption.waitFor({ state: 'attached' });
 check('a saved template is offered when copying setup', (await tplOption.count()) === 1);
-await page.selectOption('#setup-source', { label: (await page.locator('#setup-source optgroup[label=Projects] option').first().textContent()).trim() });
-await page.locator('[data-testid=setup-preview]').getByText(/What will change|Left as it is|cannot set/).first().waitFor();
+await page.selectOption('#setup-source', {
+  label: (await page.locator('#setup-source optgroup[label=Projects] option').first().textContent()).trim(),
+});
+await page
+  .locator('[data-testid=setup-preview]')
+  .getByText(/What will change|Left as it is|cannot set/)
+  .first()
+  .waitFor();
 check('copying setup shows what will change before saving', true);
 await axe('copy setup');
 await shot('45-copy-setup');
@@ -640,7 +648,10 @@ await shot('46-alerts');
 await page.goto(`${BASE}/copilot`);
 const aiCard = page.locator('[data-testid=copilot-ai]');
 await aiCard.getByText('AI for the Copilot').waitFor();
-check('the Copilot says it answers by rules until an AI is added', (await aiCard.getByText('Rules only').count()) === 1);
+check(
+  'the Copilot says it answers by rules until an AI is added',
+  (await aiCard.getByText('Rules only').count()) === 1,
+);
 await page.selectOption('#cai-preset', { index: 1 });
 check('choosing a provider fills the API type and model', (await page.inputValue('#cai-model')).length > 0);
 await axe('copilot AI');

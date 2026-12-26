@@ -125,6 +125,15 @@ export function InvitationsView() {
       ) : (
         <div className="space-y-4">
           <SendState d={d} />
+          {d.policy && d.policy.memberPoints === null && (
+            <div role="status" className="rounded-lg border border-warning/30 bg-warning/10 p-4 text-sm text-warning">
+              Survey name and points are not set, so people get only the mail and no points.{' '}
+              <Link className="underline" href={`/automation?project=${d.projectId}`}>
+                Set them in Mode and limits
+              </Link>{' '}
+              before you send.
+            </div>
+          )}
           {!d.policy ? (
             <Card>
               <Empty

@@ -44,6 +44,8 @@ const EMPTY = {
   escalateRefusalPercent: '',
   speederPercent: '',
   deliveryChannel: 'email',
+  memberTitle: '',
+  memberPoints: '',
   reason: '',
 };
 type Draft = typeof EMPTY;
@@ -62,6 +64,8 @@ const fromPolicy = (p: Policy): Draft => ({
   escalateRefusalPercent: String(p.escalateRefusalPercent),
   speederPercent: p.speederPercent == null ? '' : String(p.speederPercent),
   deliveryChannel: p.deliveryChannel ?? 'email',
+  memberTitle: p.memberTitle ?? '',
+  memberPoints: p.memberPoints == null ? '' : String(p.memberPoints),
   reason: '',
 });
 
@@ -83,6 +87,8 @@ const toBody = (d: Draft): Form => ({
   escalateRefusalPercent: Number(d.escalateRefusalPercent),
   speederPercent: d.speederPercent.trim() ? Number(d.speederPercent) : null,
   deliveryChannel: d.deliveryChannel === 'sms' ? 'sms' : 'email',
+  memberTitle: d.memberTitle.trim() || null,
+  memberPoints: Number(d.memberPoints),
   reason: d.reason,
 });
 
@@ -210,6 +216,34 @@ export function AutomationView() {
                       </span>
                     </label>
                   ))}
+                </fieldset>
+                <fieldset className="grid gap-3 sm:grid-cols-4" disabled={!canManage}>
+                  <legend className="mb-1.5 text-xs font-medium text-muted">What members see</legend>
+                  <div className="sm:col-span-3">
+                    <Label htmlFor="p-title">Survey name (never the client or a health topic)</Label>
+                    <Input
+                      id="p-title"
+                      value={draft.memberTitle}
+                      onChange={set('memberTitle')}
+                      minLength={2}
+                      maxLength={160}
+                      placeholder="e.g. Your morning coffee"
+                      required
+                    />
+                  </div>
+                  <Num
+                    id="p-points"
+                    label="Points for a complete"
+                    value={draft.memberPoints}
+                    onChange={set('memberPoints')}
+                    min={0}
+                    max={100000}
+                  />
+                  <p className="text-xs text-muted sm:col-span-4">
+                    Everyone you send to gets the mail and sees the survey on their panel&apos;s Surveys page with these
+                    points. The points are added by themselves once the client approves the complete. People already
+                    invited keep the points they were offered.
+                  </p>
                 </fieldset>
                 <fieldset className="grid gap-3 sm:grid-cols-4" disabled={!canManage}>
                   <Num

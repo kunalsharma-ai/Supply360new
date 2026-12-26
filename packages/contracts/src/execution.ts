@@ -44,6 +44,13 @@ export const ExecutionPolicyUpdate = z
     speederPercent: z.number().int().min(1).max(100).nullable().optional(),
     /** How MADP delivers invitations and reminders: e-mail (default) or SMS. Contacts never leave MADP. */
     deliveryChannel: DeliveryChannel.default('email'),
+    /** The survey name members see on their panel's Surveys page. Never the client or a health topic. */
+    memberTitle: z.string().trim().min(2).max(160).nullable().optional(),
+    /**
+     * Points a member gets for a complete the client approved. With it MADP also shows the survey on the member's
+     * Surveys page; null: only the mail goes. Omitting either field keeps what was saved.
+     */
+    memberPoints: z.number().int().min(0).max(100_000).nullable().optional(),
     reason: z.string().trim().min(3).max(500),
   })
   .refine((p) => p.reminderOffsetsHours.every((h, i, a) => i === 0 || h > a[i - 1]!), {

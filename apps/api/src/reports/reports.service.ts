@@ -641,7 +641,7 @@ export class ReportsService {
           .orderBy(desc(rewardEvents.createdAt))
           .limit(MAX_ROWS);
         return {
-          notice: 'Reward events handed to MADP. Supply360 never credits a wallet.',
+          notice: 'Client decisions handed to MADP; the panel adds the points. Supply360 never credits a wallet.',
           columns: [
             'event_id',
             'project',
@@ -652,6 +652,8 @@ export class ReportsService {
             'attempts',
             'created_at',
             'sent_at',
+            'decision',
+            'points',
           ],
           rows: rows.map(({ r, code }) => [
             r.id,
@@ -663,6 +665,8 @@ export class ReportsService {
             r.attempts,
             r.createdAt,
             r.sentAt,
+            r.decision,
+            r.points,
           ]),
         };
       }
