@@ -9,6 +9,7 @@ import {
   executionPolicies,
   invitationBatches,
   invitations,
+  madpProjectStates,
   notifications,
   projectMarkets,
   projects,
@@ -42,7 +43,7 @@ import {
 import { projectRef } from '../audience/audience.service.js';
 import type { LiveMadp } from '../audience/madp/live.js';
 import { AudienceError, type AudienceSource } from '../audience/madp/source.js';
-import { dispatchAllowed, marketDispatchAllowed } from '../ingestion/lifecycle.js';
+import { dispatchAllowed, marketDispatchAllowed, memberState } from '../ingestion/lifecycle.js';
 import { inQuietHours, isScanner, localParts, quietEndsAt } from './policy.js';
 import { TokenSigner } from './token.js';
 import { activeShare, behindSchedule, completionRate, planWave, type WavePlan } from '../autopilot/pacing.js';
@@ -57,6 +58,8 @@ type Cell = typeof quotaCells.$inferSelect;
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
+/** MADP takes a limited number of calls a minute; sending needs most of them. */
+const TELL_PER_TICK = 20;
 const OPEN_BATCH = ['proposed', 'approved', 'sending'];
 /** Reasons a batch waits and is tried again by the scheduler; anything else stops it as blocked. */
 const TRANSIENT = new Set([
@@ -1075,6 +1078,95 @@ export class ExecutionService {
     return work.rows.length;
   }
 
+  /**
+   * Tells MADP what changed on projects members were invited to: a new survey name, or that the project is open, on hold
+   * or closed. It compares what holds here with what MADP last confirmed, so it catches every cause (a person, SampTrek)
+   * and nothing is lost while MADP is away.
+   */
+  async tellMadp(tenantId: string, now = new Date()): Promise<number> {
+    const work = await withTenant(this.db, tenantId, async (tx) => {
+      const conn = await this.audience.active(tx);
+      if (conn?.mode !== 'live') return null;
+      const rows = await tx
+        .select({
+          id: projects.id,
+          lifecycle: projects.lifecycle,
+          sourceStatus: projects.sourceStatus,
+          name: executionPolicies.memberTitle,
+          told: madpProjectStates,
+        })
+        .from(projects)
+        .leftJoin(executionPolicies, eq(executionPolicies.projectId, projects.id))
+        .leftJoin(madpProjectStates, eq(madpProjectStates.projectId, projects.id))
+        .where(
+          and(
+            or(isNull(madpProjectStates.nextAttemptAt), lte(madpProjectStates.nextAttemptAt, now)),
+            sql`${madpProjectStates.state} is distinct from 'closed'`,
+            // MADP holds people for 14 days at most: an older project never told about has nothing left to change.
+            or(
+              isNotNull(madpProjectStates.projectId),
+              sql`exists (select 1 from ${invitations} i where i.project_id = ${projects.id}
+                and i.sent_at > ${new Date(now.getTime() - 30 * DAY)})`,
+            ),
+          ),
+        );
+      const due = rows
+        .map((r) => ({ ...r, state: memberState(r) }))
+        .filter((r) => r.state !== r.told?.state || (r.name && r.name !== r.told.name))
+        .slice(0, TELL_PER_TICK);
+      const out: { id: string; state: 'open' | 'hold' | 'closed'; name: string | null; version: number }[] = [];
+      for (const r of due) {
+        // Counted before the call: if the answer is lost, the next try is still newer than this one.
+        const [row] = await tx
+          .insert(madpProjectStates)
+          .values({ projectId: r.id, tenantId, version: 1 })
+          .onConflictDoUpdate({
+            target: madpProjectStates.projectId,
+            set: { version: sql`${madpProjectStates.version} + 1` },
+          })
+          .returning({ version: madpProjectStates.version });
+        out.push({ id: r.id, state: r.state, name: r.name, version: row!.version });
+      }
+      return { conn, due: out };
+    });
+    if (!work?.due.length) return 0;
+    const madp = this.audience.sourceFor(work.conn) as LiveMadp;
+    let done = 0;
+    for (const d of work.due) {
+      let set: Partial<typeof madpProjectStates.$inferInsert>;
+      let away = false;
+      try {
+        const r = await madp.projectState({
+          projectRef: projectRef(d.id),
+          state: d.state,
+          ...(d.name ? { name: d.name } : {}),
+          version: d.version,
+        });
+        if (r.applied || r.state === 'closed') {
+          set = { state: r.state, name: d.name, confirmedAt: now, error: null, nextAttemptAt: null };
+          done++;
+        } else
+          // MADP has seen a higher number (a restored database here): go on from there.
+          set = { version: Math.max(r.version, d.version), error: 'MADP had a newer change', nextAttemptAt: null };
+      } catch (e) {
+        const err = e as AudienceError;
+        away = err instanceof AudienceError && err.retryable;
+        const old = err instanceof AudienceError && err.status === 404;
+        set = {
+          error: old ? 'MADP does not know this project, or needs its new version first' : err.message.slice(0, 300),
+          nextAttemptAt: new Date(now.getTime() + (away ? 1 : 10) * 60_000),
+        };
+        this.log.warn(`project ${d.id} at MADP waits: ${err.message}`);
+      }
+      await withTenant(this.db, tenantId, (tx) =>
+        tx.update(madpProjectStates).set(set).where(eq(madpProjectStates.projectId, d.id)),
+      );
+      // Unreachable or over its rate limit: the others wait for the next pass too.
+      if (away) break;
+    }
+    return done;
+  }
+
   // ───────────────────────────── modes: the scheduler's planner ─────────────────────────────
 
   /**
@@ -1227,6 +1319,8 @@ export class ExecutionService {
 
   /** One scheduler pass for a tenant: plan, send what is due, send due reminders, report clicks. */
   async tick(tenantId: string, now = new Date()): Promise<TickResult> {
+    // First, so MADP takes the batches of a project that was just resumed.
+    await this.tellMadp(tenantId, now);
     const planned = await this.plan(tenantId, now);
     const due = await withTenant(this.db, tenantId, (tx) =>
       tx

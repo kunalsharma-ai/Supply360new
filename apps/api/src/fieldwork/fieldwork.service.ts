@@ -630,7 +630,11 @@ export class FieldworkService {
     return { outcomesReported, rewardsAcknowledged: rewards.acknowledged };
   }
 
-  /** Reconciles every live project whose last run is older than `minutes`. Failures wait for the next pass. */
+  /**
+   * Reconciles every live project whose last run is older than `minutes`, and every six hours a paused or closed one
+   * where the client still has to decide on a recent complete, so those members get their points too. Failures wait for
+   * the next pass.
+   */
   async autoReconcile(tenantId: string, minutes: number) {
     if (minutes <= 0) return 0;
     const due = await withTenant(this.db, tenantId, (tx) =>
@@ -639,9 +643,13 @@ export class FieldworkService {
         .from(projects)
         .where(
           and(
-            eq(projects.lifecycle, 'live'),
+            or(
+              eq(projects.lifecycle, 'live'),
+              sql`exists (select 1 from ${invitations} i where i.project_id = ${projects.id} and i.outcome = 'complete'
+                and i.approval is null and i.outcome_at > now() - interval '90 days')`,
+            ),
             sql`not exists (select 1 from ${reconciliationRuns} r where r.project_id = ${projects.id}
-              and r.started_at > now() - make_interval(mins => ${minutes}))`,
+              and r.started_at > now() - make_interval(mins => case when ${projects.lifecycle} = 'live' then ${minutes}::int else greatest(${minutes}::int, 360) end))`,
           ),
         )
         .limit(20),

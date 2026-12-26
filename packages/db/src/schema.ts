@@ -513,6 +513,26 @@ export const executionPolicies = pgTable('execution_policies', {
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
+/**
+ * What MADP was last told about a project members were invited to: open, on hold or closed, and the survey name. MADP
+ * keeps the members' Surveys page and waiting mails in step with it.
+ */
+export const madpProjectStates = pgTable('madp_project_states', {
+  projectId: uuid('project_id')
+    .primaryKey()
+    .references(() => projects.id, { onDelete: 'cascade' }),
+  tenantId: tenantId(),
+  /** open | hold | closed, as MADP confirmed it. Null: not confirmed yet. */
+  state: text('state'),
+  name: text('name'),
+  /** Goes up with every try, so MADP can ignore a late older call. */
+  version: integer('version').notNull().default(0),
+  confirmedAt: timestamp('confirmed_at', { withTimezone: true }),
+  /** Why the last try did not get through. */
+  error: text('error'),
+  nextAttemptAt: timestamp('next_attempt_at', { withTimezone: true }),
+});
+
 /** Tenant-wide kill switch: while halted nothing is sent, scheduled or reminded, in any mode. */
 export const executionControls = pgTable('execution_controls', {
   tenantId: uuid('tenant_id')

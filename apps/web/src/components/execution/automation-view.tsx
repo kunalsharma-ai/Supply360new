@@ -242,7 +242,7 @@ export function AutomationView() {
                   <p className="text-xs text-muted sm:col-span-4">
                     Everyone you send to gets the mail and sees the survey on their panel&apos;s Surveys page with these
                     points. The points are added by themselves once the client approves the complete. People already
-                    invited keep the points they were offered.
+                    invited keep the points they were offered; a new name reaches them too, within a minute or so.
                   </p>
                 </fieldset>
                 <fieldset className="grid gap-3 sm:grid-cols-4" disabled={!canManage}>

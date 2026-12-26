@@ -9,6 +9,7 @@ import {
   type LifecycleAction,
 } from '@s360/contracts';
 import {
+  madpProjectStates,
   projectMarkets,
   projects,
   projectVersions,
@@ -29,7 +30,7 @@ import { ENV, type Env } from '../config.js';
 import { DB } from '../db/db.module.js';
 import { audienceChecks, cellStates } from '../audience/quotas.js';
 import { launchChecks } from './launch.js';
-import { dispatchAllowed, marketDispatchAllowed, RULES, transition } from './lifecycle.js';
+import { dispatchAllowed, marketDispatchAllowed, memberState, RULES, transition } from './lifecycle.js';
 import { redirectPath } from './redirect.controller.js';
 
 const ListQuery = z.object({
@@ -181,7 +182,20 @@ export class ProjectsController {
         .select({ mode: sourceConnections.mode })
         .from(sourceConnections)
         .where(eq(sourceConnections.id, p.connectionId));
-      return this.detail(ctx, p, ms, hits, c?.mode ?? 'fixture', audience);
+      const [m] = await tx.select().from(madpProjectStates).where(eq(madpProjectStates.projectId, id));
+      return {
+        ...this.detail(ctx, p, ms, hits, c?.mode ?? 'fixture', audience),
+        // Null until members were invited through a LIVE MADP.
+        members: m
+          ? {
+              wanted: memberState(p),
+              state: m.state,
+              name: m.name,
+              confirmedAt: m.confirmedAt?.toISOString() ?? null,
+              error: m.error,
+            }
+          : null,
+      };
     });
   }
 

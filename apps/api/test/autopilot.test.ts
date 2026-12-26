@@ -3,6 +3,7 @@ import { randomBytes } from 'node:crypto';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { fixtureSessions } from '../src/ingestion/samptrek/fixture.js';
+import { FieldworkService } from '../src/fieldwork/fieldwork.service.js';
 import { signMadp } from '../src/audience/madp/signing.js';
 import { madpConnection, prepareAudience, quotas, type Cell } from './audience-setup.js';
 import { PASSWORD, signIn, startHarness, tenant, type Harness } from './harness.js';
@@ -61,6 +62,8 @@ const stub = {
   mode: 'queue' as 'queue' | 'paused' | 'missing',
   refuseFirst: false,
   rewards: 'missing' as 'missing' | 'done' | 'refuse',
+  state: 'missing' as 'missing' | 'ok' | 'down',
+  told: [] as { projectRef: string; state: string; name?: string; version: number }[],
   decisions: [] as { invitationId: string; decision: string }[],
   calls: [] as { body: SendBody; key: string | undefined; signed: boolean }[],
 };
@@ -97,6 +100,16 @@ function startStub() {
         const { events } = JSON.parse(raw) as { events: unknown[] };
         res.writeHead(200, { 'content-type': 'application/json' });
         return res.end(JSON.stringify({ accepted: events.length, duplicates: 0, unknownInvitations: 0 }));
+      }
+      if (signed && path === '/api/v1/supply360/projects/state' && stub.state !== 'missing') {
+        if (stub.state === 'down') {
+          res.writeHead(503, { 'content-type': 'application/json' });
+          return res.end('{}');
+        }
+        const b = JSON.parse(raw) as (typeof stub.told)[number];
+        if (b.projectRef === `s360:${pid}`) stub.told.push(b); // other tests' copies of the project are told too
+        res.writeHead(200, { 'content-type': 'application/json' });
+        return res.end(JSON.stringify({ projectRef: b.projectRef, state: b.state, version: b.version, applied: true }));
       }
       if (signed && path === '/api/v1/supply360/rewards' && stub.rewards !== 'missing') {
         const { decisions } = JSON.parse(raw) as { decisions: typeof stub.decisions };
@@ -693,5 +706,72 @@ describe('points and the survey name for members', () => {
       invitationId: string;
     }[];
     expect(flags.some((f) => f.kind === 'reward_after_reversal' && f.invitationId === ids[0]!.id)).toBe(true);
+  });
+});
+
+describe('rename, hold and close after sending', () => {
+  const act = async (action: string) =>
+    expect(
+      (await admin.post(`/api/v1/projects/${pid}/lifecycle`).set(csrf).send({ action, reason: 'members test' })).body,
+    ).toHaveProperty('lifecycle');
+  const now = () => db('update madp_project_states set next_attempt_at = null');
+  const members = async () => (await admin.get(`/api/v1/projects/${pid}`)).body.members;
+
+  it('a MADP without the route changes nothing; the project page says why', async () => {
+    // Every pass so far got 404, and sending went on all the same.
+    expect(stub.told).toEqual([]);
+    expect(await members()).toMatchObject({ state: null, wanted: 'open', error: expect.stringMatching(/new version/) });
+  });
+
+  it('tells MADP once per change, and again until it gets through', async () => {
+    await policy({ memberTitle: 'Your evening tea', memberPoints: 90 });
+    stub.state = 'ok';
+    await now();
+    await tick();
+    expect(stub.told).toMatchObject([{ projectRef: `s360:${pid}`, state: 'open', name: 'Your evening tea' }]);
+    await tick();
+    expect(stub.told).toHaveLength(1);
+
+    stub.state = 'down';
+    await act('pause');
+    await tick();
+    expect(await members()).toMatchObject({ state: 'open', wanted: 'hold', error: expect.stringMatching(/503/) });
+    stub.state = 'ok';
+    await now();
+    await tick();
+    expect(stub.told.at(-1)).toMatchObject({ state: 'hold' });
+    expect(await members()).toMatchObject({ state: 'hold', wanted: 'hold', error: null });
+
+    // Resume needs people held for every open cell; an earlier test ended those holds.
+    await db("update reserved_refs set expires_at = now() + interval '1 day' where project_id = $1", [pid]);
+    await act('resume');
+    await tick();
+    expect(stub.told.at(-1)).toMatchObject({ state: 'open' });
+    const v = stub.told.map((x) => x.version);
+    expect(v).toEqual([...new Set(v)].sort((a, b) => a - b));
+  });
+
+  it('a hold at SampTrek counts too; a closed project is told once and still gets its approvals', async () => {
+    await db("update projects set lifecycle = 'source_hold', source_status = 'HOLD' where id = $1", [pid]);
+    await tick();
+    expect(stub.told.at(-1)).toMatchObject({ state: 'hold' });
+    await act('close');
+    await tick();
+    expect(stub.told.at(-1)).toMatchObject({ state: 'closed' });
+    const n = stub.told.length;
+    await tick();
+    expect(stub.told).toHaveLength(n);
+
+    const fw = h.app.get(FieldworkService);
+    const [t] = await db<{ id: string }>("select id from tenants where slug = 'acme'");
+    await db("update reconciliation_runs set started_at = now() - interval '7 hours' where project_id = $1", [pid]);
+    await db(
+      "update invitations set approval = null, outcome = 'complete', outcome_at = now() where id = (select id from invitations where project_id = $1 limit 1)",
+      [pid],
+    );
+    const before = await db('select id from reconciliation_runs where project_id = $1', [pid]);
+    await fw.autoReconcile(t!.id, 30);
+    await fw.autoReconcile(t!.id, 30);
+    expect(await db('select id from reconciliation_runs where project_id = $1', [pid])).toHaveLength(before.length + 1);
   });
 });

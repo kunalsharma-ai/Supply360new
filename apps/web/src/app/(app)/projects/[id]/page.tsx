@@ -50,6 +50,20 @@ const ICONS: Record<LifecycleAction, typeof Play> = {
   close: OctagonX,
 };
 
+/** What an action does to members who were already invited. */
+const MEMBER_EFFECT: Partial<Record<LifecycleAction, string>> = {
+  pause:
+    'Members already invited: the survey goes off their Surveys page and waiting mails are kept back until you resume.',
+  resume: 'The survey comes back on the Surveys page of members still held for it, and waiting mails go.',
+  close:
+    'This can’t be undone. The survey is taken off every member’s Surveys page and waiting mails are dropped. The project and its completes stay on record, and members who finished still get their points once the client approves.',
+};
+const MEMBER_STATE = {
+  open: 'Shown to invited members',
+  hold: 'On hold: off the Surveys page, waiting mails kept back',
+  closed: 'Closed: off the Surveys page, waiting mails dropped',
+};
+
 export default function ProjectPage() {
   const { id } = useParams<{ id: string }>();
   const canRead = useCan('projects.read');
@@ -167,6 +181,16 @@ export default function ProjectPage() {
       </div>
       <CopySetupDialog open={copying} onOpenChange={setCopying} projectId={id} projectCode={d.projectCode} />
       <SaveTemplateDialog open={saving} onOpenChange={setSaving} projectId={id} />
+      {d.members && (
+        <p role="status" className="mb-6 text-sm text-muted">
+          <span className="font-medium text-text">Invited members: </span>
+          {d.members.state === d.members.wanted
+            ? `${MEMBER_STATE[d.members.wanted]}${d.members.name ? ` as “${d.members.name}”` : ''}.`
+            : d.members.error
+              ? `MADP has not taken the last change yet (${d.members.error}). Supply360 keeps trying.`
+              : 'Telling MADP about the last change; this takes about a minute.'}
+        </p>
+      )}
       {d.lifecycle === 'source_hold' && (
         <p role="status" className="mb-6 rounded-lg border border-danger/30 bg-danger/10 px-4 py-3 text-sm text-danger">
           SampTrek has put this project on hold, so Supply360 has stopped it. When SampTrek resumes it, the project
@@ -342,6 +366,7 @@ export default function ProjectPage() {
         description="Every change is written to the audit log with your reason."
       >
         <form onSubmit={onAct} className="space-y-4">
+          {acting && MEMBER_EFFECT[acting] && <p className="text-sm">{MEMBER_EFFECT[acting]}</p>}
           <div>
             <Label htmlFor="reason">Reason</Label>
             <Input id="reason" name="reason" required minLength={3} maxLength={500} autoFocus />

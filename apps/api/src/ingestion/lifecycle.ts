@@ -19,6 +19,12 @@ export function dispatchAllowed(p: { lifecycle: Lifecycle; sourceStatus: string 
   return p.lifecycle === 'live' && p.sourceStatus === 'LIVE';
 }
 
+/** What members should see of a project they were invited to. The same rule as the survey link: only a live one is open. */
+export function memberState(p: { lifecycle: Lifecycle; sourceStatus: string }): 'open' | 'hold' | 'closed' {
+  if (p.lifecycle === 'closed') return 'closed';
+  return dispatchAllowed(p) ? 'open' : 'hold';
+}
+
 /** Per market: the project may dispatch, the market is LIVE and Supply360's own vendor link is ACTIVE. */
 export function marketDispatchAllowed(
   p: { lifecycle: Lifecycle; sourceStatus: string },

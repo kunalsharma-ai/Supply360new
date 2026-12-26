@@ -44,6 +44,14 @@ export interface Market {
 }
 
 export interface ProjectDetail extends Omit<ProjectSummary, 'markets'> {
+  /** What MADP last confirmed about the survey members were invited to; null before the first LIVE invitation. */
+  members: {
+    wanted: 'open' | 'hold' | 'closed';
+    state: 'open' | 'hold' | 'closed' | null;
+    name: string | null;
+    confirmedAt: string | null;
+    error: string | null;
+  } | null;
   sourceMode: 'fixture' | 'live';
   markets: Market[];
   checks: LaunchCheck[];

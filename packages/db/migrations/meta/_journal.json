@@ -162,6 +162,20 @@
       "when": 1798268877599,
       "tag": "0022_member_points",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1798272700716,
+      "tag": "0023_madp_project_states",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1798272701417,
+      "tag": "0024_madp_project_states_rls",
+      "breakpoints": true
     }
   ]
 }
