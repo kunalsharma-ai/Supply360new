@@ -38,6 +38,23 @@ A bounce, complaint, failure or drop cancels that invitation's pending reminders
 - An approval taken back before it reached MADP is not sent. After the points were booked it raises a quality flag, and
   a person decides.
 
+## Rename, hold or close after sending
+
+Every scheduler pass compares each invited project with what MADP last confirmed and sends the difference:
+`POST /api/v1/supply360/projects/state` (`projectRef`, `state`, `name`, `version`; scope `invitations.send`).
+
+| In Supply360                                            | At MADP and on the panels                                     |
+| ------------------------------------------------------- | ------------------------------------------------------------- |
+| New survey name (Workflow Automation, What members see) | Open cards get the new name; the mail never holds the name    |
+| Pause, or HOLD at SampTrek                              | `hold`: cards go off the Surveys page, waiting mails are kept |
+| Resume                                                  | `open`: both return, for members whose hold has not ended     |
+| Close, or CLOSED / INVOICED at SampTrek                 | `closed`, final: cards go, waiting mails are dropped          |
+
+There is no delete: Close takes the survey away from members and keeps the record. Members who finished still get their
+points; paused and closed projects with undecided completes of the last 90 days are reconciled every six hours. A MADP
+without this route answers 404: nothing else changes, the project page shows the reason, and Supply360 tries again every
+10 minutes. Deploy MADP first.
+
 ## Autopilot
 
 Per project, off by default, on the Workflow Automation page. Turning it on needs `execution.approve` and the project

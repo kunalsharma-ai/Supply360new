@@ -130,6 +130,14 @@ export const MdRewards = z.looseObject({
 });
 export type MdRewards = z.infer<typeof MdRewards>;
 
+/** Answer of POST /projects/state: what holds at MADP now. `applied` is false for a version MADP already passed. */
+export const MdProjectState = z.looseObject({
+  state: z.enum(['open', 'hold', 'closed']),
+  version: z.number().int(),
+  applied: z.boolean(),
+});
+export type MdProjectState = z.infer<typeof MdProjectState>;
+
 /** Answer of POST /invitations/send: one result per hand-off; `paused` while MADP's sending switch is off. */
 export const MdSend = z.looseObject({
   paused: z.boolean().default(false),

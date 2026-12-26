@@ -9,6 +9,7 @@ import {
   MdCounts,
   MdMatch,
   MdParticipation,
+  MdProjectState,
   MdReleased,
   MdReservation,
   MdRewards,
@@ -120,6 +121,10 @@ export class LiveMadp implements AudienceSource {
    */
   rewards(decisions: { invitationId: string; decision: 'approve' | 'reject' }[]) {
     return this.call('POST', '/rewards', MdRewards, { decisions });
+  }
+  /** Tells MADP the survey name and whether the project is open, on hold or closed; cards and waiting mails follow. */
+  projectState(body: { projectRef: string; state: 'open' | 'hold' | 'closed'; name?: string; version: number }) {
+    return this.call('POST', '/projects/state', MdProjectState, body);
   }
   participation(events: { eventId: string; invitationId: string; event: string; occurredAt: string }[]) {
     return this.call('POST', '/participation/events', MdParticipation, { events });
