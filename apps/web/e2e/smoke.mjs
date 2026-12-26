@@ -447,7 +447,7 @@ await axe('quality intelligence');
 await shot('34-quality');
 
 await page.goto(`${BASE}/rewards`);
-await page.getByText('Acknowledged by MADP').waitFor();
+await page.getByText('Booked by MADP', { exact: true }).waitFor();
 check(
   'approved completes become reward events, never wallet credits',
   (await page.getByRole('cell', { name: /^s360-reward-/ }).count()) >= 1,
