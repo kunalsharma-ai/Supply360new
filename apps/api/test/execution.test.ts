@@ -454,12 +454,57 @@ describe('invited people and follow-up', () => {
       .send({ ids: [a.id, b.id, opened[0]!.id] });
     expect(r.status).toBe(200);
     expect(r.body).toMatchObject({ followedUp: 1, sent: 1, skipped: { 'Last message less than a day ago': 1 } });
+    // Everyone not opened, in one go: those who can get one now get it, the rest are counted.
+    const everyone = await admin
+      .post(`/api/v1/projects/${pid}/invited/follow-up`)
+      .set(csrf)
+      .send({ all: true, countryCode: 'US' });
+    expect(everyone.status).toBe(200);
+    expect(everyone.body.skipped['Last message less than a day ago']).toBeGreaterThan(0);
     expect(fixtureOutbox(madp).has(`rem-${a.id}-1`)).toBe(true);
     expect(fixtureOutbox(madp).has(`rem-${b.id}-1`)).toBe(true);
     const after = ((await list('?country=US')).rows as Row[]).find((x) => x.id === a.id)!;
     expect(after).toMatchObject({ canFollowUp: false, why: 'Last message less than a day ago' });
     const log = (await admin.get('/api/v1/audit')).body.items as { action: string }[];
     expect(log.some((x) => x.action === 'invitations.followed_up')).toBe(true);
+  });
+  it('counts each result by country (complete, screen-out, quota full, drop-out, rejected) and filters by it', async () => {
+    const ids = (
+      await db<{ id: string }>(
+        "select id from invitations where project_id = $1 and country_code = 'US' and sent_at is not null order by id limit 6",
+        [pid],
+      )
+    ).map((x) => x.id);
+    const set = (id: string, outcome: string | null, clicked: string) =>
+      db(`update invitations set outcome = $2, clicked_at = now() - interval '${clicked}' where id = $1`, [
+        id,
+        outcome,
+      ]);
+    await set(ids[0]!, 'complete', '1 hour');
+    await set(ids[1]!, 'terminate', '1 hour');
+    await set(ids[2]!, 'quota_full', '1 hour');
+    await set(ids[3]!, null, '5 hours'); // opened, no result after two hours: drop-out
+    await set(ids[4]!, null, '10 minutes'); // still in the survey
+    await set(ids[5]!, 'quality_fail', '1 hour');
+    const us = (await list('?show=all')).countries.find((c: { countryCode: string }) => c.countryCode === 'US');
+    for (const k of ['complete', 'screenout', 'quota_full', 'dropout', 'in_survey', 'rejected'])
+      expect(us[k]).toBeGreaterThanOrEqual(1);
+    const want = { complete: 0, screenout: 1, quota_full: 2, dropout: 3, in_survey: 4, rejected: 5 } as const;
+    for (const [result, i] of Object.entries(want)) {
+      const rows = (await list(`?country=US&result=${result}`)).rows as (Row & { result: string })[];
+      expect(rows.map((x) => x.id)).toContain(ids[i]);
+      expect(rows.every((x) => x.result === result)).toBe(true);
+    }
+    expect((await admin.get(`/api/v1/projects/${pid}/invited?result=maybe`)).status).toBe(400);
+    // The same counts by panel, and a panel filter.
+    const all = await list('?show=all&country=US');
+    const byPanel = all.panels as { panel: string; invited: number; complete: number }[];
+    expect(byPanel.reduce((n, x) => n + x.invited, 0)).toBe(us.invited);
+    expect(byPanel.reduce((n, x) => n + x.complete, 0)).toBe(us.complete);
+    const one = byPanel[0]!.panel;
+    const rows = (await list(`?show=all&country=US&panel=${one}`)).rows as { panel: string }[];
+    expect(rows.length).toBeGreaterThan(0);
+    expect(rows.every((x) => x.panel === one)).toBe(true);
   });
   it('automatic follow-up: a new reminder schedule goes to everyone not opened yet, and stops for who opened', async () => {
     const before = await list('?show=all');

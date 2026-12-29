@@ -195,6 +195,13 @@ export const InvitedQuery = z.object({
     .optional(),
   show: z.enum(['waiting', 'all']).default('waiting'),
   page: z.coerce.number().int().min(1).max(10_000).default(1),
+  /** Only people of this panel (t2o, mfr, mho…). */
+  panel: z
+    .string()
+    .regex(/^[a-z][a-z0-9_]{1,15}$/)
+    .optional(),
+  /** Only people with this survey result. */
+  result: z.enum(['complete', 'screenout', 'quota_full', 'dropout', 'in_survey', 'rejected']).optional(),
   /** A member code (T2O-3FA9-C21B) or a MADP reference. */
   q: z.string().trim().min(1).max(80).optional(),
 });
@@ -208,9 +215,16 @@ export const FollowUpRequest = z
       .string()
       .regex(/^[A-Z]{2}$/)
       .optional(),
+    /** Only people of this panel. */
+    panel: z
+      .string()
+      .regex(/^[a-z][a-z0-9_]{1,15}$/)
+      .optional(),
+    /** Everyone in the project who has not opened the survey (within the country and panel when given). */
+    all: z.literal(true).optional(),
   })
   .strict()
-  .refine((b) => b.ids || b.countryCode, 'Choose people or a country');
+  .refine((b) => b.ids || b.countryCode || b.all, 'Choose people, a country or everyone');
 export type FollowUpRequest = z.infer<typeof FollowUpRequest>;
 
 /**

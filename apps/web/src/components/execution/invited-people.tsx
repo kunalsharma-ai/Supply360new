@@ -1,18 +1,25 @@
 'use client';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  Ban,
   BellRing,
   Check,
   CheckCircle2,
   Clock,
   Copy,
+  DoorOpen,
+  Filter,
+  Hourglass,
   Mail,
   MailOpen,
   MousePointerClick,
   Search,
   Send,
+  ShieldAlert,
   Sparkles,
   Trophy,
+  Users,
+  Zap,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
@@ -46,10 +53,14 @@ interface Row {
   why: string | null;
   nextAutoAt: string | null;
   autoLeft: number;
+  result: Result | null;
 }
+type Result = 'complete' | 'screenout' | 'quota_full' | 'dropout' | 'in_survey' | 'rejected';
+type Counts = { invited: number; waiting: number; opened: number } & Record<Result, number>;
 interface Invited {
   auto: { offsetsHours: number[] } | null;
-  countries: { countryCode: string; invited: number; waiting: number; opened: number }[];
+  countries: ({ countryCode: string } & Counts)[];
+  panels: ({ panel: string } & Counts)[];
   total: number;
   page: number;
   more: boolean;
@@ -65,6 +76,70 @@ const DAY = 24 * 60 * 60_000;
 /** Reminder times to pick from, in hours after the invitation. MADP sends at most one message a day. */
 const CHOICES = [24, 48, 72, 120, 168];
 const dayLabel = (h: number) => (h % 24 ? `${h} h` : h === 24 ? '1 day' : `${h / 24} days`);
+/** Survey results, in the words a project manager uses, from SampTrek's verified outcomes. */
+const RESULTS: { key: Result; label: string; tone: string; Icon: typeof Mail; hint: string }[] = [
+  {
+    key: 'complete',
+    label: 'Complete',
+    tone: 'bg-success/15 text-success border-success/30',
+    Icon: Trophy,
+    hint: 'Finished the survey',
+  },
+  {
+    key: 'screenout',
+    label: 'Screen-out',
+    tone: 'bg-danger/10 text-danger border-danger/30',
+    Icon: Ban,
+    hint: 'Terminated: did not qualify',
+  },
+  {
+    key: 'quota_full',
+    label: 'Quota full',
+    tone: 'bg-warning/15 text-warning border-warning/30',
+    Icon: Users,
+    hint: 'Their quota was already full',
+  },
+  {
+    key: 'dropout',
+    label: 'Drop-out',
+    tone: 'bg-orange-500/10 text-orange-600 border-orange-500/30',
+    Icon: DoorOpen,
+    hint: 'Opened the survey and left without finishing (no result 2 hours after opening)',
+  },
+  {
+    key: 'in_survey',
+    label: 'In the survey',
+    tone: 'bg-accent/15 text-accent border-accent/30',
+    Icon: Hourglass,
+    hint: 'Opened it less than 2 hours ago, no result yet',
+  },
+  {
+    key: 'rejected',
+    label: 'Rejected',
+    tone: 'bg-surface-3 text-muted border-border',
+    Icon: ShieldAlert,
+    hint: 'Quality fail, duplicate, security or technical error',
+  },
+];
+const KNOWN_PANELS = ['t2o', 'mfr', 'mho'];
+const ZERO: Counts = {
+  invited: 0,
+  waiting: 0,
+  opened: 0,
+  complete: 0,
+  screenout: 0,
+  quota_full: 0,
+  dropout: 0,
+  in_survey: 0,
+  rejected: 0,
+};
+const sum = (xs: Counts[]): Counts =>
+  xs.reduce(
+    (a, x) =>
+      Object.fromEntries(Object.keys(ZERO).map((k) => [k, a[k as keyof Counts] + x[k as keyof Counts]])) as Counts,
+    ZERO,
+  );
+
 const PANEL_TONE: Record<string, string> = {
   t2o: 'from-violet-500 to-fuchsia-500',
   mfr: 'from-sky-500 to-cyan-400',
@@ -74,15 +149,12 @@ const PANEL_TONE: Record<string, string> = {
 /** One status in words, with its colour and icon. */
 function status(r: Row): { label: string; tone: string; Icon: typeof Mail } {
   if (r.state === 'not_sent') return { label: 'Not sent', tone: 'bg-surface-3 text-muted', Icon: Mail };
-  if (r.state === 'finished') {
-    const o = (r.outcome ?? 'finished').replace(/_/g, ' ');
-    return {
-      label: o.charAt(0).toUpperCase() + o.slice(1),
-      tone: r.outcome === 'complete' ? 'bg-success/15 text-success' : 'bg-surface-3 text-muted',
-      Icon: Trophy,
-    };
+  const res = RESULTS.find((x) => x.key === r.result);
+  if (res) {
+    const o = r.outcome && res.key === 'rejected' ? r.outcome.replace(/_/g, ' ') : null;
+    return { label: o ? `Rejected: ${o}` : res.label, tone: res.tone, Icon: res.Icon };
   }
-  if (r.state === 'opened')
+  if (r.state === 'finished' || r.state === 'opened')
     return { label: 'Opened the survey', tone: 'bg-accent/15 text-accent', Icon: MousePointerClick };
   return r.mailOpenedAt
     ? { label: 'Read the mail, survey not opened', tone: 'bg-warning/15 text-warning', Icon: MailOpen }
@@ -135,18 +207,20 @@ export function InvitedPeople({ projectId }: { projectId: string }) {
   const [typed, setTyped] = useState('');
   const [find, setFind] = useState('');
   const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [panel, setPanel] = useState('');
+  const [result, setResult] = useState<Result | ''>('');
   const q = useQuery({
-    queryKey: ['invited', projectId, country, show, page, find],
+    queryKey: ['invited', projectId, country, show, page, find, panel, result],
     queryFn: () =>
       api<Invited>(
         `/projects/${projectId}/invited?show=${find ? 'all' : show}&page=${page}${country ? `&country=${country}` : ''}${
           find ? `&q=${encodeURIComponent(find)}` : ''
-        }`,
+        }${panel ? `&panel=${panel}` : ''}${result ? `&result=${result}` : ''}`,
       ),
   });
   const refresh = () => void qc.invalidateQueries({ queryKey: ['invited', projectId] });
   const follow = useMutation({
-    mutationFn: (body: { ids?: string[]; countryCode?: string }) =>
+    mutationFn: (body: { ids?: string[]; countryCode?: string; panel?: string; all?: true }) =>
       api<FollowUpResult>(`/projects/${projectId}/invited/follow-up`, { method: 'POST', body }),
     onSuccess: (r) => {
       const skipped = Object.entries(r.skipped)
@@ -161,11 +235,9 @@ export function InvitedPeople({ projectId }: { projectId: string }) {
     onError: (e) => toast.error(errMsg(e)),
   });
   const d = q.data;
-  const waitingHere = d
-    ? country
-      ? (d.countries.find((c) => c.countryCode === country)?.waiting ?? 0)
-      : d.countries.reduce((n, c) => n + c.waiting, 0)
-    : 0;
+  // panels are counted within the chosen country, so this is everyone not opened in the country and panel in view
+  const waitingHere = d ? sum(panel ? d.panels.filter((x) => x.panel === panel) : d.panels).waiting : 0;
+  const scope = [country && countryName(country), panel && panel.toUpperCase()].filter(Boolean).join(' · ');
   const remindable = d?.rows.filter((r) => r.state === 'waiting' && r.canFollowUp) ?? [];
   const toggle = (id: string) =>
     setPicked((s) => {
@@ -201,9 +273,7 @@ export function InvitedPeople({ projectId }: { projectId: string }) {
                       setPage(1);
                     }}
                     title="All countries"
-                    invited={d.countries.reduce((n, c) => n + c.invited, 0)}
-                    waiting={d.countries.reduce((n, c) => n + c.waiting, 0)}
-                    opened={d.countries.reduce((n, c) => n + c.opened, 0)}
+                    c={sum(d.countries)}
                   />
                   {d.countries.map((c) => (
                     <CountryTile
@@ -215,21 +285,36 @@ export function InvitedPeople({ projectId }: { projectId: string }) {
                         setPage(1);
                       }}
                       title={countryName(c.countryCode)}
-                      invited={c.invited}
-                      waiting={c.waiting}
-                      opened={c.opened}
+                      c={c}
                     />
                   ))}
                 </div>
 
+                <PanelStrip
+                  panels={d.panels}
+                  active={panel}
+                  onPick={(x) => {
+                    setPanel(x);
+                    setPage(1);
+                  }}
+                />
+                <ResultStrip
+                  c={sum(panel ? d.panels.filter((x) => x.panel === panel) : d.panels)}
+                  active={result}
+                  onPick={(x) => {
+                    setResult(x);
+                    setPage(1);
+                  }}
+                />
                 <div className="flex flex-wrap items-center gap-2">
-                  <div className="flex rounded-lg bg-surface-2 p-0.5 text-xs">
+                  <div className={cn('flex rounded-lg bg-surface-2 p-0.5 text-xs', result && 'opacity-50')}>
                     {(['waiting', 'all'] as const).map((s) => (
                       <button
                         key={s}
                         type="button"
                         onClick={() => {
                           setShow(s);
+                          setResult('');
                           setPage(1);
                         }}
                         className={cn(
@@ -272,13 +357,21 @@ export function InvitedPeople({ projectId }: { projectId: string }) {
                         <Send aria-hidden /> Send reminder to {fmtN(picked.size)} selected
                       </Button>
                     )}
-                    {canSend && country && waitingHere > 0 && (
+                    {canSend && waitingHere > 0 && (
                       <Button
                         size="sm"
+                        variant="primary"
                         disabled={follow.isPending}
-                        onClick={() => follow.mutate({ countryCode: country })}
+                        title="Everyone who can get a reminder now gets one; the others are skipped and counted"
+                        onClick={() =>
+                          follow.mutate({
+                            all: true,
+                            ...(country ? { countryCode: country } : {}),
+                            ...(panel ? { panel } : {}),
+                          })
+                        }
                       >
-                        <BellRing aria-hidden /> Remind all not opened in {countryName(country)}
+                        <Zap aria-hidden /> Remind all {fmtN(waitingHere)} not opened{scope ? ` (${scope})` : ''}
                       </Button>
                     )}
                   </span>
@@ -289,9 +382,11 @@ export function InvitedPeople({ projectId }: { projectId: string }) {
                     title={
                       find
                         ? `No member with code ${find} here`
-                        : show === 'waiting'
-                          ? 'Everyone here has opened the survey 🎉'
-                          : 'Nobody here'
+                        : result
+                          ? `Nobody here: ${RESULTS.find((x) => x.key === result)!.label.toLowerCase()} 0`
+                          : show === 'waiting'
+                            ? 'Everyone here has opened the survey 🎉'
+                            : 'Nobody here'
                     }
                   />
                 ) : (
@@ -335,7 +430,14 @@ export function InvitedPeople({ projectId }: { projectId: string }) {
                     </table>
                     <div className="flex items-center justify-between border-t border-border bg-surface-2/40 px-3 py-2 text-xs text-muted">
                       <span>
-                        {fmtN(d.total)} {find ? 'found' : show === 'waiting' ? 'not opened yet' : 'invited'}
+                        {fmtN(d.total)}{' '}
+                        {find
+                          ? 'found'
+                          : result
+                            ? RESULTS.find((x) => x.key === result)!.label.toLowerCase()
+                            : show === 'waiting'
+                              ? 'not opened yet'
+                              : 'invited'}
                       </span>
                       <span className="flex gap-2">
                         <Button size="sm" variant="ghost" disabled={page === 1} onClick={() => setPage(page - 1)}>
@@ -357,16 +459,9 @@ export function InvitedPeople({ projectId }: { projectId: string }) {
   );
 }
 
-function CountryTile(p: {
-  code?: string;
-  title: string;
-  invited: number;
-  waiting: number;
-  opened: number;
-  active: boolean;
-  onClick: () => void;
-}) {
-  const pct = p.invited ? Math.round((p.opened / p.invited) * 100) : 0;
+function CountryTile(p: { code?: string; title: string; c: Counts; active: boolean; onClick: () => void }) {
+  const { c } = p;
+  const pct = c.invited ? Math.round((c.complete / c.invited) * 100) : 0;
   return (
     <button
       type="button"
@@ -381,19 +476,93 @@ function CountryTile(p: {
       <span className="flex items-center gap-2 text-sm font-semibold">
         {p.code ? <Flag code={p.code} className="h-4 w-6" /> : <Sparkles className="size-4 text-accent" aria-hidden />}
         {p.title}
+        <span className="ml-auto text-[11px] font-medium text-success">{pct}% complete</span>
       </span>
-      <span className="mt-2 block h-1.5 overflow-hidden rounded-full bg-surface-3">
-        <span
-          className="block h-full rounded-full bg-gradient-to-r from-accent to-fuchsia-500"
-          style={{ width: `${pct}%` }}
-        />
+      <span className="mt-2 flex h-1.5 overflow-hidden rounded-full bg-surface-3" aria-hidden>
+        {(
+          [
+            ['complete', 'bg-success'],
+            ['screenout', 'bg-danger'],
+            ['quota_full', 'bg-warning'],
+            ['dropout', 'bg-orange-500'],
+            ['in_survey', 'bg-accent'],
+            ['rejected', 'bg-slate-400'],
+          ] as const
+        ).map(([k, bg]) => (
+          <span key={k} className={bg} style={{ width: `${c.invited ? (c[k] / c.invited) * 100 : 0}%` }} />
+        ))}
       </span>
       <span className="mt-1.5 flex justify-between text-[11px] text-muted">
-        <span>{fmtN(p.invited)} sent</span>
-        <span className="text-success">{fmtN(p.opened)} opened</span>
-        <span className="text-warning">{fmtN(p.waiting)} waiting</span>
+        <span>{fmtN(c.invited)} sent</span>
+        <span className="text-success">{fmtN(c.complete)} complete</span>
+        <span className="text-warning">{fmtN(c.waiting)} not opened</span>
       </span>
     </button>
+  );
+}
+
+/** Every panel (T2O, MFR, MHO and any other), with its people and completes; click to show one. */
+function PanelStrip(p: { panels: ({ panel: string } & Counts)[]; active: string; onPick: (panel: string) => void }) {
+  const all = [...new Set([...KNOWN_PANELS, ...p.panels.map((x) => x.panel)])];
+  const of = (k: string): Counts => p.panels.find((x) => x.panel === k) ?? ZERO;
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <span className="text-xs font-medium text-muted">Panel</span>
+      {['', ...all].map((k) => {
+        const c = k ? of(k) : sum(p.panels);
+        return (
+          <button
+            key={k || 'all'}
+            type="button"
+            onClick={() => p.onPick(k)}
+            className={cn(
+              'inline-flex items-center gap-2 rounded-full border py-1 pr-3 pl-1 text-xs transition',
+              p.active === k ? 'border-accent bg-accent/10 shadow-glow' : 'border-border bg-surface hover:bg-surface-2',
+              k && !c.invited && 'opacity-60',
+            )}
+          >
+            <span
+              className={cn(
+                'grid h-6 min-w-6 place-items-center rounded-full bg-gradient-to-br px-1.5 text-[10px] font-bold text-white',
+                k ? (PANEL_TONE[k] ?? 'from-slate-500 to-slate-400') : 'from-accent to-fuchsia-500',
+              )}
+            >
+              {k ? k.toUpperCase() : 'ALL'}
+            </span>
+            <span className="font-medium">{fmtN(c.invited)} sent</span>
+            <span className="text-success">{fmtN(c.complete)} complete</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** The results of the people in view; click one to list only those people. */
+function ResultStrip(p: { c: Counts; active: Result | ''; onPick: (r: Result | '') => void }) {
+  return (
+    <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+      {RESULTS.map((x) => (
+        <button
+          key={x.key}
+          type="button"
+          title={`${x.hint}. Click to list them.`}
+          onClick={() => p.onPick(p.active === x.key ? '' : x.key)}
+          className={cn(
+            'flex items-center gap-2.5 rounded-xl border p-2.5 text-left transition hover:-translate-y-0.5 hover:shadow-md',
+            x.tone,
+            p.active === x.key && 'ring-2 ring-current',
+          )}
+        >
+          <x.Icon className="size-5 shrink-0" aria-hidden />
+          <span>
+            <span className="block text-lg leading-none font-bold">{fmtN(p.c[x.key])}</span>
+            <span className="text-[11px] font-medium">{x.label}</span>
+          </span>
+          {p.active === x.key && <Filter className="ml-auto size-3.5" aria-label="Filtered" />}
+        </button>
+      ))}
+    </div>
   );
 }
 

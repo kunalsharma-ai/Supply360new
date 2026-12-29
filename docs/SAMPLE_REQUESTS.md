@@ -68,7 +68,13 @@ the survey. `PUT /api/v1/projects/:id/invited/auto-reminders` `{ offsetsHours: n
 (automation.manage, audited `invitations.auto_reminders_set`). Countries show with their flag
 (`country-flag-icons`, pictures rather than emoji, which Windows does not draw).
 
-`GET /api/v1/projects/:id/invited?country=&show=waiting|all&q=<code or ref>`, `POST /api/v1/projects/:id/invited/follow-up`
+**Results.** Each country card, each panel (T2O, MFR, MHO and any other, always listed) and the six result tiles
+count Complete, Screen-out (terminate), Quota full, Drop-out (partial, or opened with no result two hours later), In
+the survey and Rejected (quality fail, duplicate, security, technical error), from SampTrek's verified outcomes. A
+tile or panel click lists only those people (`result=`, `panel=`). **Remind all N not opened** sends a reminder to
+everyone in view who can get one now (`{ all: true, countryCode?, panel? }`); the rest are skipped and counted.
+
+`GET /api/v1/projects/:id/invited?country=&panel=&result=&show=waiting|all&q=<code or ref>`, `POST /api/v1/projects/:id/invited/follow-up`
 `{ ids } | { countryCode }` (invitations.dispatch).
 
 ## Survey questions from members

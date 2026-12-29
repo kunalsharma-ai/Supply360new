@@ -9,6 +9,34 @@ import { memberCode, memberSearchSql } from '../common/member-code.js';
 import { ExecutionService } from './execution.service.js';
 
 const DAY = 24 * 60 * 60_000;
+/** Someone who opened the survey and has no result after this long dropped out. */
+const DROPOUT_HOURS = 2;
+
+/**
+ * The survey result of a person, from the verified outcome (SampTrek's signed callbacks): complete, screen-out
+ * (terminate), quota full, rejected (quality fail, duplicate, security, technical error), drop-out (partial, or opened
+ * and no result after two hours) or still in the survey.
+ */
+const RESULT = {
+  complete: sql`${invitations.outcome} = 'complete'`,
+  screenout: sql`${invitations.outcome} = 'terminate'`,
+  quota_full: sql`${invitations.outcome} = 'quota_full'`,
+  rejected: sql`${invitations.outcome} in ('quality_fail', 'duplicate', 'security_reject', 'technical_error')`,
+  dropout: sql`(${invitations.outcome} = 'partial' or (${invitations.outcome} is null and ${invitations.clickedAt} < now() - make_interval(hours => ${DROPOUT_HOURS})))`,
+  in_survey: sql`(${invitations.outcome} is null and ${invitations.clickedAt} >= now() - make_interval(hours => ${DROPOUT_HOURS}))`,
+} as const;
+export type SurveyResult = keyof typeof RESULT;
+
+function resultOf(inv: { outcome: string | null; clickedAt: Date | null }, now: Date): SurveyResult | null {
+  const o = inv.outcome;
+  if (o === 'complete') return 'complete';
+  if (o === 'terminate') return 'screenout';
+  if (o === 'quota_full') return 'quota_full';
+  if (o === 'partial') return 'dropout';
+  if (o) return 'rejected';
+  if (!inv.clickedAt) return null;
+  return now.getTime() - inv.clickedAt.getTime() >= DROPOUT_HOURS * 3_600_000 ? 'dropout' : 'in_survey';
+}
 const PAGE = 100;
 
 /** Why a person can't be followed up now, in words; null when they can. */
@@ -36,6 +64,8 @@ export interface InvitedRow {
   /** When the next automatic reminder goes, and how many are still to go; null/0 when none. */
   nextAutoAt: string | null;
   autoLeft: number;
+  /** The survey result, or null before the survey was opened. */
+  result: SurveyResult | null;
 }
 
 /**
@@ -54,7 +84,7 @@ export class FollowUpService {
   async list(
     ctx: RequestContext,
     projectId: string,
-    o: { country?: string; show?: string; page?: number; q?: string },
+    o: { country?: string; panel?: string; show?: string; page?: number; q?: string; result?: SurveyResult },
   ) {
     return withTenant(this.db, ctx.tenantId, async (tx) => {
       const [p] = await tx.select({ id: projects.id }).from(projects).where(eq(projects.id, projectId));
@@ -71,20 +101,45 @@ export class FollowUpService {
           invited: count(),
           waiting: sql<number>`count(*) filter (where ${invitations.sentAt} is not null and ${invitations.clickedAt} is null and ${invitations.outcome} is null)::int`,
           opened: sql<number>`count(*) filter (where ${invitations.clickedAt} is not null)::int`,
+          complete: sql<number>`count(*) filter (where ${RESULT.complete})::int`,
+          screenout: sql<number>`count(*) filter (where ${RESULT.screenout})::int`,
+          quota_full: sql<number>`count(*) filter (where ${RESULT.quota_full})::int`,
+          dropout: sql<number>`count(*) filter (where ${RESULT.dropout})::int`,
+          in_survey: sql<number>`count(*) filter (where ${RESULT.in_survey})::int`,
+          rejected: sql<number>`count(*) filter (where ${RESULT.rejected})::int`,
         })
         .from(invitations)
         .where(and(...base))
         .groupBy(invitations.countryCode)
         .orderBy(asc(invitations.countryCode));
+      const byPanel = await tx
+        .select({
+          panel: invitations.panel,
+          invited: count(),
+          waiting: sql<number>`count(*) filter (where ${invitations.sentAt} is not null and ${invitations.clickedAt} is null and ${invitations.outcome} is null)::int`,
+          opened: sql<number>`count(*) filter (where ${invitations.clickedAt} is not null)::int`,
+          complete: sql<number>`count(*) filter (where ${RESULT.complete})::int`,
+          screenout: sql<number>`count(*) filter (where ${RESULT.screenout})::int`,
+          quota_full: sql<number>`count(*) filter (where ${RESULT.quota_full})::int`,
+          dropout: sql<number>`count(*) filter (where ${RESULT.dropout})::int`,
+          in_survey: sql<number>`count(*) filter (where ${RESULT.in_survey})::int`,
+          rejected: sql<number>`count(*) filter (where ${RESULT.rejected})::int`,
+        })
+        .from(invitations)
+        .where(and(...base, ...(o.country ? [eq(invitations.countryCode, o.country)] : [])))
+        .groupBy(invitations.panel)
+        .orderBy(asc(invitations.panel));
       const where = [...base];
       if (o.country) where.push(eq(invitations.countryCode, o.country));
+      if (o.panel) where.push(eq(invitations.panel, o.panel));
       if (o.q) {
         const found = memberSearchSql(invitations.ref, invitations.panel, o.q);
         if (!found)
           throw problem.badRequest('bad_search', 'Type a member code such as T2O-3FA9-C21B, or a MADP reference');
         where.push(found);
       }
-      if (o.show !== 'all')
+      if (o.result) where.push(RESULT[o.result]);
+      else if (o.show !== 'all')
         where.push(sql`${invitations.sentAt} is not null`, isNull(invitations.clickedAt), isNull(invitations.outcome));
       const page = Math.max(1, o.page ?? 1);
       const rows = await tx
@@ -117,6 +172,8 @@ export class FollowUpService {
         /** Hours after the invitation for each automatic reminder; null when the project has no policy yet. */
         auto: policy ? { offsetsHours: policy.offsets as number[] } : null,
         countries: byCountry,
+        /** The same counts by panel, within the chosen country. */
+        panels: byPanel,
         total,
         page,
         more: rows.length > PAGE,
@@ -148,6 +205,7 @@ export class FollowUpService {
             why,
             nextAutoAt: waiting && pending[0] ? pending[0].toISOString() : null,
             autoLeft: waiting ? pending.length : 0,
+            result: resultOf(inv, now),
           };
         }),
       };
@@ -155,9 +213,13 @@ export class FollowUpService {
   }
 
   /** Follow up the given people, or everyone waiting in a country. Returns how many were sent now. */
-  async followUp(ctx: RequestContext, projectId: string, body: { ids?: string[]; countryCode?: string }) {
-    if (!body.ids?.length && !body.countryCode)
-      throw problem.badRequest('nothing_chosen', 'Choose people or a country');
+  async followUp(
+    ctx: RequestContext,
+    projectId: string,
+    body: { ids?: string[]; countryCode?: string; panel?: string; all?: true },
+  ) {
+    if (!body.ids?.length && !body.countryCode && !body.all)
+      throw problem.badRequest('nothing_chosen', 'Choose people, a country or everyone');
     const now = new Date();
     const queued = await withTenant(this.db, ctx.tenantId, async (tx) => {
       const [p] = await tx.select({ id: projects.id }).from(projects).where(eq(projects.id, projectId));
@@ -165,6 +227,7 @@ export class FollowUpService {
       const where = [eq(invitations.projectId, projectId), isNull(invitations.clickedAt), isNull(invitations.outcome)];
       if (body.ids?.length) where.push(inArray(invitations.id, body.ids));
       if (body.countryCode) where.push(eq(invitations.countryCode, body.countryCode));
+      if (body.panel) where.push(eq(invitations.panel, body.panel));
       const invs = await tx
         .select()
         .from(invitations)
@@ -216,7 +279,13 @@ export class FollowUpService {
           action: 'invitations.followed_up',
           targetType: 'project',
           targetId: projectId,
-          details: { count: queued.length, countryCode: body.countryCode ?? null, skipped },
+          details: {
+            count: queued.length,
+            countryCode: body.countryCode ?? null,
+            panel: body.panel ?? null,
+            all: !!body.all,
+            skipped,
+          },
         });
       return { queued, skipped };
     });
