@@ -136,7 +136,7 @@ fieldwork reads (Phase 5).
   signing (`x-madp-client`, `x-madp-timestamp`, `x-madp-nonce`, `x-madp-signature: v1=…`), a fresh nonce per call and an
   `idempotency-key` on reservations. The client secret is sealed at rest. LIVE has only been run against a local stub
   that verifies signatures the way MADP does, because no service client has been issued yet.
-- **Audience Finder, Filter and Segments** (`/audience/*`): counts from MADP. Supply360 plans with `uniquePeople`, which
+- **Audience Finder and Segments** (`/audience/*`; the old filter page is part of the finder): counts from MADP. Supply360 plans with `uniquePeople`, which
   counts a person in two panels once; memberships are shown beside it, never added up. Special-category (health)
   attributes are never offered and are refused by the API.
 - **Quota cells** come from SampTrek's `GET /projects/{ref}/quotas` for Supply360's own markets; a market without cells

@@ -7,6 +7,7 @@ import { useState } from 'react';
 import { toast } from 'sonner';
 import { PageHeader } from '@/components/page-header';
 import { errMsg, QuickDialog, usePlan } from '@/components/quick/quick-dialog';
+import { IconTile } from '@/components/fun/icon-tile';
 import { useCan } from '@/components/session';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -374,21 +375,22 @@ function MapDialog({
       title={`Who should answer: ${cellLabel(cell)}`}
       description={`Quota from SampTrek: ${describeConditions(cell.conditions)}. Only people in ${countryName(cell.countryCode)} are used.`}
     >
-      <div className="max-h-[70vh] space-y-4 overflow-y-auto pr-2">
+      <div className="-mx-6 max-h-[68vh] space-y-5 overflow-y-auto border-y border-border px-6 py-5">
         {!cell.criteria && suggestion?.basis && (
-          <div className="rounded-lg border border-accent/30 bg-accent/10 p-3 text-sm">
-            <p className="flex items-center gap-2 font-medium">
-              <Sparkles className="size-4 text-accent" aria-hidden /> Already selected for you
-            </p>
-            <p className="mt-0.5 text-xs text-muted">From SampTrek. {suggestion.basis}</p>
-            {suggestion.notes.map((n) => (
-              <p key={n} className="mt-1 flex items-start gap-1.5 text-xs text-muted">
-                <Info className="mt-px size-3.5 shrink-0" aria-hidden /> {n}
-              </p>
-            ))}
+          <div className="flex items-start gap-3 rounded-2xl bg-accent/10 p-3 text-sm">
+            <IconTile icon={Sparkles} tint="from-violet-500 to-fuchsia-600" size="sm" />
+            <div>
+              <p className="font-semibold">Already selected for you</p>
+              <p className="text-xs text-muted">From SampTrek. {suggestion.basis}. Change anything you like.</p>
+              {suggestion.notes.map((n) => (
+                <p key={n} className="mt-1 flex items-start gap-1.5 text-xs text-muted">
+                  <Info className="mt-px size-3.5 shrink-0" aria-hidden /> {n}
+                </p>
+              ))}
+            </div>
           </div>
         )}
-        <CriteriaBuilder value={criteria} onChange={setCriteria} attributes={attrs} forCell showCountries={false} />
+        <CriteriaBuilder value={criteria} onChange={setCriteria} attributes={attrs} forCell />
         {feas.data && (
           <div className="space-y-3 border-t border-border pt-4">
             {JSON.stringify(feas.variables) !== JSON.stringify(criteria) && (
@@ -402,7 +404,7 @@ function MapDialog({
         {blocked.length > 0 && (
           <p className="mr-auto text-xs text-warning">Finish or remove first: {blocked.join(', ')}</p>
         )}
-        <Button variant="ghost" onClick={() => feas.mutate(criteria)} disabled={feas.isPending || blocked.length > 0}>
+        <Button onClick={() => feas.mutate(criteria)} disabled={feas.isPending || blocked.length > 0}>
           <Calculator /> Count people
         </Button>
         <Button

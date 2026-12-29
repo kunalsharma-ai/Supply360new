@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { describeCriteria, pickable, unfinished, valueLabel, type Attribute } from './audience.js';
+import {
+  COUNTRY_CODES,
+  describeCriteria,
+  leftOut,
+  pickable,
+  unfinished,
+  valueLabel,
+  type Attribute,
+} from './audience.js';
 
 const status: Attribute = {
   key: 'b2b.employment_status',
@@ -52,5 +60,20 @@ describe('attribute values', () => {
     expect(pickable(all, {}, 'gen').groups.flatMap((g) => g.items.map((x) => x.label))).toEqual(['Gender']);
     const used = { attributes: [{ key: 'demographics.gender', values: [] }] };
     expect(pickable(all, used).groups.map((g) => g.title)).toEqual(['Healthcare work']);
+  });
+});
+
+describe('words for what MADP sends', () => {
+  it('names every country code once', () => {
+    const regions = new Intl.DisplayNames(['en'], { type: 'region' });
+    expect(new Set(COUNTRY_CODES).size).toBe(249);
+    expect(COUNTRY_CODES.filter((c) => regions.of(c) === c)).toEqual([]);
+  });
+  it('lists who was left out, largest first, and keeps a reason it does not know', () => {
+    expect(leftOut({ no_consent: 1, minor_excluded: 23, new_reason: 2, opted_out: 0 }).map((x) => x.label)).toEqual([
+      'under age',
+      'new reason',
+      'no consent',
+    ]);
   });
 });

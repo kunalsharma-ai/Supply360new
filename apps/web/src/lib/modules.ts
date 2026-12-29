@@ -1,7 +1,7 @@
 import type { Permission } from '@s360/contracts';
 
 /**
- * The 35 Supply360 modules (spec §3). `phase` is when it is built; a module whose phase has not arrived opens an
+ * The Supply360 modules (spec §3, which numbers 35; 7 and 8 share one screen). `phase` is when it is built; a module whose phase has not arrived opens an
  * honest status page instead of a mock screen. `ready: true` marks modules that work in this build.
  */
 export interface ModuleDef {
@@ -95,26 +95,16 @@ export const MODULES: ModuleDef[] = [
     summary: 'Projects, lifecycle states and the execution toolbar.',
   },
   {
+    // Also spec module 8 (Dynamic Audience Filter): both were the same form and the same count.
     n: 7,
     key: 'audience-finder',
-    name: 'Global Audience Finder',
+    name: 'Audience Finder',
     group: 'Audience',
     href: '/audience/finder',
     phase: 3,
     ready: true,
     permission: 'audience.read',
-    summary: 'Unique people and panel memberships by geography.',
-  },
-  {
-    n: 8,
-    key: 'audience-filter',
-    name: 'Dynamic Audience Filter',
-    group: 'Audience',
-    href: '/audience/filter',
-    phase: 3,
-    ready: true,
-    permission: 'audience.read',
-    summary: 'Metadata-driven nested filters from MADP attributes.',
+    summary: 'Describe who you need, see how many people can be reached, and save it for later.',
   },
   {
     n: 9,

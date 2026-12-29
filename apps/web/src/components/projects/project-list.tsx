@@ -25,6 +25,7 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useId, useState } from 'react';
+import { TILE } from '@/components/fun/icon-tile';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -45,9 +46,6 @@ import {
   type ProjectListing,
   type ProjectSummary,
 } from '@/lib/ingestion';
-
-const TILE =
-  'grid shrink-0 place-items-center bg-gradient-to-br text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.4),0_3px_0_rgb(0_0_0/0.15)]';
 
 const STATES: Record<Lifecycle | '', { icon: LucideIcon; tint: string }> = {
   '': { icon: LayoutGrid, tint: 'from-violet-500 to-fuchsia-600' },
