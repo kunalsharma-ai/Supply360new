@@ -39,8 +39,10 @@ A match is kept per panel attribute (`attribute_matches`), so the next request w
   No pasting, and a link changed at SampTrek replaces the old one.
 - **Exact quotas.** Hard quotas set in SampTrek's Marketplace arrive as quota cells (`mk-…`), one per answer, with
   their share of the completes. Applying narrows each cell's MADP audience to that answer's matched values.
-- **Country status.** A country put on hold, paused or closed at SampTrek stops sending there at once (each send
-  checks it); other countries go on. The whole project on hold at SampTrek puts the project on source hold.
+- **Country status.** A country put on hold, paused or closed at SampTrek (by a person, the API or SampTrek's
+  auto-pause) arrives at once as the signed `country.status_changed` webhook; sending stops in that country (each send
+  checks it) and other countries go on. LIVE again lets sending go on. The poll catches it too if a webhook is lost.
+  The whole project on hold at SampTrek puts the project on source hold.
 - **Batch timing.** When the next batch goes is set in SampTrek (by hand, every N minutes or hours, or once X% of
   the last batch is complete). Supply360 follows each release; pacing inside a batch (batch size, daily maximum,
   quiet hours, time zone, reminders) stays in the project's Mode and limits.

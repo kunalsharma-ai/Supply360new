@@ -26,7 +26,13 @@ import { applySourceStatus } from './lifecycle.js';
 import { contentHash, contentOf, normalize } from './normalize.js';
 import { FixtureSampTrek } from './samptrek/fixture.js';
 import { LiveSampTrek } from './samptrek/live.js';
-import { StEnvelope, StStatusChanged, type StProject, type StQuotas } from './samptrek/types.js';
+import {
+  StCountryStatusChanged,
+  StEnvelope,
+  StStatusChanged,
+  type StProject,
+  type StQuotas,
+} from './samptrek/types.js';
 import { upsertCells } from '../audience/quotas.js';
 import { verifySampTrek } from './signature.js';
 
@@ -533,6 +539,52 @@ export class IngestionService {
           });
           return 'processed';
         }
+        case 'country.status_changed': {
+          // One country held, paused, closed or live again at SampTrek: read the project again so its markets (and
+          // so sending there) follow at once. Without SampTrek, the signed status is applied to that market alone.
+          const d = StCountryStatusChanged.parse(env.data);
+          let detail: StProject | null = null;
+          let quotas: StQuotas | null = null;
+          let fetchError: string | null = null;
+          try {
+            const src = this.sourceFor(conn, 4000);
+            detail = await src.getProject(d.project.id);
+            if (detail) quotas = await src.getQuotas(d.project.id).catch(() => null);
+          } catch (e) {
+            fetchError = (e as Error).message;
+          }
+          await withTenant(this.db, conn.tenantId, async (tx) => {
+            if (detail) await this.upsert(tx, conn, detail, 'webhook', correlationId, quotas);
+            else {
+              const [cur] = await tx
+                .select()
+                .from(projects)
+                .where(and(eq(projects.source, conn.kind), eq(projects.sourceProjectId, d.project.id)))
+                .limit(1);
+              if (!cur) throw new Error(fetchError ?? 'project not found at source');
+              const changed = await tx
+                .update(projectMarkets)
+                .set({ sourceStatus: d.to, updatedAt: new Date() })
+                .where(and(eq(projectMarkets.projectId, cur.id), eq(projectMarkets.countryCode, d.country.countryCode)))
+                .returning({ id: projectMarkets.id });
+              if (changed.length)
+                await this.audit.write(tx, systemActor(conn.tenantId, correlationId), {
+                  action: 'project.market_status_changed',
+                  targetType: 'project',
+                  targetId: cur.id,
+                  reason: `SampTrek ${d.country.countryCode} status ${d.to}`,
+                  details: {
+                    countryCode: d.country.countryCode,
+                    from: d.from ?? null,
+                    to: d.to,
+                    via: 'webhook-status-only',
+                  },
+                });
+            }
+            await mark('processed', fetchError ? `Applied the signed status only: ${fetchError}` : null, tx);
+          });
+          return 'processed';
+        }
         case 'ping':
           await mark('ignored', 'Test delivery');
           return 'ignored';
@@ -577,7 +629,7 @@ export class IngestionService {
 /** Drops what Supply360 must not keep: the changer's e-mail, and any price fields. */
 function sanitize(env: StEnvelope) {
   // Only project status events are used in Phase 2; others keep the envelope without data (no session details).
-  if (env.event !== 'project.status_changed')
+  if (env.event !== 'project.status_changed' && env.event !== 'country.status_changed')
     return { id: env.id, event: env.event, createdAt: env.createdAt, data: {} };
   const data = structuredClone(env.data) as Record<string, unknown>;
   const by = data.changedBy as { name?: unknown } | undefined;

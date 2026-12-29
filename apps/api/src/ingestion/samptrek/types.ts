@@ -81,6 +81,14 @@ export const StStatusChanged = z.looseObject({
   to: status,
 });
 
+/** `country.status_changed`: one market of a project went LIVE, HOLD, CLOSED and so on. */
+export const StCountryStatusChanged = z.looseObject({
+  project: z.looseObject({ id: z.string().min(1), projectCode: z.string().optional() }),
+  country: z.looseObject({ id: z.string().optional(), countryCode: z.string().regex(/^[A-Z]{2}$/) }),
+  from: z.string().nullable().optional(),
+  to: z.string().min(1).max(30),
+});
+
 /** `GET /projects/{ref}/quotas` (scope quotas:read): cells per market with SampTrek's own conditions. */
 export const StQuotaCell = z.looseObject({
   id: z.string().min(1).max(60),

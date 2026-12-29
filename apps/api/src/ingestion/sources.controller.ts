@@ -47,7 +47,7 @@ export class SourcesController {
       vendorCode: c.vendorCode,
       enabled: c.enabled,
       webhookUrl: `${base}${webhookPath(tenantSlug, c.id)}`,
-      webhookEvents: ['project.status_changed'],
+      webhookEvents: ['project.status_changed', 'country.status_changed'],
       callbackUrlTemplate: `${base}/api/v1/s2s/samptrek/${tenantSlug}/${c.id}?uid={uid}&status={status}`,
       hasCallbackSecret: !!c.callbackSecretSealed || c.mode === 'fixture',
       pollCheckpoint: c.pollCheckpoint?.toISOString() ?? null,
