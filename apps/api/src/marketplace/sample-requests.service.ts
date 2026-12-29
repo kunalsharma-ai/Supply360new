@@ -54,18 +54,31 @@ interface MarketRow {
   currency?: string | null;
 }
 
-/** The Marketplace answer a SampTrek quota cell stands for (exact quotas of a launch), or null for other cells. */
+/**
+ * The Marketplace answers a SampTrek quota cell stands for (exact quotas of a launch): one condition for a single
+ * attribute, several for a nested cell (e.g. Male × 18-34). Null for other cells.
+ */
+export function marketplaceConditions(conditions: unknown): { panel: string; key: string; values: string[] }[] | null {
+  if (!Array.isArray(conditions) || !conditions.length) return null;
+  const out: { panel: string; key: string; values: string[] }[] = [];
+  for (const raw of conditions) {
+    const c = raw as Record<string, unknown> | null;
+    if (
+      !c ||
+      c.source !== 'marketplace' ||
+      typeof c.key !== 'string' ||
+      typeof c.panel !== 'string' ||
+      !Array.isArray(c.values)
+    )
+      return null;
+    out.push({ panel: c.panel, key: c.key, values: c.values.filter((v): v is string => typeof v === 'string') });
+  }
+  return out;
+}
+
+/** The first Marketplace answer of a cell (kept for callers that need one). */
 export function marketplaceCondition(conditions: unknown): { panel: string; key: string; values: string[] } | null {
-  const c = Array.isArray(conditions) ? (conditions[0] as Record<string, unknown> | undefined) : undefined;
-  if (
-    !c ||
-    c.source !== 'marketplace' ||
-    typeof c.key !== 'string' ||
-    typeof c.panel !== 'string' ||
-    !Array.isArray(c.values)
-  )
-    return null;
-  return { panel: c.panel, key: c.key, values: c.values.filter((v): v is string => typeof v === 'string') };
+  return marketplaceConditions(conditions)?.[0] ?? null;
 }
 
 const SETTINGS_KEY = 'marketplace.sample_requests';
@@ -542,20 +555,19 @@ export class SampleRequestsService {
       for (const c of cells) {
         const own = c.criteria as (AudienceCriteria & { panels: string[] }) | null;
         const ownKeys = new Set((own?.attributes ?? []).map((a) => a.key));
-        const mk = marketplaceCondition(c.conditions);
+        const mks = marketplaceConditions(c.conditions);
         let criteria: unknown = base;
-        if (mk) {
-          // A Marketplace quota cell (one answer): the request's audience, with that attribute narrowed to the answer.
-          const m = matches.get(`${mk.panel}/${mk.key}`);
-          const vals = [...new Set(mk.values.flatMap((v) => m?.values[v] ?? []))];
-          if (!m || !vals.length) return `Match “${mk.key}” with a MADP attribute first.`;
-          criteria = {
-            ...base,
-            attributes: [
-              ...(base.attributes ?? []).filter((a) => a.key !== m.madpKey),
-              { key: m.madpKey, values: vals },
-            ],
-          };
+        if (mks) {
+          // A Marketplace quota cell: the request's audience, with each of the cell's attributes narrowed to its answer
+          // (one for an exact quota, two or three for a nested one such as Male × 18-34).
+          let attributes = [...(base.attributes ?? [])];
+          for (const mk of mks) {
+            const m = matches.get(`${mk.panel}/${mk.key}`);
+            const vals = [...new Set(mk.values.flatMap((v) => m?.values[v] ?? []))];
+            if (!m || !vals.length) return `Match “${mk.key}” with a MADP attribute first.`;
+            attributes = [...attributes.filter((a) => a.key !== m.madpKey), { key: m.madpKey, values: vals }];
+          }
+          criteria = { ...base, attributes };
         } else if (own && c.sourceCellId !== '_market' && c.mappedBy)
           criteria = {
             ...base,

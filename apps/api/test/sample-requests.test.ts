@@ -180,6 +180,49 @@ describe('SampTrek Marketplace sample requests', () => {
     expect(gender(by('Female'))).toEqual(['female']);
   });
 
+  it('a nested SampTrek quota cell (Male × Bachelor) is narrowed on every one of its attributes', async () => {
+    const cond = (g: string, e: string) => [
+      { source: 'marketplace', sampleRequest: 'SR-PRX10002-01', panel: 't2o', key: 'gender', values: [g] },
+      { source: 'marketplace', sampleRequest: 'SR-PRX10002-01', panel: 't2o', key: 'education', values: [e] },
+    ];
+    const cell = (id: string, g: string, e: string, target: number) => ({
+      id,
+      group: 'Gender × Education level',
+      name: `${g} · ${e}`,
+      conditions: cond(g, e),
+      target,
+      completes: 0,
+      isOpen: true,
+    });
+    fixtureCells(source.id).PRX10002 = {
+      DE: [
+        cell('mk-m-b', 'Male', 'Bachelor', 90),
+        cell('mk-m-p', 'Male', 'Postgraduate', 60),
+        cell('mk-f-b', 'Female', 'Bachelor', 90),
+        cell('mk-f-p', 'Female', 'Postgraduate', 60),
+      ],
+    };
+    const p = fixtureStore(source.id).find((x) => x.projectCode === 'PRX10002')!;
+    p.updatedAt = new Date().toISOString();
+    await sync();
+    const r = await req();
+    expect(r.state).toBe('applied');
+    const cells = await deCells(r.project!.id);
+    const attrs = (n: string) =>
+      Object.fromEntries(
+        (
+          cells.find((c) => c.name === n)!.criteria as { attributes: { key: string; values: string[] }[] }
+        ).attributes.map((a) => [a.key, a.values]),
+      );
+    const mb = attrs('Male · Bachelor');
+    expect(mb['demographics.gender']).toEqual(['male']);
+    const edu = Object.entries(mb).find(([k]) => /educ/i.test(k))!;
+    expect(edu[1]).toHaveLength(1);
+    expect(attrs('Female · Postgraduate')['demographics.gender']).toEqual(['female']);
+    expect(Object.entries(attrs('Female · Postgraduate')).find(([k]) => /educ/i.test(k))![1]).not.toEqual(edu[1]);
+    expect(cells.find((c) => c.name === 'Male · Bachelor')!.allocation).toBe(54); // 180 released, 90 of 300
+  });
+
   it("Launch set to Automatic: launched with SampTrek's own entry link once SampTrek is live; until then it says why", async () => {
     const set = (launch: string) =>
       admin.put('/api/v1/sample-requests/settings').set(csrf).send({ matching: 'auto', apply: 'auto', launch });
