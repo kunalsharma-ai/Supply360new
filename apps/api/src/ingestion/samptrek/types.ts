@@ -178,6 +178,14 @@ export const StSampleRequest = z.looseObject({
       max: z.record(z.string(), z.number()).nullable().optional(),
     }),
   ),
+  /** Nested quotas: the combined attribute keys and each combination's % of every market (SampTrek sends the cells too). */
+  nested: z
+    .looseObject({
+      keys: z.array(z.string().min(1).max(200)).min(2).max(3),
+      cells: z.array(z.looseObject({ values: z.record(z.string(), z.string()), pct: z.number() })).max(500),
+    })
+    .nullable()
+    .optional(),
   markets: z.array(
     z.looseObject({
       countryCode: z.string().regex(/^[A-Z]{2}$/),

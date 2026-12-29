@@ -39,6 +39,9 @@ A match is kept per panel attribute (`attribute_matches`), so the next request w
   No pasting, and a link changed at SampTrek replaces the old one.
 - **Exact quotas.** Hard quotas set in SampTrek's Marketplace arrive as quota cells (`mk-…`), one per answer, with
   their share of the completes. Applying narrows each cell's MADP audience to that answer's matched values.
+- **Nested quotas.** A SampTrek mix such as Male × 18–34 arrives as one `mk-…` cell with a condition per attribute.
+  Its audience is the request's audience with every one of those attributes narrowed to the cell's answer (each must
+  be matched to a MADP attribute first). The sample request also carries `nested: { keys, cells: [{ values, pct }] }`.
 - **Country status.** A country put on hold, paused or closed at SampTrek (by a person, the API or SampTrek's
   auto-pause) arrives at once as the signed `country.status_changed` webhook; sending stops in that country (each send
   checks it) and other countries go on. LIVE again lets sending go on. The poll catches it too if a webhook is lost.
