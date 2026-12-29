@@ -1,5 +1,16 @@
 'use client';
-import { CheckCircle2, CircleDashed, Clock, MapPin, Rocket, Send, Target, Users, XCircle } from 'lucide-react';
+import {
+  CheckCircle2,
+  CircleDashed,
+  Clock,
+  MapPin,
+  PieChart,
+  Rocket,
+  Send,
+  Target,
+  Users,
+  XCircle,
+} from 'lucide-react';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { ProgressRing } from '@/components/fun/progress-ring';
@@ -121,8 +132,10 @@ export function NextStepCard({ d, onLaunch }: { d: ProjectDetail; onLaunch: () =
       <CardHeader
         title="Launch checks"
         action={
-          <Button asChild size="sm" variant="ghost">
-            <Link href={`/quotas?project=${d.id}`}>Quotas and audience</Link>
+          <Button asChild size="sm" variant="secondary" className="text-accent">
+            <Link href={`/quotas?project=${d.id}`}>
+              <PieChart /> Quotas and audience
+            </Link>
           </Button>
         }
       />

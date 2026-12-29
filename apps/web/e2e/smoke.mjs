@@ -165,16 +165,45 @@ await shot('07-security');
 
 // 7b. Phase 2: projects from SampTrek (FIXTURE), lifecycle, signed webhooks, redirects
 await page.goto(`${BASE}/projects`);
-await page.locator('tbody tr').first().waitFor();
-check('projects list shows the imported FIXTURE projects', (await page.locator('tbody tr').count()) >= 3);
+const clientA = page.getByTestId('client-card').filter({ hasText: 'FIXTURE Client A' });
+await clientA.waitFor();
 check(
-  'a project on hold at SampTrek starts held in Supply360',
-  await page.getByText('On hold at source').first().isVisible(),
+  'projects are grouped by client, with the number in each state',
+  (await page.getByTestId('client-card').count()) >= 3 &&
+    (await page.getByTestId('project-row').count()) === 0 &&
+    /2\s*projects/.test(await clientA.innerText()) &&
+    (await clientA.getByRole('button', { name: '2 Imported' }).isVisible()),
 );
-await axe('projects');
+await clientA.getByRole('button', { name: 'Show projects of FIXTURE Client A' }).click();
+check("opening a client lists only that client's projects", (await page.getByTestId('project-row').count()) === 2);
+await axe('projects by client');
 await shot('11-projects');
+await page.getByRole('button', { name: 'All in one list' }).click();
+const allProjects = await page.getByTestId('project-row').count();
+check('projects list shows the imported FIXTURE projects', allProjects >= 3);
+await axe('projects');
+await shot('11a-projects-flat');
+const holdTile = page
+  .getByRole('group', { name: 'Filter by state' })
+  .getByRole('button', { name: /On hold at source/ });
+const held = Number((await holdTile.innerText()).match(/\d+/)[0]);
+await holdTile.click();
+await page.waitForFunction((n) => document.querySelectorAll('[data-testid=project-row]').length === n, held);
+check('a state tile shows its count and filters to exactly those projects', held > 0 && held < allProjects);
+await page.getByRole('button', { name: 'Client wise' }).click();
+check(
+  'a state tile opens the clients that have such projects',
+  (await page.getByTestId('project-row').count()) === held &&
+    (await page.getByText('On hold at source').first().isVisible()),
+);
 
-await page.getByRole('link', { name: /Grocery shopper tracker Q1/ }).click();
+/** Finds a project by searching, which opens its client. */
+const openProject = async (name) => {
+  await page.goto(`${BASE}/projects`);
+  await page.getByLabel('Search projects').fill(name);
+  await page.getByRole('link', { name }).click();
+};
+await openProject('Grocery shopper tracker Q1');
 await page.getByRole('heading', { name: 'Launch checks' }).waitFor();
 const brief = page.getByTestId('client-brief');
 check(
@@ -253,7 +282,18 @@ for (const cell of ['GB · whole market', 'US · Female', 'US · Male']) {
   await dlg.getByRole('button', { name: 'Save audience' }).click();
   await dlg.waitFor({ state: 'hidden' });
 }
-check('every quota has an audience', (await page.getByText('Not chosen yet').count()) === 0);
+check(
+  'every quota has an audience',
+  // The dialog closes before the refreshed quotas arrive.
+  await page
+    .getByText('Not chosen yet')
+    .first()
+    .waitFor({ state: 'detached', timeout: 15000 })
+    .then(
+      () => true,
+      () => false,
+    ),
+);
 
 await page.getByRole('link', { name: 'Change limits' }).click();
 await page.getByRole('button', { name: 'Save allocation' }).click();
@@ -275,6 +315,12 @@ for (const cell of ['GB · whole market', 'US · Female', 'US · Male']) {
   await page.getByRole('dialog').waitFor({ state: 'hidden' });
 }
 await page.getByText('People held for every open quota').waitFor();
+// The third row arrives with the refreshed list, after the dialog has closed.
+await page
+  .getByText('25 held for')
+  .nth(2)
+  .waitFor({ timeout: 15000 })
+  .catch(() => {});
 check('reservations hold people in every cell', (await page.getByText('25 held for').count()) === 3);
 await axe('quota management');
 await shot('20-quotas');
@@ -311,8 +357,7 @@ await axe('project detail');
 await shot('12-project-detail');
 
 // A client project that arrived with its link and its audience: one press, nothing to fill in
-await page.goto(`${BASE}/projects`);
-await page.getByRole('link', { name: /Medicine counselling study/ }).click();
+await openProject('Medicine counselling study');
 await page.getByText('Ready to launch', { exact: true }).waitFor();
 await axe('project ready to launch');
 await shot('12b-pharmacist-project');
@@ -521,8 +566,7 @@ await page.selectOption('#sim-project', 'PRX10001');
 await page.selectOption('#sim-status', 'HOLD');
 await page.getByRole('button', { name: 'Send signed webhook' }).click();
 await page.getByText('Signed webhook delivered').waitFor();
-await page.goto(`${BASE}/projects`);
-await page.getByRole('link', { name: /Grocery shopper tracker Q1/ }).click();
+await openProject('Grocery shopper tracker Q1');
 await page.getByText('SampTrek has put this project on hold').waitFor();
 check(
   'a signed HOLD from SampTrek stops dispatch',
@@ -561,8 +605,7 @@ await page.mouse.move(5, 5);
 await page.locator('[data-sonner-toast]').first().waitFor({ state: 'detached', timeout: 15000 });
 await axe('SampIntel integration');
 await shot('38-sampintel-link');
-await page.goto(`${BASE}/projects`);
-await page.getByRole('link', { name: /Grocery shopper tracker Q1/ }).click();
+await openProject('Grocery shopper tracker Q1');
 const card = page.locator('[data-testid=synthetic-qa-card]');
 await card.getByText('Synthetic sessions').waitFor();
 check(

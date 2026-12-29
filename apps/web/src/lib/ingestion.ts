@@ -31,6 +31,20 @@ export interface ProjectSummary {
   vendorCompletes?: number;
 }
 
+/** A client's projects added up, over every project it has and not only the ones listed. */
+export interface ClientSummary {
+  name: string | null;
+  counts: Partial<Record<Lifecycle, number>>;
+  toLaunch: number;
+  vendorTarget: number;
+  vendorCompletes: number;
+}
+export interface ProjectListing {
+  items: ProjectSummary[];
+  counts: Partial<Record<Lifecycle, number>>;
+  clients: ClientSummary[];
+}
+
 export interface Market {
   countryCode: string;
   language: string | null;
@@ -155,3 +169,38 @@ export const plain = (s: string | null) => {
   const t = s.replace(/[-_]+/g, ' ').trim();
   return /^[A-Z0-9 ]{1,4}$/.test(t) || /B2[BC]/.test(t) ? s : t[0]!.toUpperCase() + t.slice(1).toLowerCase();
 };
+
+export type AudienceKind = 'professional' | 'patient' | 'business' | 'family' | 'consumer' | 'other';
+/** Which picture stands for the audience. It follows SampTrek's own category and never guesses from the name. */
+export const audienceKind = (category: string | null): AudienceKind => {
+  const c = (category ?? '').toLowerCase();
+  if (/healthcare.?professional/.test(c)) return 'professional';
+  if (/healthcare.?consumer/.test(c)) return 'patient';
+  if (/teen|parent/.test(c)) return 'family';
+  if (c === 'b2b') return 'business';
+  return /b2c|consumer|retail/.test(c) ? 'consumer' : 'other';
+};
+
+/** What a person would do next with the project. Launch needs SampTrek to be LIVE or TEST. */
+export const nextStep = (p: Pick<ProjectSummary, 'lifecycle' | 'sourceStatus'>): 'launch' | 'resume' | 'open' =>
+  (p.lifecycle === 'imported' || p.lifecycle === 'ready') && (p.sourceStatus === 'LIVE' || p.sourceStatus === 'TEST')
+    ? 'launch'
+    : p.lifecycle === 'paused'
+      ? 'resume'
+      : 'open';
+
+export const clientInitials = (name: string | null) => {
+  const w = (name ?? '').trim().split(/\s+/).filter(Boolean);
+  return !w.length ? '?' : (w.length > 1 ? w[0]![0]! + w.at(-1)![0]! : w[0]!.slice(0, 2)).toUpperCase();
+};
+const CLIENT_TINTS = [
+  'from-violet-600 to-fuchsia-700',
+  'from-sky-600 to-indigo-700',
+  'from-emerald-600 to-teal-700',
+  'from-orange-600 to-red-700',
+  'from-pink-600 to-rose-700',
+  'from-blue-600 to-cyan-700',
+];
+/** The same client always gets the same colour. */
+export const clientTint = (name: string | null) =>
+  CLIENT_TINTS[[...(name ?? '')].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % CLIENT_TINTS.length]!;
