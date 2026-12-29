@@ -221,7 +221,7 @@ const projectUrl = page.url();
 
 // 7c. Phase 3: audience from MADP (FIXTURE), quota mapping, allocation and reservations
 await page.goto(`${BASE}/audience/finder`);
-await page.getByRole('button', { name: 'Count', exact: true }).click();
+await page.getByRole('button', { name: 'Count people' }).click();
 await page.getByTestId('unique-people').waitFor();
 const unique = Number((await page.getByTestId('unique-people').innerText()).replaceAll(',', ''));
 check('Audience Finder counts the DEMO population once per person', unique === 6000, `got ${unique}`);
@@ -229,25 +229,48 @@ check('people in several panels are explained, not added up', await page.getByTe
 await axe('audience finder');
 await shot('17-audience-finder');
 
-await page.goto(`${BASE}/audience/filter`);
-await page.getByRole('button', { name: 'Add an attribute' }).click();
+const builderHeight = () =>
+  page.evaluate(() => document.querySelector('main fieldset').parentElement.getBoundingClientRect().height);
+await page.getByRole('button', { name: 'Add a country' }).click();
+await page.getByLabel('Search countries').fill('united s');
+await page.getByRole('button', { name: 'United States', exact: true }).click();
+await page.getByRole('button', { name: 'Done' }).click();
+const before = await builderHeight();
+await page.getByRole('button', { name: 'Add a filter' }).click();
 check(
   'the filter never offers special-category attributes',
   !(await page.getByTestId('attribute-picker').innerText()).includes('Ethnicity'),
 );
+await axe('list of filters');
 await page.getByLabel('Search attributes').fill('gend');
 await page.getByRole('button', { name: 'Gender (self-reported)' }).click();
 check(
-  'a new attribute picks no value by itself',
-  await page.getByRole('button', { name: 'Count', exact: true }).isDisabled(),
+  'a new filter picks no value by itself',
+  await page.getByRole('button', { name: 'Add filter', exact: true }).isDisabled(),
 );
 await page.getByRole('button', { name: 'female', exact: true }).click();
-await page.getByRole('button', { name: 'Count', exact: true }).click();
-await page.getByTestId('unique-people').waitFor();
+await axe('choices of a filter');
+await shot('18a-filter-choices');
+await page.getByRole('button', { name: 'Add filter', exact: true }).click();
+await page.getByRole('button', { name: 'Add a filter' }).click();
+await page.getByRole('button', { name: 'Urbanicity' }).click();
+await page.getByRole('button', { name: 'urban', exact: true }).click();
+await page.getByRole('button', { name: 'Add filter', exact: true }).click();
+check('chosen filters sit side by side', (await page.getByTestId('filter-pill').count()) === 2);
+check('adding filters does not stretch the form', Math.abs((await builderHeight()) - before) < 4);
+await page.getByRole('button', { name: 'Count people' }).click();
+await page.waitForFunction(() => {
+  const n = document.querySelector('[data-testid="unique-people"]')?.textContent;
+  return n && n !== '6,000';
+});
+await page.getByRole('button', { name: 'Save for later' }).click();
 await page.fill('#seg-name', 'E2E women');
-await page.getByRole('button', { name: 'Save' }).click();
-await page.getByText('Saved segment').waitFor();
-await axe('audience filter');
+await page.getByRole('button', { name: 'Save', exact: true }).click();
+await page.getByText('Saved “E2E women”').waitFor();
+await page.getByRole('button', { name: 'E2E women' }).waitFor();
+await page.mouse.move(5, 5); // a hovered toast never times out
+await page.locator('[data-sonner-toast]').first().waitFor({ state: 'detached', timeout: 15000 });
+await axe('audience finder with filters');
 await shot('18-audience-filter');
 
 await page.goto(projectUrl);
@@ -268,7 +291,9 @@ for (const cell of ['GB · whole market', 'US · Female', 'US · Male']) {
   const gender = cell.split(' · ')[1].toLowerCase();
   check(
     `${cell}: the audience SampTrek describes is already selected`,
-    (await on('Consumer')) && (cell.startsWith('GB') || (await on(gender))),
+    (await on('Consumer')) &&
+      (cell.startsWith('GB') ||
+        (await dlg.getByRole('button', { name: `Gender (self-reported): ${gender}`, exact: true }).isVisible())),
   );
   // The rest of this run sends on Turn2Opinion only.
   for (const p of ['MFR', 'MHO']) if (await on(p)) await dlg.getByRole('button', { name: p, exact: true }).click();
@@ -330,6 +355,13 @@ await page.locator('tbody tr').first().waitFor();
 check('each reservation leaves a selection snapshot', (await page.locator('tbody tr').count()) >= 3);
 await axe('segments');
 await shot('21-segments');
+const segmentLink = await page.getByRole('link', { name: 'Open E2E women' }).getAttribute('href');
+await page.goto(`${BASE}${segmentLink.replace('/finder', '/filter')}`);
+await page.getByTestId('unique-people').waitFor();
+check(
+  'an old Dynamic Audience Filter link opens the saved audience in the Audience Finder',
+  page.url().includes('/audience/finder?segment=') && (await page.getByTestId('filter-pill').count()) === 2,
+);
 
 await page.goto(`${BASE}/integrations/madp`);
 await page.getByRole('button', { name: 'Check' }).click();

@@ -1,10 +1,9 @@
-import { Suspense } from 'react';
-import { AudienceExplorer } from '@/components/audience/explorer';
+import { redirect } from 'next/navigation';
 
-export default function Page() {
-  return (
-    <Suspense>
-      <AudienceExplorer variant="filter" />
-    </Suspense>
+/** The filter page became part of the Audience Finder; old links and bookmarks still open what they pointed at. */
+export default async function Page({ searchParams }: { searchParams: Promise<{ segment?: string | string[] }> }) {
+  const { segment } = await searchParams;
+  redirect(
+    typeof segment === 'string' ? `/audience/finder?segment=${encodeURIComponent(segment)}` : '/audience/finder',
   );
 }
