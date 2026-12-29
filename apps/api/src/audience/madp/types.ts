@@ -152,3 +152,6 @@ export const MdSend = z.looseObject({
   ),
 });
 export type MdSend = z.infer<typeof MdSend>;
+
+/** Answer of POST /questions/:id/answer: the answer waits as a draft for MADP's support team. */
+export const MdQuestionAnswered = z.object({ questionId: z.string(), state: z.literal('draft_for_agent') });

@@ -24,6 +24,7 @@ import { WebhookController } from './ingestion/webhook.controller.js';
 import { ExecutionController } from './execution/execution.controller.js';
 import { ExecutionService } from './execution/execution.service.js';
 import { FollowUpService } from './execution/follow-up.service.js';
+import { SurveyQuestionsController, SurveyQuestionsService } from './questions/survey-questions.js';
 import { RouterController } from './execution/router.controller.js';
 import { DispatchScheduler } from './execution/scheduler.js';
 import { FieldworkController } from './fieldwork/fieldwork.controller.js';
@@ -87,6 +88,7 @@ export class AppModule {
         SourcePoller,
         ExecutionService,
         FollowUpService,
+        SurveyQuestionsService,
         DispatchScheduler,
         FieldworkService,
         RecontactService,
@@ -99,6 +101,7 @@ export class AppModule {
       exports: [ENV],
       controllers: [
         SampleRequestsController,
+        SurveyQuestionsController,
         SampIntelController,
         IntelligenceController,
         ReportsController,

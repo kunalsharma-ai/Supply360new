@@ -144,23 +144,48 @@ export type AutopilotUpdate = z.infer<typeof AutopilotUpdate>;
 
 /** What MADP posts back about each message (contract: MADP invitations/send brief). */
 export const DELIVERY_STATUSES = ['sent', 'delivered', 'opened', 'bounced', 'complained', 'failed', 'dropped'] as const;
-export const MadpDeliveryEvents = z.object({
-  events: z
-    .array(
-      z.object({
-        eventId: z.string().regex(/^[A-Za-z0-9._:-]{6,120}$/),
-        invitationId: z.string().min(1).max(100),
-        messageId: z.string().max(200).nullable().optional(),
-        kind: z.enum(['invitation', 'reminder', 'reinvite']),
-        channel: DeliveryChannel,
-        status: z.enum(DELIVERY_STATUSES),
-        occurredAt: z.iso.datetime({ offset: true }),
-      }),
-    )
-    .min(1)
-    .max(500),
-});
+export const MadpDeliveryEvents = z
+  .object({
+    events: z
+      .array(
+        z.object({
+          eventId: z.string().regex(/^[A-Za-z0-9._:-]{6,120}$/),
+          invitationId: z.string().min(1).max(100),
+          messageId: z.string().max(200).nullable().optional(),
+          kind: z.enum(['invitation', 'reminder', 'reinvite']),
+          channel: DeliveryChannel,
+          status: z.enum(DELIVERY_STATUSES),
+          occurredAt: z.iso.datetime({ offset: true }),
+        }),
+      )
+      .max(500)
+      .default([]),
+    /** Members' questions about a survey, raised at their panel's Help page. No name, e-mail or phone. */
+    questions: z
+      .array(
+        z.object({
+          eventId: z.string().regex(/^[A-Za-z0-9._:-]{6,120}$/),
+          questionId: z.uuid(),
+          invitationId: z.string().min(1).max(100),
+          projectRef: z.string().max(200),
+          panel: z.string().max(16),
+          question: z.string().min(1).max(2000),
+          askedAt: z.iso.datetime({ offset: true }),
+        }),
+      )
+      .max(500)
+      .default([]),
+  })
+  .refine((b) => b.events.length + b.questions.length > 0, 'Nothing to report');
 export type MadpDeliveryEvents = z.infer<typeof MadpDeliveryEvents>;
+
+/** What a person noted after telling the client about a member's question. */
+export const SurveyQuestionNote = z.object({ clientNote: z.string().trim().min(2).max(2000) });
+export type SurveyQuestionNote = z.infer<typeof SurveyQuestionNote>;
+/** The answer for the member. MADP keeps it as a draft reply that its support team sends. */
+export const SurveyQuestionAnswer = z.object({ answer: z.string().trim().min(2).max(2000) });
+export type SurveyQuestionAnswer = z.infer<typeof SurveyQuestionAnswer>;
+export const SURVEY_QUESTION_STATES = { new: 'New', client_told: 'Client told', answered: 'Answered' } as const;
 
 /** The invited-people list of a project: one country or all; only people who have not opened the survey, or all. */
 export const InvitedQuery = z.object({

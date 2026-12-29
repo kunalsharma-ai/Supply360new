@@ -1205,3 +1205,38 @@ export const attributeMatches = pgTable(
   },
   (t) => [uniqueIndex('attribute_matches_key').on(t.tenantId, t.panel, t.sourceKey)],
 );
+
+/**
+ * A member's question about a survey, sent by MADP from a support ticket the member raised on their panel (29 Dec
+ * 2026). No name, e-mail or phone: the invitation tells Supply360 the project and country. A person tells the client
+ * and answers; MADP keeps the answer as a draft for its support team to send.
+ */
+export const surveyQuestions = pgTable(
+  'survey_questions',
+  {
+    id: id(),
+    tenantId: tenantId(),
+    connectionId: uuid('connection_id').notNull(),
+    madpQuestionId: text('madp_question_id').notNull(),
+    madpInvitationId: text('madp_invitation_id').notNull(),
+    invitationId: uuid('invitation_id').references(() => invitations.id, { onDelete: 'set null' }),
+    projectId: uuid('project_id').references(() => projects.id, { onDelete: 'cascade' }),
+    countryCode: text('country_code'),
+    panel: text('panel').notNull(),
+    question: text('question').notNull(),
+    askedAt: timestamp('asked_at', { withTimezone: true }).notNull(),
+    /** new | client_told | answered */
+    status: text('status').notNull().default('new'),
+    clientNote: text('client_note'),
+    clientToldBy: uuid('client_told_by'),
+    clientToldAt: timestamp('client_told_at', { withTimezone: true }),
+    answer: text('answer'),
+    answeredBy: uuid('answered_by'),
+    answeredAt: timestamp('answered_at', { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex('survey_questions_madp').on(t.tenantId, t.madpQuestionId),
+    index('survey_questions_status').on(t.tenantId, t.status, t.askedAt.desc()),
+  ],
+);

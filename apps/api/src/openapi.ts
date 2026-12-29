@@ -176,6 +176,11 @@ export function buildOpenApi() {
       '/execution/overview': { get: op('Kill switch, projects with a policy, approval queue', 'projects.read') },
       '/execution/batches': { get: op('Invitation batches, newest first', 'projects.read') },
       '/execution/reminders': { get: op('Reminder jobs, latest first', 'projects.read') },
+      '/survey-questions': { get: op("Members' survey questions from MADP, newest first", 'projects.read') },
+      '/survey-questions/{id}/client': { put: op('Note what the client was told', 'invitations.dispatch') },
+      '/survey-questions/{id}/answer': {
+        post: op('Answer for the member; MADP keeps it as a draft for its support team', 'invitations.dispatch'),
+      },
       '/projects/{id}/invited': {
         get: op(
           'Everyone the survey went to, by country; by default only people who have not opened it',

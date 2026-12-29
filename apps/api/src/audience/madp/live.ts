@@ -10,6 +10,7 @@ import {
   MdMatch,
   MdParticipation,
   MdProjectState,
+  MdQuestionAnswered,
   MdReleased,
   MdReservation,
   MdRewards,
@@ -125,6 +126,10 @@ export class LiveMadp implements AudienceSource {
   /** Tells MADP the survey name and whether the project is open, on hold or closed; cards and waiting mails follow. */
   projectState(body: { projectRef: string; state: 'open' | 'hold' | 'closed'; name?: string; version: number }) {
     return this.call('POST', '/projects/state', MdProjectState, body);
+  }
+  /** Supply360's answer to a member's survey question. MADP keeps it as a draft reply for its support team. */
+  answerQuestion(questionId: string, answer: string) {
+    return this.call('POST', `/questions/${encodeURIComponent(questionId)}/answer`, MdQuestionAnswered, { answer });
   }
   participation(events: { eventId: string; invitationId: string; event: string; occurredAt: string }[]) {
     return this.call('POST', '/participation/events', MdParticipation, { events });

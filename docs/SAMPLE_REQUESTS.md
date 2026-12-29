@@ -57,6 +57,16 @@ It says why when it can't: last message less than a day ago (MADP refuses that),
 `GET /api/v1/projects/:id/invited?country=&show=waiting|all`, `POST /api/v1/projects/:id/invited/follow-up`
 `{ ids } | { countryCode }` (invitations.dispatch).
 
+## Survey questions from members
+
+A member who has a question about a survey raises a ticket on their panel's Help page. MADP sends it to Supply360
+with the delivery reports (`questions` next to `events`), without the member's name, e-mail or phone. Dispatch →
+Survey Questions shows it with the project and country. A person notes what the client was told, then answers; MADP
+keeps the answer as a draft reply that its support team sends to the member (MADP never sends it by itself).
+`GET /api/v1/survey-questions`, `PUT /api/v1/survey-questions/:id/client` `{ clientNote }`,
+`POST /api/v1/survey-questions/:id/answer` `{ answer }` (invitations.dispatch). MADP side: kunalsharma-ai/MADP branch
+`claude/survey-questions-supply360`.
+
 ## Applying
 
 Applying puts on each open quota cell of the request's markets:

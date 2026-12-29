@@ -65,6 +65,7 @@ const stub = {
   state: 'missing' as 'missing' | 'ok' | 'down',
   told: [] as { projectRef: string; state: string; name?: string; version: number }[],
   decisions: [] as { invitationId: string; decision: string }[],
+  answers: [] as { id: string; answer: string }[],
   calls: [] as { body: SendBody; key: string | undefined; signed: boolean }[],
 };
 let server: Server;
@@ -110,6 +111,12 @@ function startStub() {
         if (b.projectRef === `s360:${pid}`) stub.told.push(b); // other tests' copies of the project are told too
         res.writeHead(200, { 'content-type': 'application/json' });
         return res.end(JSON.stringify({ projectRef: b.projectRef, state: b.state, version: b.version, applied: true }));
+      }
+      const qa = /^\/api\/v1\/supply360\/questions\/([0-9a-f-]{36})\/answer$/.exec(path);
+      if (signed && qa) {
+        stub.answers.push({ id: qa[1]!, answer: (JSON.parse(raw) as { answer: string }).answer });
+        res.writeHead(200, { 'content-type': 'application/json' });
+        return res.end(JSON.stringify({ questionId: qa[1], state: 'draft_for_agent' }));
       }
       if (signed && path === '/api/v1/supply360/rewards' && stub.rewards !== 'missing') {
         const { decisions } = JSON.parse(raw) as { decisions: typeof stub.decisions };
@@ -185,9 +192,12 @@ const autopilot = (over: Record<string, unknown> = {}) =>
 const female = () => cells.find((c) => c.name === 'Female')!;
 const male = () => cells.find((c) => c.name === 'Male')!;
 
-function report(events: Record<string, unknown>[], o: { nonce?: string; secret?: string; ts?: number } = {}) {
+function report(
+  events: Record<string, unknown>[],
+  o: { nonce?: string; secret?: string; ts?: number; questions?: Record<string, unknown>[] } = {},
+) {
   const path = `/api/v1/integrations/madp/acme/${liveId}/delivery-events`;
-  const raw = JSON.stringify({ events });
+  const raw = JSON.stringify(o.questions ? { events, questions: o.questions } : { events });
   const ts = String(o.ts ?? Math.floor(Date.now() / 1000));
   const nonce = o.nonce ?? randomBytes(12).toString('base64url');
   return h.http
@@ -378,6 +388,64 @@ describe('delivery reports from MADP', () => {
       .set('content-type', 'application/json')
       .send('{}');
     expect(r.status).toBe(404);
+  });
+});
+
+describe("members' survey questions from MADP", () => {
+  const QID = '0f0e0d0c-0b0a-4908-8706-050403020100';
+  let inv: { id: string; madp: string; country: string };
+  const question = (id = QID) => ({
+    eventId: `madp-question-${id}`,
+    questionId: id,
+    invitationId: inv.madp,
+    projectRef: `s360:${pid}`,
+    panel: 't2o',
+    question: 'The survey asks for my car model but I have none. What should I choose?',
+    askedAt: new Date().toISOString(),
+  });
+  beforeAll(async () => {
+    const rows = await db<{ id: string; madp: string; country: string }>(
+      "select id, madp_invitation_id madp, country_code country from invitations where project_id = $1 and status = 'sent' limit 1",
+      [pid],
+    );
+    inv = rows[0]!;
+  });
+  it('arrive signed with the delivery reports, once, tied to the project and country, without contacts', async () => {
+    const r = await report([], { questions: [question()] });
+    expect(r.status).toBe(200);
+    expect(r.body).toMatchObject({ questions: 1 });
+    expect((await report([], { questions: [question()] })).body).toMatchObject({ questions: 0 });
+    expect((await report([], { questions: [question()], secret: 'wrong-secret-wrong-secret' })).status).toBe(401);
+    expect((await report([])).status).toBe(400);
+    const list = (await admin.get('/api/v1/survey-questions?status=new')).body;
+    expect(list.counts).toMatchObject({ new: 1 });
+    expect(list.items[0]).toMatchObject({
+      project: { id: pid },
+      countryCode: inv.country,
+      panel: 't2o',
+      status: 'new',
+      question: expect.stringContaining('car model'),
+    });
+  });
+  it('a person notes what the client was told, then answers; MADP gets the answer as a draft', async () => {
+    const [q] = (await admin.get(`/api/v1/survey-questions?project=${pid}`)).body.items;
+    const n = await admin
+      .put(`/api/v1/survey-questions/${q.id}/client`)
+      .set(csrf)
+      .send({ clientNote: 'Told the client: no car option; they add "None".' });
+    expect(n.body).toMatchObject({ status: 'client_told' });
+    const a = await admin
+      .post(`/api/v1/survey-questions/${q.id}/answer`)
+      .set(csrf)
+      .send({ answer: 'Please choose "Other". Thank you for telling us.' });
+    expect(a.status).toBe(200);
+    expect(a.body).toMatchObject({ status: 'answered', madp: 'draft_for_agent' });
+    expect(stub.answers.at(-1)).toEqual({ id: QID, answer: 'Please choose "Other". Thank you for telling us.' });
+    const after = (await admin.get('/api/v1/survey-questions?status=answered')).body.items[0];
+    expect(after).toMatchObject({
+      clientNote: expect.stringContaining('client'),
+      answer: expect.stringContaining('Other'),
+    });
   });
 });
 
