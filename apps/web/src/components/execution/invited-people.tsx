@@ -27,6 +27,7 @@ import { useCan } from '@/components/session';
 import { Button } from '@/components/ui/button';
 import { Card, CardBody, CardHeader } from '@/components/ui/card';
 import { Flag } from '@/components/ui/flag';
+import { PanelLogo, PANEL_NAME } from '@/components/ui/panel-logo';
 import { Input } from '@/components/ui/input';
 import { Empty, ErrorState, Loading } from '@/components/ui/states';
 import { api } from '@/lib/api';
@@ -139,12 +140,6 @@ const sum = (xs: Counts[]): Counts =>
       Object.fromEntries(Object.keys(ZERO).map((k) => [k, a[k as keyof Counts] + x[k as keyof Counts]])) as Counts,
     ZERO,
   );
-
-const PANEL_TONE: Record<string, string> = {
-  t2o: 'from-violet-500 to-fuchsia-500',
-  mfr: 'from-sky-500 to-cyan-400',
-  mho: 'from-emerald-500 to-teal-400',
-};
 
 /** One status in words, with its colour and icon. */
 function status(r: Row): { label: string; tone: string; Icon: typeof Mail } {
@@ -521,14 +516,14 @@ function PanelStrip(p: { panels: ({ panel: string } & Counts)[]; active: string;
               k && !c.invited && 'opacity-60',
             )}
           >
-            <span
-              className={cn(
-                'grid h-6 min-w-6 place-items-center rounded-full bg-gradient-to-br px-1.5 text-[10px] font-bold text-white',
-                k ? (PANEL_TONE[k] ?? 'from-slate-500 to-slate-400') : 'from-accent to-fuchsia-500',
-              )}
-            >
-              {k ? k.toUpperCase() : 'ALL'}
-            </span>
+            {k ? (
+              <PanelLogo panel={k} size={24} />
+            ) : (
+              <span className="grid size-6 place-items-center rounded-full bg-gradient-to-br from-accent to-fuchsia-500 text-[9px] font-bold text-white">
+                ALL
+              </span>
+            )}
+            <span className="font-semibold">{k ? (PANEL_NAME[k] ?? k.toUpperCase()) : 'All panels'}</span>
             <span className="font-medium">{fmtN(c.invited)} sent</span>
             <span className="text-success">{fmtN(c.complete)} complete</span>
           </button>
@@ -593,15 +588,7 @@ function PersonRow(p: {
       </td>
       <td className="py-3 pr-3">
         <div className="flex items-center gap-2.5">
-          <span
-            className={cn(
-              'grid size-8 shrink-0 place-items-center rounded-full bg-gradient-to-br text-[10px] font-bold text-white shadow-sm',
-              PANEL_TONE[r.panel] ?? 'from-slate-500 to-slate-400',
-            )}
-            title={`${r.panel.toUpperCase()} panel`}
-          >
-            {r.panel.toUpperCase()}
-          </span>
+          <PanelLogo panel={r.panel} size={34} />
           <div>
             <span className="inline-flex items-center gap-1.5">
               <span className="font-mono text-[13px] font-semibold tracking-wide" title={`MADP reference ${r.ref}`}>
@@ -621,7 +608,7 @@ function PersonRow(p: {
               </button>
             </span>
             <p className="text-[11px] text-muted" title={fmtTime(r.sentAt)}>
-              {r.sentAt ? `Survey sent ${fmtAgo(r.sentAt)}` : 'Not sent'}
+              {PANEL_NAME[r.panel] ?? r.panel.toUpperCase()} · {r.sentAt ? `sent ${fmtAgo(r.sentAt)}` : 'not sent'}
             </p>
           </div>
         </div>
