@@ -104,6 +104,8 @@ export function buildOpenApi() {
         },
       },
       '/projects': { get: op('Projects (?lifecycle, ?q, ?client)', 'projects.read') },
+      '/clients/logo': { get: op("A client's logo from SampTrek (?name)", 'projects.read') },
+      '/clients/updates': { get: op("Latest news on a client's projects (?name)", 'projects.read') },
       '/projects/{id}': {
         get: op('Project with markets, launch checks, allowed actions and redirect URLs', 'projects.read'),
       },

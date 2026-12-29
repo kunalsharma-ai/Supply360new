@@ -313,6 +313,13 @@ describe('project list', () => {
     expect((await admin.get('/api/v1/projects').query({ client: '' })).body.items).toEqual([]);
   });
 
+  it('takes several states at once and refuses an unknown one', async () => {
+    const all = (await admin.get('/api/v1/projects')).body;
+    const r = (await admin.get('/api/v1/projects?lifecycle=imported,source_hold')).body;
+    expect(r.items).toHaveLength((all.counts.imported ?? 0) + (all.counts.source_hold ?? 0));
+    expect((await admin.get('/api/v1/projects?lifecycle=imported,nope')).status).toBe(400);
+  });
+
   it('adds up each client from its own projects', async () => {
     type Item = { clientName: string; lifecycle: string; vendorTarget: number; vendorCompletes: number };
     const { items, clients } = (await admin.get('/api/v1/projects')).body as {
@@ -331,12 +338,58 @@ describe('project list', () => {
   });
 });
 
+describe('client page', () => {
+  const sync = () => admin.post(`/api/v1/sources/${source.id}/sync`).set(csrf).send({});
+  const logoOf = async (name: string) =>
+    (await admin.get('/api/v1/projects')).body.clients.find((c: { name: string }) => c.name === name)?.logo;
+
+  it('has the logo from SampTrek, served as a picture that cannot run anything', async () => {
+    expect(await logoOf('FIXTURE Client A')).toBe('fixture-A-1');
+    expect(await logoOf('FIXTURE Client C')).toBeNull();
+    const r = await admin.get('/api/v1/clients/logo').query({ name: 'FIXTURE Client A' });
+    expect(r.status).toBe(200);
+    expect(r.headers['content-type']).toContain('image/svg+xml');
+    expect(r.headers['content-security-policy']).toContain('sandbox');
+    expect(r.headers['x-content-type-options']).toBe('nosniff');
+    expect((await admin.get('/api/v1/clients/logo').query({ name: 'FIXTURE Client C' })).status).toBe(404);
+  });
+  it('gets a logo again when it is missing, and drops one that SampTrek no longer has', async () => {
+    await db("delete from client_logos where client_name = 'FIXTURE Client A'");
+    await db(
+      "insert into client_logos (tenant_id, client_name, content_type, data, hash) select id, 'FIXTURE Client C', 'image/png', '', 'old' from tenants where slug = 'acme'",
+    );
+    expect((await sync()).body.ok).toBe(true);
+    expect(await logoOf('FIXTURE Client A')).toBe('fixture-A-1');
+    expect(await logoOf('FIXTURE Client C')).toBeNull();
+  });
+  it('lists the news of its own projects, newest first, and never who did it', async () => {
+    const r = await admin.get('/api/v1/clients/updates').query({ name: 'FIXTURE Client A' });
+    const own = (await admin.get('/api/v1/projects').query({ client: 'FIXTURE Client A' })).body.items;
+    const items = r.body.items as { at: string; projectId: string; kind: string; to: string | null }[];
+    expect(items.length).toBeGreaterThan(0);
+    expect(items.length).toBeLessThanOrEqual(12);
+    const ids = own.map((p: { id: string }) => p.id);
+    expect(items.every((i) => ids.includes(i.projectId) && i.to !== 'ready')).toBe(true);
+    expect(items.map((i) => i.at)).toEqual(
+      items
+        .map((i) => i.at)
+        .toSorted()
+        .reverse(),
+    );
+    expect(JSON.stringify(r.body)).not.toContain('@');
+    expect((await admin.get('/api/v1/clients/updates').query({ name: 'nobody' })).body.items).toEqual([]);
+  });
+});
+
 describe('tenant isolation', () => {
   it('another tenant sees none of these projects or events', async () => {
     const { agent } = await signIn(h, 'other', 'admin@other.example.invalid');
     expect((await agent.get('/api/v1/projects')).body.items).toHaveLength(0);
     expect((await agent.get('/api/v1/projects')).body).toMatchObject({ counts: {}, clients: [] });
     expect((await agent.get('/api/v1/sources/events')).body.items).toHaveLength(0);
+    const name = 'FIXTURE Client A';
+    expect((await agent.get('/api/v1/clients/logo').query({ name })).status).toBe(404);
+    expect((await agent.get('/api/v1/clients/updates').query({ name })).body.items).toEqual([]);
     const d = await projectBy('PRX10002');
     expect((await agent.get(`/api/v1/projects/${d.id}`)).status).toBe(404);
   });
@@ -377,9 +430,15 @@ describe('redirect endpoints', () => {
 describe('LIVE connection over HTTP', () => {
   let server: Server;
   let up = true;
+  const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(24)]);
   beforeAll(async () => {
     const p = fixtureProjects()[0]!;
-    Object.assign(p, { id: 'live-1', projectCode: 'PRX30001', name: 'Stub · Live project' });
+    Object.assign(p, {
+      id: 'live-1',
+      projectCode: 'PRX30001',
+      name: 'Stub · Live project',
+      client: { name: 'Stub Client' },
+    });
     server = createServer((req, res) => {
       res.setHeader('content-type', 'application/json');
       if (!up) {
@@ -398,6 +457,17 @@ describe('LIVE connection over HTTP', () => {
           }),
         );
       }
+      if (req.url?.startsWith('/api/v1/public/clients?'))
+        return res.end(
+          JSON.stringify({
+            data: [
+              { id: 'c1', name: 'Stub Client', code: 'STB', logo: { hash: 'h1' } },
+              { id: 'c2', name: 'Stub Client', code: 'STC', logo: null },
+            ],
+            nextCursor: null,
+          }),
+        );
+      if (req.url === '/api/v1/public/clients/c1/logo') return res.end(png);
       if (req.url === '/api/v1/public/projects/live-1') return res.end(JSON.stringify(p));
       res.statusCode = 404;
       res.end('{}');
@@ -423,7 +493,10 @@ describe('LIVE connection over HTTP', () => {
     expect(JSON.stringify(c.body)).not.toContain('kkkk');
     const s = await admin.post(`/api/v1/sources/${c.body.id}/sync`).set(csrf).send({ full: true });
     expect(s.body).toMatchObject({ ok: true, created: 1 });
-    expect((await projectBy('PRX30001')).sourceMode).toBe('live');
+    expect(await projectBy('PRX30001')).toMatchObject({ sourceMode: 'live', clientLogo: 'h1' });
+    const logo = await admin.get('/api/v1/clients/logo').query({ name: 'Stub Client' });
+    expect(logo.headers['content-type']).toBe('image/png');
+    expect(logo.body).toEqual(png);
 
     up = false;
     const down = await admin.post(`/api/v1/sources/${c.body.id}/sync`).set(csrf).send({});

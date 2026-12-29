@@ -205,6 +205,22 @@ export const projects = pgTable(
 );
 
 /** Every distinct content of a project, so a person can see what changed at the source and when. */
+/** SampTrek's logo of a client, kept under the client's name so pages never wait for SampTrek. Bytes as base64. */
+export const clientLogos = pgTable(
+  'client_logos',
+  {
+    id: id(),
+    tenantId: tenantId(),
+    clientName: text('client_name').notNull(),
+    contentType: text('content_type').notNull(),
+    data: text('data').notNull(),
+    /** SampTrek's own hash of the picture: another value means a new logo. */
+    hash: text('hash').notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('client_logos_name').on(t.tenantId, t.clientName)],
+);
+
 export const projectVersions = pgTable(
   'project_versions',
   {

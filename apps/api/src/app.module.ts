@@ -49,6 +49,7 @@ import { SetupController } from './setup/setup.controller.js';
 import { AlertsController } from './alerts/alerts.controller.js';
 import { AlertsService } from './alerts/alerts.service.js';
 import { SetupService } from './setup/setup.service.js';
+import { ClientsController } from './clients/clients.controller.js';
 import { QuickController } from './quick/quick.controller.js';
 import { QuickService } from './quick/quick.service.js';
 
@@ -98,6 +99,7 @@ export class AppModule {
         CopilotController,
         SetupController,
         QuickController,
+        ClientsController,
         AlertsController,
         HealthController,
         MetricsController,

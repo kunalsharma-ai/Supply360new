@@ -42,12 +42,24 @@ export const outcomeFromSlug = (slug: string): OutcomeStatus | null => {
 export const Lifecycle = z.enum(['imported', 'ready', 'live', 'paused', 'source_hold', 'closed']);
 export type Lifecycle = z.infer<typeof Lifecycle>;
 
+/** One thing that happened to a client's project, newest first in the list. */
+export interface ClientUpdate {
+  id: string;
+  at: string;
+  kind: 'imported' | 'changed' | 'state' | 'link' | 'batch';
+  projectId: string;
+  projectCode: string;
+  projectName: string;
+  to: Lifecycle | null;
+  byPerson: boolean;
+}
+
 export const LIFECYCLE_LABELS: Record<Lifecycle, string> = {
-  imported: 'Imported',
+  imported: 'Not launched',
   ready: 'Ready to launch',
   live: 'Live',
   paused: 'Paused',
-  source_hold: 'On hold at source',
+  source_hold: 'On hold by SampTrek',
   closed: 'Closed',
 };
 
