@@ -1,7 +1,7 @@
 import type { Permission } from '@s360/contracts';
 
 /**
- * The Supply360 modules (spec §3, which numbers 35; 7 and 8 share one screen). `phase` is when it is built; a module whose phase has not arrived opens an
+ * The Supply360 modules (spec §3, which numbers 35; 7 and 8 share one screen; 36 is SampTrek Marketplace sample requests). `phase` is when it is built; a module whose phase has not arrived opens an
  * honest status page instead of a mock screen. `ready: true` marks modules that work in this build.
  */
 export interface ModuleDef {
@@ -402,6 +402,17 @@ export const MODULES: ModuleDef[] = [
     permission: 'settings.read',
     ready: true,
     summary: 'Workspace, locale, timezone and theme.',
+  },
+  {
+    n: 36,
+    key: 'sample-requests',
+    name: 'Sample Requests',
+    group: 'Projects',
+    href: '/sample-requests',
+    phase: 7,
+    permission: 'projects.read',
+    ready: true,
+    summary: "Audiences launched from SampTrek's Marketplace: MADP matching and every batch, Automatic or Manual.",
   },
 ];
 

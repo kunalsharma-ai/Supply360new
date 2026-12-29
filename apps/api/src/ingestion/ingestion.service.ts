@@ -1,4 +1,5 @@
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
+import { SampleRequestsService } from '../marketplace/sample-requests.service.js';
 import type { Lifecycle } from '@s360/contracts';
 import {
   clientLogos,
@@ -58,6 +59,10 @@ export interface SyncResult {
   created: number;
   updated: number;
   unchanged: number;
+  /** SampTrek Marketplace sample requests read in this sync. */
+  sampleRequests?: number;
+  /** Things to know that did not fail the sync. */
+  notes?: string[];
   errors: string[];
 }
 
@@ -72,6 +77,7 @@ export class IngestionService {
     @Inject(DB) private readonly db: Db,
     @Inject(ENV) private readonly env: Env,
     private readonly audit: AuditService,
+    @Optional() private readonly sampleRequests?: SampleRequestsService,
   ) {
     this.sealer = sealerFor(env);
   }
@@ -324,6 +330,14 @@ export class IngestionService {
       r.errors.push((e as Error).message);
     }
     if (!r.errors.length) await this.syncLogos(conn);
+    if (!r.errors.length && this.sampleRequests)
+      try {
+        const s = await this.sampleRequests.syncFrom(conn, this.sourceFor(conn));
+        r.sampleRequests = s.seen;
+        if (s.note) r.notes = [s.note];
+      } catch (e) {
+        r.errors.push(`sample requests: ${(e as Error).message}`);
+      }
     r.ok = r.errors.length === 0;
     await withTenant(this.db, conn.tenantId, (tx) =>
       tx

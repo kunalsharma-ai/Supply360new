@@ -6,6 +6,7 @@ import {
   StPage,
   StProject,
   StQuotas,
+  StSampleRequest,
   StSession,
   toSourceSession,
   type SourceSession,
@@ -14,7 +15,8 @@ import {
 const TIMEOUT_MS = 10_000;
 
 /**
- * LIVE mode: SampTrek's public REST API with a `pjx_` key (scopes projects:read sessions:read quotas:read only).
+ * LIVE mode: SampTrek's public REST API with a `pjx_` key (scopes projects:read sessions:read quotas:read, and
+ * marketplace:read for Marketplace sample requests).
  * Read-only by design: Supply360 never calls SampTrek's PATCH endpoints. Not yet exercised against a real SampTrek,
  * because no key has been issued; the tests run it against a local stub that serves the documented shapes.
  */
@@ -81,6 +83,24 @@ export class LiveSampTrek implements ProjectSource {
     if (Number(res.headers.get('content-length') ?? 0) > MAX_LOGO_BYTES)
       throw new SourceError('SampTrek logo is too big', false);
     return Buffer.from(await res.arrayBuffer());
+  }
+
+  async listSampleRequests(q: { updatedSince?: Date }): Promise<StSampleRequest[] | null> {
+    const out: StSampleRequest[] = [];
+    let cursor: string | null = null;
+    for (let page = 0; page < 100; page++) {
+      const p = new URLSearchParams({ limit: '100' });
+      if (q.updatedSince) p.set('updatedSince', q.updatedSince.toISOString());
+      if (cursor) p.set('cursor', cursor);
+      const body = await this.get(`/sample-requests?${p}`);
+      if (body === null) return null;
+      const parsed = StPage(StSampleRequest).safeParse(body);
+      if (!parsed.success) throw new SourceError('SampTrek sample requests have an unexpected shape', false);
+      out.push(...parsed.data.data);
+      cursor = parsed.data.nextCursor;
+      if (!cursor) return out;
+    }
+    throw new SourceError('SampTrek sample requests did not finish paging', true);
   }
 
   async listProjects(q: { updatedSince?: Date; cursor?: string | null }) {

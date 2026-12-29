@@ -142,3 +142,56 @@ export const toSourceSession = (s: StSession): SourceSession => ({
   outcomeAt: s.outcomeAt ?? null,
   countryCode: s.countryCode ?? null,
 });
+
+/**
+ * `GET /sample-requests` (scope marketplace:read): a SampTrek Marketplace launch. Attribute keys and values are the
+ * panel's own (T2O, MFR, MHO catalogues), not MADP's; Supply360 matches them. `plan` has every wave as planned at
+ * SampTrek, so Supply360 shows the same batches with the same sizes.
+ */
+export const StSampleRequest = z.looseObject({
+  code: z.string().min(1).max(80),
+  status: status,
+  type: z.enum(['full', 'soft', 'batch']),
+  softPct: z.number().int().nullable().optional(),
+  batches: z.number().int().nullable().optional(),
+  released: z.number().int().min(0),
+  updatedAt: iso,
+  project: z.looseObject({ projectCode: z.string().min(1), title: z.string().optional() }).nullable(),
+  audience: z.looseObject({ key: z.string(), segment: z.string(), name: z.string() }),
+  attributes: z.array(
+    z.looseObject({
+      panel: z.string().min(1).max(20),
+      key: z.string().min(1).max(200),
+      name: z.string().max(300),
+      values: z.array(z.string().min(1).max(300)).min(1).max(200),
+      quota: z.string().optional(),
+      targets: z.record(z.string(), z.number()).nullable().optional(),
+      min: z.record(z.string(), z.number()).nullable().optional(),
+      max: z.record(z.string(), z.number()).nullable().optional(),
+    }),
+  ),
+  markets: z.array(
+    z.looseObject({
+      countryCode: z.string().regex(/^[A-Z]{2}$/),
+      completes: z.number().int(),
+      released: z.number().int(),
+      loi: z.number().nullable().optional(),
+      ir: z.number().nullable().optional(),
+      cpi: z.number().nullable().optional(),
+      currency: z.string().nullable().optional(),
+    }),
+  ),
+  plan: z
+    .array(
+      z.looseObject({
+        wave: z.number().int().min(1),
+        released: z.boolean(),
+        releasedAt: iso.nullable().optional(),
+        markets: z.array(
+          z.looseObject({ countryCode: z.string().regex(/^[A-Z]{2}$/), completes: z.number().int().min(0) }),
+        ),
+      }),
+    )
+    .optional(),
+});
+export type StSampleRequest = z.infer<typeof StSampleRequest>;

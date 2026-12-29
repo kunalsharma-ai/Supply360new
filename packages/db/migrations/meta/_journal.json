@@ -190,6 +190,20 @@
       "when": 1798546189034,
       "tag": "0026_client_logos_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1798562900873,
+      "tag": "0027_sample_requests",
+      "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1798562901413,
+      "tag": "0028_sample_requests_rls",
+      "breakpoints": true
     }
   ]
 }
