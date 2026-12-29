@@ -461,6 +461,33 @@ describe('invited people and follow-up', () => {
     const log = (await admin.get('/api/v1/audit')).body.items as { action: string }[];
     expect(log.some((x) => x.action === 'invitations.followed_up')).toBe(true);
   });
+  it('automatic follow-up: a new reminder schedule goes to everyone not opened yet, and stops for who opened', async () => {
+    const before = await list('?show=all');
+    expect(before.auto).not.toBeNull();
+    const put = (body: object, who = admin) =>
+      who.put(`/api/v1/projects/${pid}/invited/auto-reminders`).set(csrf).send(body);
+    expect((await put({ offsetsHours: [12] })).status).toBe(400); // MADP refuses a message within a day
+    expect((await put({ offsetsHours: [48] }, exec)).status).toBe(403); // a supply executive can't change automation
+    const r = await put({ offsetsHours: [72, 48] });
+    expect(r.status).toBe(200);
+    expect(r.body.offsetsHours).toEqual([48, 72]);
+    expect(r.body.rescheduled).toBeGreaterThan(0);
+    const after = await list('?show=all');
+    expect(after.auto).toEqual({ offsetsHours: [48, 72] });
+    type Auto = Row & { nextAutoAt: string | null; autoLeft: number; sentAt: string | null };
+    const rows = after.rows as Auto[];
+    const waiting = rows.filter((x) => x.state === 'waiting');
+    const w = waiting.find((x) => x.autoLeft > 0)!;
+    const due = new Date(w.nextAutoAt!).getTime() - new Date(w.sentAt!).getTime();
+    expect([48, 72].map((h) => h * 3_600_000)).toContain(due);
+    for (const x of rows.filter((x) => x.state !== 'waiting'))
+      expect(x).toMatchObject({ nextAutoAt: null, autoLeft: 0 });
+    // Off: nothing more goes by itself.
+    expect((await put({ offsetsHours: [] })).body.offsetsHours).toEqual([]);
+    expect(((await list('?show=all')).rows as Auto[]).every((x) => x.autoLeft === 0)).toBe(true);
+    const log = (await admin.get('/api/v1/audit')).body.items as { action: string }[];
+    expect(log.some((x) => x.action === 'invitations.auto_reminders_set')).toBe(true);
+  });
 });
 
 describe('semi-automatic mode (gate: approval is enforced)', () => {

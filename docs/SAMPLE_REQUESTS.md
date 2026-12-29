@@ -60,6 +60,14 @@ Each row has one status (mail not opened yet / read the mail, survey not opened 
 not sent). Until a person opens the survey **Send reminder** mails them again through MADP now (the next automatic
 reminder is brought forward, or one more added), one person or everyone not opened in a country. When it can't, the
 row says when it can (MADP refuses a second message within a day) or why (link expired, mail bounced).
+**Automatic follow-up** sits on top of the list: pick when reminders go by themselves (1, 2, 3, 5 or 7 days after
+the survey was sent, up to five; off turns them off). It is the project policy's reminder schedule, and by default
+people already invited who have not opened the survey get the new times (their pending reminders are replaced; sent
+ones stay). Each row shows when the next automatic reminder goes. Reminders stop by themselves once the person opens
+the survey. `PUT /api/v1/projects/:id/invited/auto-reminders` `{ offsetsHours: number[] (24..336), applyToSent }`
+(automation.manage, audited `invitations.auto_reminders_set`). Countries show with their flag
+(`country-flag-icons`, pictures rather than emoji, which Windows does not draw).
+
 `GET /api/v1/projects/:id/invited?country=&show=waiting|all&q=<code or ref>`, `POST /api/v1/projects/:id/invited/follow-up`
 `{ ids } | { countryCode }` (invitations.dispatch).
 

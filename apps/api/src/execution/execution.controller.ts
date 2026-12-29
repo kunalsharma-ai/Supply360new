@@ -3,6 +3,7 @@ import {
   BatchCreate,
   BatchDecision,
   ExecutionPolicyUpdate,
+  AutoRemindersUpdate,
   FollowUpRequest,
   InvitedQuery,
   KillSwitch,
@@ -106,6 +107,17 @@ export class ExecutionController {
   }
 
   /** A reminder through MADP now, to the chosen people or everyone waiting in a country. */
+  /** Automatic follow-up: when reminders go by themselves, for new and (by default) already invited people. */
+  @Put('projects/:id/invited/auto-reminders')
+  @RequirePermissions('automation.manage')
+  autoReminders(
+    @Ctx() ctx: RequestContext,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodPipe(AutoRemindersUpdate)) body: AutoRemindersUpdate,
+  ) {
+    return this.followUps.setAutoReminders(ctx, id, body);
+  }
+
   @Post('projects/:id/invited/follow-up')
   @HttpCode(200)
   @RequirePermissions('invitations.dispatch')

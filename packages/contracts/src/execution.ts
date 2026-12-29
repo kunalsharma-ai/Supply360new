@@ -214,6 +214,23 @@ export const FollowUpRequest = z
 export type FollowUpRequest = z.infer<typeof FollowUpRequest>;
 
 /**
+ * Automatic follow-up from the Invited people list: hours after the invitation for each automatic reminder (the same
+ * schedule as the policy's reminders). Every reminder stops by itself once the person opens the survey. With
+ * `applyToSent`, people already invited who have not opened it get the new schedule too.
+ */
+export const AutoRemindersUpdate = z
+  .object({
+    offsetsHours: z
+      .array(z.number().int().min(24).max(336))
+      .max(5)
+      .refine((a) => new Set(a).size === a.length, 'Each reminder needs its own time')
+      .transform((a) => [...a].sort((x, y) => x - y)),
+    applyToSent: z.boolean().default(true),
+  })
+  .strict();
+export type AutoRemindersUpdate = z.infer<typeof AutoRemindersUpdate>;
+
+/**
  * The usual time zone of a country, for quiet hours by each country's local time. Countries spanning several zones
  * get their most populous one; a policy can set another per country.
  */

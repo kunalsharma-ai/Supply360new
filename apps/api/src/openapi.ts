@@ -187,6 +187,12 @@ export function buildOpenApi() {
           'projects.read',
         ),
       },
+      '/projects/{id}/invited/auto-reminders': {
+        put: op(
+          'Automatic follow-up: when reminders go by themselves, also for people already invited',
+          'automation.manage',
+        ),
+      },
       '/projects/{id}/invited/follow-up': {
         post: op(
           'A reminder through MADP now, to chosen people or everyone not opened in a country',

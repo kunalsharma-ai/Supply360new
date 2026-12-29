@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { invitations, projects, quotaCells, reminderJobs, withTenant, type Db } from '@s360/db';
+import { executionPolicies, invitations, projects, quotaCells, reminderJobs, withTenant, type Db } from '@s360/db';
 import { and, asc, count, desc, eq, gt, inArray, isNull, max, sql } from 'drizzle-orm';
 import { actorOf, AuditService } from '../audit/audit.service.js';
 import type { RequestContext } from '../common/context.js';
@@ -33,6 +33,9 @@ export interface InvitedRow {
   state: 'waiting' | 'opened' | 'finished' | 'not_sent';
   canFollowUp: boolean;
   why: Why;
+  /** When the next automatic reminder goes, and how many are still to go; null/0 when none. */
+  nextAutoAt: string | null;
+  autoLeft: number;
 }
 
 /**
@@ -57,6 +60,10 @@ export class FollowUpService {
       const [p] = await tx.select({ id: projects.id }).from(projects).where(eq(projects.id, projectId));
       if (!p) throw problem.notFound('No such project');
       const now = new Date();
+      const [policy] = await tx
+        .select({ offsets: executionPolicies.reminderOffsetsHours })
+        .from(executionPolicies)
+        .where(eq(executionPolicies.projectId, projectId));
       const base = [eq(invitations.projectId, projectId)];
       const byCountry = await tx
         .select({
@@ -95,6 +102,7 @@ export class FollowUpService {
               invitationId: reminderJobs.invitationId,
               status: reminderJobs.status,
               doneAt: reminderJobs.doneAt,
+              dueAt: reminderJobs.dueAt,
             })
             .from(reminderJobs)
             .where(inArray(reminderJobs.invitationId, ids))
@@ -106,6 +114,8 @@ export class FollowUpService {
           .where(and(...where))
       )[0]!.n;
       return {
+        /** Hours after the invitation for each automatic reminder; null when the project has no policy yet. */
+        auto: policy ? { offsetsHours: policy.offsets as number[] } : null,
         countries: byCountry,
         total,
         page,
@@ -115,6 +125,11 @@ export class FollowUpService {
           const sent = mine.filter((j) => j.status === 'sent' && j.doneAt);
           const last = sent.map((j) => j.doneAt!).sort((a, b) => b.getTime() - a.getTime())[0] ?? null;
           const why = whyNot(inv, last, now);
+          const pending = mine
+            .filter((j) => j.status === 'pending')
+            .map((j) => j.dueAt)
+            .sort((a, b) => a.getTime() - b.getTime());
+          const waiting = !!inv.sentAt && !inv.clickedAt && !inv.outcome;
           return {
             id: inv.id,
             ref: inv.ref,
@@ -131,6 +146,8 @@ export class FollowUpService {
             state: !inv.sentAt ? 'not_sent' : inv.outcome ? 'finished' : inv.clickedAt ? 'opened' : 'waiting',
             canFollowUp: !why,
             why,
+            nextAutoAt: waiting && pending[0] ? pending[0].toISOString() : null,
+            autoLeft: waiting ? pending.length : 0,
           };
         }),
       };
@@ -205,6 +222,84 @@ export class FollowUpService {
     });
     const sent = queued.queued.length ? await this.exec.processReminders(ctx.tenantId, now) : 0;
     return { followedUp: queued.queued.length, sent, skipped: queued.skipped };
+  }
+  /**
+   * Sets the automatic reminder schedule (the policy's reminders) and, by default, gives it to everyone already
+   * invited who has not opened the survey: their pending reminders are replaced by the new times still ahead.
+   * Reminders already sent stay as they are, and nobody who opened or finished is touched.
+   */
+  async setAutoReminders(
+    ctx: RequestContext,
+    projectId: string,
+    body: { offsetsHours: number[]; applyToSent: boolean },
+  ) {
+    return withTenant(this.db, ctx.tenantId, async (tx) => {
+      const [p] = await tx.select({ id: projects.id }).from(projects).where(eq(projects.id, projectId)).for('update');
+      if (!p) throw problem.notFound('No such project');
+      const [policy] = await tx.select().from(executionPolicies).where(eq(executionPolicies.projectId, projectId));
+      if (!policy) throw problem.conflict('no_policy', 'Save Mode and limits for this project first');
+      await tx
+        .update(executionPolicies)
+        .set({
+          reminderOffsetsHours: body.offsetsHours,
+          version: policy.version + 1,
+          updatedBy: ctx.userId,
+          updatedAt: new Date(),
+        })
+        .where(eq(executionPolicies.projectId, projectId));
+      let rescheduled = 0;
+      if (body.applyToSent) {
+        const now = new Date();
+        const open = await tx
+          .select({ id: invitations.id, sentAt: invitations.sentAt })
+          .from(invitations)
+          .where(
+            and(
+              eq(invitations.projectId, projectId),
+              sql`${invitations.sentAt} is not null`,
+              isNull(invitations.clickedAt),
+              isNull(invitations.outcome),
+              gt(invitations.expiresAt, now),
+            ),
+          );
+        for (const inv of open) {
+          await tx
+            .update(reminderJobs)
+            .set({ status: 'cancelled', reason: 'schedule_changed', doneAt: now })
+            .where(and(eq(reminderJobs.invitationId, inv.id), eq(reminderJobs.status, 'pending')));
+          const due = body.offsetsHours
+            .map((h) => new Date(inv.sentAt!.getTime() + h * 3_600_000))
+            .filter((d) => d > now);
+          if (!due.length) continue;
+          const [m] = await tx
+            .select({ n: max(reminderJobs.attempt) })
+            .from(reminderJobs)
+            .where(eq(reminderJobs.invitationId, inv.id));
+          await tx.insert(reminderJobs).values(
+            due.map((dueAt, i) => ({
+              tenantId: ctx.tenantId,
+              projectId,
+              invitationId: inv.id,
+              attempt: (m?.n ?? 0) + 1 + i,
+              dueAt,
+            })),
+          );
+          rescheduled++;
+        }
+      }
+      await this.audit.write(tx, actorOf(ctx), {
+        action: 'invitations.auto_reminders_set',
+        targetType: 'project',
+        targetId: projectId,
+        details: {
+          from: policy.reminderOffsetsHours,
+          to: body.offsetsHours,
+          applyToSent: body.applyToSent,
+          rescheduled,
+        },
+      });
+      return { offsetsHours: body.offsetsHours, rescheduled };
+    });
   }
 }
 
