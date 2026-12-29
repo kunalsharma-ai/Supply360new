@@ -5,7 +5,7 @@ import { Building2, List, Search } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
 import { PageHeader } from '@/components/page-header';
-import { ClientList, ProjectList, StateTiles } from '@/components/projects/project-list';
+import { ClientGrid, ProjectList, StateTiles } from '@/components/projects/project-list';
 import { useCan } from '@/components/session';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -34,7 +34,7 @@ export default function ProjectsPage() {
     <>
       <PageHeader
         title="Project Execution Centre"
-        description="Every client project from SampTrek: grouped by client, with what they need and how far it is."
+        description="Open a client to see everything about it: its live, paused, on hold and new projects, and what it asks for."
         actions={
           canSources && (
             <Button asChild variant="secondary">
@@ -82,7 +82,17 @@ export default function ProjectsPage() {
       </div>
       {list.data?.items.length ? (
         view === 'clients' ? (
-          <ClientList data={list.data} searching={!!q.trim()} lifecycle={lifecycle} onLifecycle={setLifecycle} />
+          <>
+            <ClientGrid clients={list.data.clients} lifecycle={lifecycle} />
+            {q.trim() && (
+              <section aria-labelledby="matching" className="mt-8">
+                <h2 id="matching" className="mb-3 text-base font-bold">
+                  Projects that match
+                </h2>
+                <ProjectList items={list.data.items} />
+              </section>
+            )}
+          </>
         ) : (
           <ProjectList items={list.data.items} />
         )

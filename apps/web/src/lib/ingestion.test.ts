@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { audienceKind, clientInitials, clientTint, nextStep } from './ingestion';
+import { audienceKind, clientHref, clientInitials, clientTint, nextStep, tallyNames } from './ingestion';
 
 describe('project list', () => {
   it('shows the next step a person can take', () => {
@@ -21,5 +21,17 @@ describe('project list', () => {
     expect(clientInitials('Cint')).toBe('CI');
     expect(clientInitials(null)).toBe('?');
     expect(clientTint('Cint')).toBe(clientTint('Cint'));
+  });
+  it('links to a client whatever is in its name', () => {
+    const u = new URL(clientHref('R&D / Söhne', 'paused'), 'http://x');
+    expect(u.searchParams.get('name')).toBe('R&D / Söhne');
+    expect(u.searchParams.get('state')).toBe('paused');
+    expect(clientHref(null)).toBe('/projects/clients');
+  });
+  it('counts a name once per project, most used first', () => {
+    expect(tallyNames([['Japan', 'Japan'], ['Japan', 'India'], ['—'], []])).toEqual([
+      ['Japan', 2],
+      ['India', 1],
+    ]);
   });
 });

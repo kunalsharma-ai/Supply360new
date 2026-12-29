@@ -170,15 +170,27 @@ await clientA.waitFor();
 check(
   'projects are grouped by client, with the number in each state',
   (await page.getByTestId('client-card').count()) >= 3 &&
-    (await page.getByTestId('project-row').count()) === 0 &&
     /2\s*projects/.test(await clientA.innerText()) &&
-    (await clientA.getByRole('button', { name: '2 Imported' }).isVisible()),
+    (await clientA.getByRole('link', { name: '2 Imported' }).isVisible()),
 );
-await clientA.getByRole('button', { name: 'Show projects of FIXTURE Client A' }).click();
-check("opening a client lists only that client's projects", (await page.getByTestId('project-row').count()) === 2);
 await axe('projects by client');
 await shot('11-projects');
+await clientA.getByRole('link', { name: 'FIXTURE Client A' }).click();
+await page.getByRole('heading', { level: 1, name: 'FIXTURE Client A' }).waitFor();
+check(
+  "a client's name opens a page with only its projects, under their state",
+  (await page.getByTestId('project-row').count()) === 2 &&
+    (await page.getByRole('heading', { name: 'Imported (2)' }).isVisible()) &&
+    (await page.getByTestId('client-summary').getByText('United States · 2 projects').isVisible()),
+);
+await axe('client page');
+await shot('11b-client');
+await page.getByRole('button', { name: /Paused/ }).click();
+await page.getByText('No projects match').waitFor();
+check("a state on the client page filters that client's projects", page.url().includes('state=paused'));
+await page.goto(`${BASE}/projects`);
 await page.getByRole('button', { name: 'All in one list' }).click();
+await page.getByTestId('project-row').first().waitFor();
 const allProjects = await page.getByTestId('project-row').count();
 check('projects list shows the imported FIXTURE projects', allProjects >= 3);
 await axe('projects');
@@ -191,13 +203,14 @@ await holdTile.click();
 await page.waitForFunction((n) => document.querySelectorAll('[data-testid=project-row]').length === n, held);
 check('a state tile shows its count and filters to exactly those projects', held > 0 && held < allProjects);
 await page.getByRole('button', { name: 'Client wise' }).click();
+const heldClients = page.getByTestId('client-card');
 check(
-  'a state tile opens the clients that have such projects',
-  (await page.getByTestId('project-row').count()) === held &&
-    (await page.getByText('On hold at source').first().isVisible()),
+  'a state tile keeps only the clients that have such projects',
+  (await heldClients.count()) >= 1 &&
+    (await heldClients.count()) === (await heldClients.filter({ hasText: 'On hold at source' }).count()),
 );
 
-/** Finds a project by searching, which opens its client. */
+/** Finds a project by searching, from any client. */
 const openProject = async (name) => {
   await page.goto(`${BASE}/projects`);
   await page.getByLabel('Search projects').fill(name);

@@ -19,7 +19,7 @@ import {
   type Db,
   type Tx,
 } from '@s360/db';
-import { and, asc, count, desc, eq, ilike, inArray, isNotNull, ne, or, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, ilike, inArray, isNotNull, isNull, ne, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { actorOf, AuditService } from '../audit/audit.service.js';
 import type { RequestContext } from '../common/context.js';
@@ -38,6 +38,8 @@ import { redirectPath } from './redirect.controller.js';
 const ListQuery = z.object({
   lifecycle: Lifecycle.optional(),
   q: z.string().trim().max(80).optional(),
+  /** One client, by its exact name in SampTrek; empty for the projects that name no client. */
+  client: z.string().max(500).optional(),
 });
 const CC = /^[A-Z]{2}$/;
 
@@ -71,6 +73,8 @@ export class ProjectsController {
   async list(@Ctx() ctx: RequestContext, @Query(new ZodPipe(ListQuery)) q: z.infer<typeof ListQuery>) {
     return withTenant(this.db, ctx.tenantId, async (tx) => {
       const filters = [eq(projects.tenantId, ctx.tenantId)];
+      if (q.client !== undefined)
+        filters.push(q.client ? eq(projects.clientName, q.client) : isNull(projects.clientName));
       if (q.q)
         filters.push(
           or(

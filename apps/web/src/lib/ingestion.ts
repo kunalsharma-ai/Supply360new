@@ -204,3 +204,16 @@ const CLIENT_TINTS = [
 /** The same client always gets the same colour. */
 export const clientTint = (name: string | null) =>
   CLIENT_TINTS[[...(name ?? '')].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % CLIENT_TINTS.length]!;
+
+/** The page of one client, optionally on one state. A project without a client has a page too, with no name. */
+export const clientHref = (name: string | null, state: Lifecycle | '' = '') => {
+  const q = new URLSearchParams({ ...(name ? { name } : {}), ...(state ? { state } : {}) }).toString();
+  return `/projects/clients${q ? `?${q}` : ''}`;
+};
+
+/** How many projects name each thing, most first. Each project counts once per name. */
+export const tallyNames = (perProject: string[][]): [string, number][] => {
+  const n = new Map<string, number>();
+  for (const names of perProject) for (const x of new Set(names)) if (x !== '—') n.set(x, (n.get(x) ?? 0) + 1);
+  return [...n].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+};
