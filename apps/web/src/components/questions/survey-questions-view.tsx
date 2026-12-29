@@ -20,6 +20,8 @@ interface Question {
   project: { id: string; projectCode: string | null; name: string | null } | null;
   countryCode: string | null;
   panel: string;
+  /** Same member code as MADP shows, e.g. T2O-3FA9-C21B. */
+  code: string | null;
   question: string;
   askedAt: string;
   status: 'new' | 'client_told' | 'answered';
@@ -134,8 +136,15 @@ function QuestionCard({ x }: { x: Question }) {
                 ) : (
                   'Project not known here'
                 )}
-                {x.countryCode ? ` · ${countryName(x.countryCode)}` : ''} · {x.panel.toUpperCase()} member · asked{' '}
-                {fmtTime(x.askedAt)}
+                {x.countryCode ? ` · ${countryName(x.countryCode)}` : ''} ·{' '}
+                {x.code ? (
+                  <span className="font-mono font-semibold" title="The same code finds this member in MADP">
+                    {x.code}
+                  </span>
+                ) : (
+                  `${x.panel.toUpperCase()} member`
+                )}{' '}
+                · asked {fmtTime(x.askedAt)}
               </p>
             </div>
           </div>

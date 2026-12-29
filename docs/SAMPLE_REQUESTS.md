@@ -50,11 +50,17 @@ A match is kept per panel attribute (`attribute_matches`), so the next request w
 
 ## Invited people and follow-up
 
-Survey Invitation Engine → Invited people lists everyone the survey went to, by country, by panel reference only
-(names and contacts stay in MADP). Until a person opens the survey a bell sends them a reminder through MADP now
-(the next automatic reminder is brought forward, or one more added), one person or everyone not opened in a country.
-It says why when it can't: last message less than a day ago (MADP refuses that), link expired, mail bounced.
-`GET /api/v1/projects/:id/invited?country=&show=waiting|all`, `POST /api/v1/projects/:id/invited/follow-up`
+Survey Invitation Engine → Invited people lists everyone the survey went to, by country. Each person is shown by a
+short **member code** such as `T2O-3FA9-C21B`: the panel and the first 8 hex digits of SHA-256 of the MADP reference.
+MADP shows the same code on its Supply360 project page and finds the member by it, so a person here and the member in
+MADP can be matched; names and e-mails never leave MADP. Search takes the code (with or without the panel and
+dashes) or the full reference. Survey Questions show the same code for the member who asked.
+
+Each row has one status (mail not opened yet / read the mail, survey not opened / opened the survey / finished /
+not sent). Until a person opens the survey **Send reminder** mails them again through MADP now (the next automatic
+reminder is brought forward, or one more added), one person or everyone not opened in a country. When it can't, the
+row says when it can (MADP refuses a second message within a day) or why (link expired, mail bounced).
+`GET /api/v1/projects/:id/invited?country=&show=waiting|all&q=<code or ref>`, `POST /api/v1/projects/:id/invited/follow-up`
 `{ ids } | { countryCode }` (invitations.dispatch).
 
 ## Survey questions from members

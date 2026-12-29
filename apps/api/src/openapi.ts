@@ -183,7 +183,7 @@ export function buildOpenApi() {
       },
       '/projects/{id}/invited': {
         get: op(
-          'Everyone the survey went to, by country; by default only people who have not opened it',
+          'Everyone the survey went to, by country, by member code; by default only people who have not opened it. q finds a member code or reference',
           'projects.read',
         ),
       },

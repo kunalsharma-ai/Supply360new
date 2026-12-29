@@ -1,5 +1,6 @@
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { memberCode } from '../src/common/member-code.js';
 import { fixtureOutbox } from '../src/audience/delivery.js';
 import { fixtureEvents, fixtureWithdrawConsent } from '../src/audience/madp/fixture.js';
 import { madpConnection, prepareAudience, quotas, type Cell } from './audience-setup.js';
@@ -418,6 +419,18 @@ describe('invited people and follow-up', () => {
     expect((waiting.rows as Row[]).every((r) => !r.canFollowUp && r.why === 'Last message less than a day ago')).toBe(
       true,
     );
+  });
+  it('shows each person by a short member code that MADP also shows, and finds them by it', async () => {
+    const all = (await list('?show=all')).rows as (Row & { code: string; panel: string })[];
+    const r = all[0]!;
+    expect(r.code).toBe(memberCode(r.panel, r.ref));
+    expect(r.code).toMatch(/^[A-Z0-9]+-[0-9A-F]{4}-[0-9A-F]{4}$/);
+    for (const q of [r.code, r.code.toLowerCase().replace(/-/g, ''), r.code.slice(-9), r.ref]) {
+      const found = (await list(`?show=all&q=${encodeURIComponent(q)}`)).rows as Row[];
+      expect(found.map((x) => x.id)).toContain(r.id);
+      expect(found.every((x) => x.ref === r.ref)).toBe(true);
+    }
+    expect((await admin.get(`/api/v1/projects/${pid}/invited?q=hello`)).status).toBe(400);
   });
   it('Follow up sends a reminder through MADP now, once; people who opened the survey are left alone', async () => {
     const rows = (await list('?country=US')).rows as Row[];

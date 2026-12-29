@@ -195,6 +195,8 @@ export const InvitedQuery = z.object({
     .optional(),
   show: z.enum(['waiting', 'all']).default('waiting'),
   page: z.coerce.number().int().min(1).max(10_000).default(1),
+  /** A member code (T2O-3FA9-C21B) or a MADP reference. */
+  q: z.string().trim().min(1).max(80).optional(),
 });
 export type InvitedQuery = z.infer<typeof InvitedQuery>;
 

@@ -5,6 +5,7 @@ import { actorOf, AuditService } from '../audit/audit.service.js';
 import type { RequestContext } from '../common/context.js';
 import { problem } from '../common/problem.js';
 import { DB } from '../db/db.module.js';
+import { memberCode, memberSearchSql } from '../common/member-code.js';
 import { ExecutionService } from './execution.service.js';
 
 const DAY = 24 * 60 * 60_000;
@@ -15,8 +16,10 @@ type Why = string | null;
 
 export interface InvitedRow {
   id: string;
-  /** The panel reference only: names and contact details stay in MADP. */
+  /** The MADP reference; names and contact details stay in MADP. */
   ref: string;
+  /** Short code for the person, the same one MADP shows and searches, e.g. T2O-3FA9-C21B. */
+  code: string;
   panel: string;
   countryCode: string;
   cell: string;
@@ -45,7 +48,11 @@ export class FollowUpService {
     private readonly exec: ExecutionService,
   ) {}
 
-  async list(ctx: RequestContext, projectId: string, o: { country?: string; show?: string; page?: number }) {
+  async list(
+    ctx: RequestContext,
+    projectId: string,
+    o: { country?: string; show?: string; page?: number; q?: string },
+  ) {
     return withTenant(this.db, ctx.tenantId, async (tx) => {
       const [p] = await tx.select({ id: projects.id }).from(projects).where(eq(projects.id, projectId));
       if (!p) throw problem.notFound('No such project');
@@ -64,6 +71,12 @@ export class FollowUpService {
         .orderBy(asc(invitations.countryCode));
       const where = [...base];
       if (o.country) where.push(eq(invitations.countryCode, o.country));
+      if (o.q) {
+        const found = memberSearchSql(invitations.ref, invitations.panel, o.q);
+        if (!found)
+          throw problem.badRequest('bad_search', 'Type a member code such as T2O-3FA9-C21B, or a MADP reference');
+        where.push(found);
+      }
       if (o.show !== 'all')
         where.push(sql`${invitations.sentAt} is not null`, isNull(invitations.clickedAt), isNull(invitations.outcome));
       const page = Math.max(1, o.page ?? 1);
@@ -105,6 +118,7 @@ export class FollowUpService {
           return {
             id: inv.id,
             ref: inv.ref,
+            code: memberCode(inv.panel, inv.ref),
             panel: inv.panel,
             countryCode: inv.countryCode,
             cell,

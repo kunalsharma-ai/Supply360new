@@ -13,7 +13,7 @@ import {
 } from '@nestjs/common';
 import { Body } from '@nestjs/common';
 import { SurveyQuestionAnswer, SurveyQuestionNote } from '@s360/contracts';
-import { audienceConnections, projects, surveyQuestions, withTenant, type Db } from '@s360/db';
+import { audienceConnections, invitations, projects, surveyQuestions, withTenant, type Db } from '@s360/db';
 import { and, desc, eq, isNull, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
 import { actorOf, AuditService } from '../audit/audit.service.js';
@@ -25,6 +25,7 @@ import { Ctx, RequirePermissions } from '../common/decorators.js';
 import { problem } from '../common/problem.js';
 import { ZodPipe } from '../common/zod.pipe.js';
 import { DB } from '../db/db.module.js';
+import { memberCode } from '../common/member-code.js';
 
 const ListQuery = z.object({
   status: z.enum(['new', 'client_told', 'answered', 'open']).optional(),
@@ -52,9 +53,15 @@ export class SurveyQuestionsService {
       else if (q.status) where.push(eq(surveyQuestions.status, q.status));
       if (q.project) where.push(eq(surveyQuestions.projectId, q.project));
       const rows = await tx
-        .select({ q: surveyQuestions, projectCode: projects.projectCode, projectName: projects.name })
+        .select({
+          q: surveyQuestions,
+          projectCode: projects.projectCode,
+          projectName: projects.name,
+          ref: invitations.ref,
+        })
         .from(surveyQuestions)
         .leftJoin(projects, eq(projects.id, surveyQuestions.projectId))
+        .leftJoin(invitations, eq(invitations.id, surveyQuestions.invitationId))
         .where(where.length ? and(...where) : undefined)
         .orderBy(desc(surveyQuestions.askedAt))
         .limit(200);
@@ -65,11 +72,12 @@ export class SurveyQuestionsService {
           client_told: counts.filter((c) => c.status === 'client_told').length,
           answered: counts.filter((c) => c.status === 'answered').length,
         },
-        items: rows.map(({ q: r, projectCode, projectName }) => ({
+        items: rows.map(({ q: r, projectCode, projectName, ref }) => ({
           id: r.id,
           project: r.projectId ? { id: r.projectId, projectCode, name: projectName } : null,
           countryCode: r.countryCode,
           panel: r.panel,
+          code: ref ? memberCode(r.panel, ref) : null,
           question: r.question,
           askedAt: r.askedAt.toISOString(),
           status: r.status,
