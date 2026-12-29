@@ -155,6 +155,16 @@ export const fmtDate = (iso: string | null) =>
   iso ? new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '—';
 export const fmtTime = (iso: string | null) => (iso ? new Date(iso).toLocaleString() : '—');
 
+/** "5 min ago", "3 h ago", "2 days ago"; "in 4 h" for a time ahead. */
+export function fmtAgo(iso: string | null, now = Date.now()): string {
+  if (!iso) return '—';
+  const ms = new Date(iso).getTime() - now;
+  const m = Math.round(Math.abs(ms) / 60_000);
+  const t =
+    m < 1 ? 'a moment' : m < 60 ? `${m} min` : m < 48 * 60 ? `${Math.round(m / 60)} h` : `${Math.round(m / 1440)} days`;
+  return ms > 0 ? `in ${t}` : m < 1 ? 'just now' : `${t} ago`;
+}
+
 const regions = new Intl.DisplayNames(['en'], { type: 'region' });
 /** "South Korea" for KR; the code itself when it is not a known country. */
 export const countryName = (cc: string) => {

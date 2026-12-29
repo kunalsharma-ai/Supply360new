@@ -227,6 +227,36 @@ describe('lifecycle (gate: source pause stops dispatch)', () => {
     expect((await act(p.id, 'resume')).body).toMatchObject({ lifecycle: 'live', dispatchAllowed: true });
   });
 
+  it('a country held at SampTrek stops sending in that country at once (country.status_changed); others go on', async () => {
+    const st = fixtureStore(source.id).find((x) => x.projectCode === 'PRX10001')!;
+    const country = (to: string) => {
+      st.markets.find((m) => m.countryCode === 'US')!.status = to;
+      st.updatedAt = new Date().toISOString();
+      return JSON.stringify({
+        id: `evt_cty_${to}`,
+        event: 'country.status_changed',
+        createdAt: new Date().toISOString(),
+        data: { project: { id: st.id }, country: { countryCode: 'US' }, from: 'LIVE', to, changedBy: { name: 'PM' } },
+      });
+    };
+    expect((await deliver(country('HOLD'))).body.status).toBe('processed');
+    let d = await projectBy('PRX10001');
+    const ok = () =>
+      Object.fromEntries(
+        d.markets.map((m: { countryCode: string; dispatchAllowed: boolean }) => [m.countryCode, m.dispatchAllowed]),
+      );
+    expect(d.lifecycle).toBe('live');
+    expect(ok().US).toBe(false);
+    expect(
+      Object.entries(ok())
+        .filter(([cc]) => cc !== 'US')
+        .every(([, v]) => v),
+    ).toBe(true);
+    expect((await deliver(country('LIVE'))).body.status).toBe('processed');
+    d = await projectBy('PRX10001');
+    expect(ok().US).toBe(true);
+  });
+
   it('a poll that sees the hold does the same, without any webhook', async () => {
     const st = fixtureStore(source.id).find((x) => x.projectCode === 'PRX10001')!;
     st.status = 'HOLD';
@@ -468,7 +498,7 @@ describe('LIVE connection over HTTP', () => {
           }),
         );
       if (req.url === '/api/v1/public/clients/c1/logo') return res.end(png);
-      if (req.url === '/api/v1/public/projects/live-1') return res.end(JSON.stringify(p));
+      if (req.url?.split('?')[0] === '/api/v1/public/projects/live-1') return res.end(JSON.stringify(p));
       res.statusCode = 404;
       res.end('{}');
     });

@@ -176,6 +176,29 @@ export function buildOpenApi() {
       '/execution/overview': { get: op('Kill switch, projects with a policy, approval queue', 'projects.read') },
       '/execution/batches': { get: op('Invitation batches, newest first', 'projects.read') },
       '/execution/reminders': { get: op('Reminder jobs, latest first', 'projects.read') },
+      '/survey-questions': { get: op("Members' survey questions from MADP, newest first", 'projects.read') },
+      '/survey-questions/{id}/client': { put: op('Note what the client was told', 'invitations.dispatch') },
+      '/survey-questions/{id}/answer': {
+        post: op('Answer for the member; MADP keeps it as a draft for its support team', 'invitations.dispatch'),
+      },
+      '/projects/{id}/invited': {
+        get: op(
+          'Everyone the survey went to, by country, by member code; by default only people who have not opened it. q finds a member code or reference',
+          'projects.read',
+        ),
+      },
+      '/projects/{id}/invited/auto-reminders': {
+        put: op(
+          'Automatic follow-up: when reminders go by themselves, also for people already invited',
+          'automation.manage',
+        ),
+      },
+      '/projects/{id}/invited/follow-up': {
+        post: op(
+          'A reminder through MADP now, to chosen people or everyone not opened in a country',
+          'invitations.dispatch',
+        ),
+      },
       '/execution/router-events': { get: op('Survey router events: clicks, prefetches, refusals', 'projects.read') },
       '/execution/kill-switch': {
         put: op('Emergency stop for all sending in the tenant', 'execution.emergency_stop', KillSwitch),

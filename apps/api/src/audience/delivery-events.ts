@@ -8,6 +8,7 @@ import {
   invitations,
   madpCallbackNonces,
   reminderJobs,
+  surveyQuestions,
   tenants,
   withTenant,
   type Db,
@@ -71,6 +72,45 @@ export class DeliveryEventsService {
     private readonly audience: AudienceService,
   ) {}
 
+  /** Members' questions: kept once each, tied to the invitation (so the project and country) when Supply360 knows it. */
+  private async questions(
+    tx: Parameters<Parameters<Db['transaction']>[0]>[0],
+    tenantId: string,
+    connectionId: string,
+    qs: MadpDeliveryEvents['questions'],
+  ) {
+    if (!qs.length) return 0;
+    const own = await tx
+      .select({
+        id: invitations.id,
+        madp: invitations.madpInvitationId,
+        projectId: invitations.projectId,
+        countryCode: invitations.countryCode,
+      })
+      .from(invitations)
+      .where(inArray(invitations.madpInvitationId, [...new Set(qs.map((q) => q.invitationId))]));
+    const by = new Map(own.map((i) => [i.madp, i]));
+    const rows = await tx
+      .insert(surveyQuestions)
+      .values(
+        qs.map((q) => ({
+          tenantId,
+          connectionId,
+          madpQuestionId: q.questionId,
+          madpInvitationId: q.invitationId,
+          invitationId: by.get(q.invitationId)?.id ?? null,
+          projectId: by.get(q.invitationId)?.projectId ?? null,
+          countryCode: by.get(q.invitationId)?.countryCode ?? null,
+          panel: q.panel,
+          question: q.question,
+          askedAt: new Date(q.askedAt),
+        })),
+      )
+      .onConflictDoNothing()
+      .returning({ id: surveyQuestions.id });
+    return rows.length;
+  }
+
   async receive(tenantSlug: string, connectionId: string, h: MadpSignedHeaders, path: string, raw: Buffer) {
     if (!/^[a-z0-9-]{2,63}$/.test(tenantSlug) || !UUID.test(connectionId)) throw problem.notFound();
     const [t] = await this.db.select().from(tenants).where(eq(tenants.slug, tenantSlug)).limit(1);
@@ -101,6 +141,8 @@ export class DeliveryEventsService {
       if (!fresh.length) throw problem.unauthorized('signature_invalid', 'This nonce was already used');
       await tx.delete(madpCallbackNonces).where(lt(madpCallbackNonces.at, new Date(Date.now() - 2 * WINDOW_S * 1000)));
 
+      const asked = await this.questions(tx, t.id, conn.id, body.questions);
+      if (!body.events.length) return { accepted: 0, duplicates: 0, unknownInvitations: 0, questions: asked };
       const ids = [...new Set(body.events.map((e) => e.invitationId))];
       const own = await tx
         .select({ id: invitations.id, madp: invitations.madpInvitationId, status: invitations.deliveryStatus })
@@ -152,6 +194,7 @@ export class DeliveryEventsService {
         accepted: written.length,
         duplicates: body.events.length - written.length,
         unknownInvitations: body.events.filter((e) => !byMadp.has(e.invitationId)).length,
+        ...(body.questions.length ? { questions: asked } : {}),
       };
     });
   }

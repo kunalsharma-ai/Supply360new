@@ -1,5 +1,6 @@
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { memberCode } from '../src/common/member-code.js';
 import { fixtureOutbox } from '../src/audience/delivery.js';
 import { fixtureEvents, fixtureWithdrawConsent } from '../src/audience/madp/fixture.js';
 import { madpConnection, prepareAudience, quotas, type Cell } from './audience-setup.js';
@@ -328,6 +329,49 @@ describe('checks at send time', () => {
     expect((await batch(gb().id, 5)).body).toMatchObject({ status: 'approved', blockedReason: 'daily_cap' });
     await policy();
   });
+  it('pacing sends a batch in parts: a few now, the rest every few minutes', async () => {
+    await db("update invitation_batches set status = 'cancelled' where project_id = $1 and status = 'approved'", [pid]);
+    await policy({ dripSize: 2, dripEveryMinutes: 5 });
+    const b = await batch(female().id, 5);
+    expect(b.body).toMatchObject({ status: 'sent', size: 2, sent: 2 });
+    const rest = await db<{ size: number; status: string; mins: number; reason: string }>(
+      `select size, status, round(extract(epoch from scheduled_at - now()) / 60)::int mins, reason
+         from invitation_batches where project_id = $1 and status = 'approved' and scheduled_at > now() order by scheduled_at`,
+      [pid],
+    );
+    expect(rest.map((r) => [r.size, r.mins])).toEqual([
+      [2, 5],
+      [1, 10],
+    ]);
+    expect(rest[1]!.reason).toMatch(/part 3 of 3/);
+    // Due: the scheduler sends the next part, and it does not split again.
+    await db(
+      "update invitation_batches set scheduled_at = now() where project_id = $1 and status = 'approved' and size = 2 and scheduled_at > now()",
+      [pid],
+    );
+    await tick();
+    const [{ n } = { n: 0 }] = await db<{ n: number }>(
+      "select count(*)::int n from invitation_batches where project_id = $1 and status = 'approved' and scheduled_at > now()",
+      [pid],
+    );
+    expect(n).toBe(1);
+    await db("update invitation_batches set status = 'cancelled' where project_id = $1 and status = 'approved'", [pid]);
+    await policy();
+  });
+  it("quiet hours by each country's own time: night in one country holds it, day in another sends", async () => {
+    const utc = new Date().getUTCHours();
+    // Quiet from this hour for one hour in UTC; GB set to a zone 12 hours away is outside it.
+    await policy({
+      quietStartHour: utc,
+      quietEndHour: (utc + 1) % 24,
+      quietHoursBy: 'country',
+      marketTimezones: { US: 'UTC', GB: 'Etc/GMT-12' },
+    });
+    expect((await batch(female().id, 1)).body.blockedReason).toBe('quiet_hours');
+    expect((await batch(gb().id, 1)).body.status).toBe('sent');
+    await db("update invitation_batches set status = 'cancelled' where project_id = $1 and status = 'approved'", [pid]);
+    await policy();
+  });
   it('a pause at the source holds batches, and links go to the closed page', async () => {
     await db("update projects set lifecycle = 'source_hold' where id = $1", [pid]);
     const b = await batch(female().id, 5);
@@ -339,6 +383,155 @@ describe('checks at send time', () => {
     expect((await open(tokenOf(one!.id))).headers.location).toMatch(/\/done\/closed$/);
     await db("update projects set lifecycle = 'live' where id = $1", [pid]);
     expect((await send(b.body.id)).body.status).toBe('sent');
+  });
+});
+
+describe('a country stopped at SampTrek', () => {
+  it('a country on hold, paused or closed at SampTrek holds its batches at once; other countries go on', async () => {
+    for (const st of ['HOLD', 'PAUSED', 'CLOSED']) {
+      await db("update project_markets set source_status = $2 where project_id = $1 and country_code = 'GB'", [
+        pid,
+        st,
+      ]);
+      expect((await batch(gb().id, 1)).body).toMatchObject({ status: 'approved', sent: 0 });
+    }
+    expect((await batch(female().id, 1)).body.status).toBe('sent');
+    await db("update project_markets set source_status = 'LIVE' where project_id = $1 and country_code = 'GB'", [pid]);
+  });
+});
+
+describe('invited people and follow-up', () => {
+  type Row = { id: string; ref: string; countryCode: string; state: string; canFollowUp: boolean; why: string | null };
+  const list = async (q = '') => (await admin.get(`/api/v1/projects/${pid}/invited${q}`)).body;
+  it('lists everyone the survey went to by country, by panel reference only, with who has not opened it', async () => {
+    const all = await list('?show=all');
+    expect(all.countries.map((c: { countryCode: string }) => c.countryCode)).toEqual(['GB', 'US']);
+    const us = all.countries.find((c: { countryCode: string }) => c.countryCode === 'US');
+    expect(us.waiting + us.opened).toBeLessThanOrEqual(us.invited);
+    expect(us.opened).toBeGreaterThan(0); // the clicks above
+    const waiting = await list('?country=US');
+    expect(waiting.rows.length).toBeGreaterThan(0);
+    for (const r of waiting.rows as Row[]) {
+      expect(r).toMatchObject({ countryCode: 'US', state: 'waiting' });
+      expect(Object.keys(r)).not.toContain('email');
+    }
+    // Sent today: MADP would refuse a second message within a day, so the button says why.
+    expect((waiting.rows as Row[]).every((r) => !r.canFollowUp && r.why === 'Last message less than a day ago')).toBe(
+      true,
+    );
+  });
+  it('shows each person by a short member code that MADP also shows, and finds them by it', async () => {
+    const all = (await list('?show=all')).rows as (Row & { code: string; panel: string })[];
+    const r = all[0]!;
+    expect(r.code).toBe(memberCode(r.panel, r.ref));
+    expect(r.code).toMatch(/^[A-Z0-9]+-[0-9A-F]{4}-[0-9A-F]{4}$/);
+    for (const q of [r.code, r.code.toLowerCase().replace(/-/g, ''), r.code.slice(-9), r.ref]) {
+      const found = (await list(`?show=all&q=${encodeURIComponent(q)}`)).rows as Row[];
+      expect(found.map((x) => x.id)).toContain(r.id);
+      expect(found.every((x) => x.ref === r.ref)).toBe(true);
+    }
+    expect((await admin.get(`/api/v1/projects/${pid}/invited?q=hello`)).status).toBe(400);
+  });
+  it('Follow up sends a reminder through MADP now, once; people who opened the survey are left alone', async () => {
+    const rows = (await list('?country=US')).rows as Row[];
+    const [a, b] = [rows[0]!, rows[1]!];
+    await db("update invitations set sent_at = now() - interval '2 days' where id = any($1::uuid[])", [[a.id, b.id]]);
+    const opened = await db<{ id: string }>(
+      'select id from invitations where project_id = $1 and clicked_at is not null limit 1',
+      [pid],
+    );
+    expect(
+      (
+        await exec
+          .post(`/api/v1/projects/${pid}/invited/follow-up`)
+          .set(csrf)
+          .send({ ids: [a.id] })
+      ).status,
+    ).toBe(200); // a supply executive may follow up
+    const r = await admin
+      .post(`/api/v1/projects/${pid}/invited/follow-up`)
+      .set(csrf)
+      .send({ ids: [a.id, b.id, opened[0]!.id] });
+    expect(r.status).toBe(200);
+    expect(r.body).toMatchObject({ followedUp: 1, sent: 1, skipped: { 'Last message less than a day ago': 1 } });
+    // Everyone not opened, in one go: those who can get one now get it, the rest are counted.
+    const everyone = await admin
+      .post(`/api/v1/projects/${pid}/invited/follow-up`)
+      .set(csrf)
+      .send({ all: true, countryCode: 'US' });
+    expect(everyone.status).toBe(200);
+    expect(everyone.body.skipped['Last message less than a day ago']).toBeGreaterThan(0);
+    expect(fixtureOutbox(madp).has(`rem-${a.id}-1`)).toBe(true);
+    expect(fixtureOutbox(madp).has(`rem-${b.id}-1`)).toBe(true);
+    const after = ((await list('?country=US')).rows as Row[]).find((x) => x.id === a.id)!;
+    expect(after).toMatchObject({ canFollowUp: false, why: 'Last message less than a day ago' });
+    const log = (await admin.get('/api/v1/audit')).body.items as { action: string }[];
+    expect(log.some((x) => x.action === 'invitations.followed_up')).toBe(true);
+  });
+  it('counts each result by country (complete, screen-out, quota full, drop-out, rejected) and filters by it', async () => {
+    const ids = (
+      await db<{ id: string }>(
+        "select id from invitations where project_id = $1 and country_code = 'US' and sent_at is not null order by id limit 6",
+        [pid],
+      )
+    ).map((x) => x.id);
+    const set = (id: string, outcome: string | null, clicked: string) =>
+      db(`update invitations set outcome = $2, clicked_at = now() - interval '${clicked}' where id = $1`, [
+        id,
+        outcome,
+      ]);
+    await set(ids[0]!, 'complete', '1 hour');
+    await set(ids[1]!, 'terminate', '1 hour');
+    await set(ids[2]!, 'quota_full', '1 hour');
+    await set(ids[3]!, null, '5 hours'); // opened, no result after two hours: drop-out
+    await set(ids[4]!, null, '10 minutes'); // still in the survey
+    await set(ids[5]!, 'quality_fail', '1 hour');
+    const us = (await list('?show=all')).countries.find((c: { countryCode: string }) => c.countryCode === 'US');
+    for (const k of ['complete', 'screenout', 'quota_full', 'dropout', 'in_survey', 'rejected'])
+      expect(us[k]).toBeGreaterThanOrEqual(1);
+    const want = { complete: 0, screenout: 1, quota_full: 2, dropout: 3, in_survey: 4, rejected: 5 } as const;
+    for (const [result, i] of Object.entries(want)) {
+      const rows = (await list(`?country=US&result=${result}`)).rows as (Row & { result: string })[];
+      expect(rows.map((x) => x.id)).toContain(ids[i]);
+      expect(rows.every((x) => x.result === result)).toBe(true);
+    }
+    expect((await admin.get(`/api/v1/projects/${pid}/invited?result=maybe`)).status).toBe(400);
+    // The same counts by panel, and a panel filter.
+    const all = await list('?show=all&country=US');
+    const byPanel = all.panels as { panel: string; invited: number; complete: number }[];
+    expect(byPanel.reduce((n, x) => n + x.invited, 0)).toBe(us.invited);
+    expect(byPanel.reduce((n, x) => n + x.complete, 0)).toBe(us.complete);
+    const one = byPanel[0]!.panel;
+    const rows = (await list(`?show=all&country=US&panel=${one}`)).rows as { panel: string }[];
+    expect(rows.length).toBeGreaterThan(0);
+    expect(rows.every((x) => x.panel === one)).toBe(true);
+  });
+  it('automatic follow-up: a new reminder schedule goes to everyone not opened yet, and stops for who opened', async () => {
+    const before = await list('?show=all');
+    expect(before.auto).not.toBeNull();
+    const put = (body: object, who = admin) =>
+      who.put(`/api/v1/projects/${pid}/invited/auto-reminders`).set(csrf).send(body);
+    expect((await put({ offsetsHours: [12] })).status).toBe(400); // MADP refuses a message within a day
+    expect((await put({ offsetsHours: [48] }, exec)).status).toBe(403); // a supply executive can't change automation
+    const r = await put({ offsetsHours: [72, 48] });
+    expect(r.status).toBe(200);
+    expect(r.body.offsetsHours).toEqual([48, 72]);
+    expect(r.body.rescheduled).toBeGreaterThan(0);
+    const after = await list('?show=all');
+    expect(after.auto).toEqual({ offsetsHours: [48, 72] });
+    type Auto = Row & { nextAutoAt: string | null; autoLeft: number; sentAt: string | null };
+    const rows = after.rows as Auto[];
+    const waiting = rows.filter((x) => x.state === 'waiting');
+    const w = waiting.find((x) => x.autoLeft > 0)!;
+    const due = new Date(w.nextAutoAt!).getTime() - new Date(w.sentAt!).getTime();
+    expect([48, 72].map((h) => h * 3_600_000)).toContain(due);
+    for (const x of rows.filter((x) => x.state !== 'waiting'))
+      expect(x).toMatchObject({ nextAutoAt: null, autoLeft: 0 });
+    // Off: nothing more goes by itself.
+    expect((await put({ offsetsHours: [] })).body.offsetsHours).toEqual([]);
+    expect(((await list('?show=all')).rows as Auto[]).every((x) => x.autoLeft === 0)).toBe(true);
+    const log = (await admin.get('/api/v1/audit')).body.items as { action: string }[];
+    expect(log.some((x) => x.action === 'invitations.auto_reminders_set')).toBe(true);
   });
 });
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { inQuietHours, isScanner, localParts, quietEndsAt } from './policy.js';
+import { batchParts, inQuietHours, isScanner, localParts, quietEndsAt, timesFor } from './policy.js';
 import { TokenSigner } from './token.js';
 
 describe('participation tokens', () => {
@@ -54,5 +54,31 @@ describe('link scanners', () => {
     expect(isScanner('GET', undefined)).toBe(true);
     expect(isScanner('GET', 'Mozilla/5.0 (compatible; Mimecast)')).toBe(true);
     expect(isScanner('GET', 'Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X) Safari/605.1.15')).toBe(false);
+  });
+});
+
+describe('pacing inside a batch and quiet hours by country', () => {
+  const t0 = new Date('2026-12-29T10:00:00Z');
+  it('splits a batch into parts minutes apart, and leaves it whole without pacing', () => {
+    expect(batchParts(50, { dripSize: 20, dripEveryMinutes: 5 }, t0).map((x) => [x.size, x.at.toISOString()])).toEqual([
+      [20, '2026-12-29T10:00:00.000Z'],
+      [20, '2026-12-29T10:05:00.000Z'],
+      [10, '2026-12-29T10:10:00.000Z'],
+    ]);
+    expect(batchParts(50, { dripSize: null, dripEveryMinutes: null }, t0)).toHaveLength(1);
+    expect(batchParts(20, { dripSize: 20, dripEveryMinutes: 5 }, t0)).toHaveLength(1);
+  });
+  it("uses the country's own zone only when asked, a chosen zone first", () => {
+    const p = { timezone: 'UTC', quietStartHour: 21, quietEndHour: 8 };
+    const usual = { IN: 'Asia/Kolkata', US: 'America/New_York' };
+    expect(timesFor(p, 'IN', usual).timezone).toBe('UTC');
+    const by = { ...p, quietHoursBy: 'country', marketTimezones: { US: 'America/Los_Angeles' } };
+    expect(timesFor(by, 'IN', usual).timezone).toBe('Asia/Kolkata');
+    expect(timesFor(by, 'US', usual).timezone).toBe('America/Los_Angeles');
+    expect(timesFor(by, 'ZZ', usual).timezone).toBe('UTC');
+    // 16:00 UTC is 21:30 in India (quiet) and 16:00 in UTC (not quiet).
+    const at = new Date('2026-12-29T16:00:00Z');
+    expect(inQuietHours(timesFor(by, 'IN', usual), at)).toBe(true);
+    expect(inQuietHours(p, at)).toBe(false);
   });
 });

@@ -520,6 +520,13 @@ export const executionPolicies = pgTable('execution_policies', {
   speederPercent: integer('speeder_percent'),
   /** Automatic mode stops proposing and asks a person when more than this share of a batch is refused. */
   escalateRefusalPercent: integer('escalate_refusal_percent').notNull(),
+  /** Sending inside a batch: this many at a time, every dripEveryMinutes. Null: the whole batch at once. */
+  dripSize: integer('drip_size'),
+  dripEveryMinutes: integer('drip_every_minutes'),
+  /** Quiet hours by the policy's time zone (project) or each country's own (country). */
+  quietHoursBy: text('quiet_hours_by').notNull().default('project'),
+  /** Country code to time zone, for countries with more than one or to change the usual one. */
+  marketTimezones: jsonb('market_timezones').notNull().default({}),
   /** Set when automatic mode escalated; it sends nothing new until a person saves the policy again. */
   escalatedAt: timestamp('escalated_at', { withTimezone: true }),
   escalationReason: text('escalation_reason'),
@@ -1127,4 +1134,109 @@ export const autopilotActions = pgTable(
     at: timestamp('at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index('autopilot_actions_project').on(t.tenantId, t.projectId, t.at.desc())],
+);
+
+/**
+ * A SampTrek Marketplace launch ("sample request", `GET /sample-requests`): the audience a SampTrek user built, the
+ * markets and every planned wave (batch sizes per market). Supply360 matches its panel attributes to MADP, puts the
+ * audience on the project's quota cells and raises the cells' targets as SampTrek releases each wave.
+ */
+export const sampleRequests = pgTable(
+  'sample_requests',
+  {
+    id: id(),
+    tenantId: tenantId(),
+    connectionId: uuid('connection_id')
+      .notNull()
+      .references(() => sourceConnections.id, { onDelete: 'restrict' }),
+    /** SR-<project code>-01, unique per SampTrek organisation. */
+    code: text('code').notNull(),
+    sourceProjectCode: text('source_project_code').notNull(),
+    /** The Supply360 project once SampTrek's project is imported. */
+    projectId: uuid('project_id').references(() => projects.id, { onDelete: 'set null' }),
+    /** At SampTrek: OPEN, CANCELLED or COMPLETED. */
+    sourceStatus: text('source_status').notNull(),
+    launchType: text('launch_type').notNull(),
+    /** SampTrek's audience: { key, segment, name }. */
+    audience: jsonb('audience').notNull(),
+    /** [{ panel, key, name, values[], quota, targets, min, max }]: panel keys and saved values as the panels store them. */
+    attributes: jsonb('attributes').notNull(),
+    /** [{ countryCode, completes, released, loi, ir, cpi, currency }] */
+    markets: jsonb('markets').notNull(),
+    /** [{ wave, released, releasedAt, markets: [{ countryCode, completes }] }]: every wave exactly as planned at SampTrek. */
+    plan: jsonb('plan').notNull(),
+    /** Waves SampTrek has released. */
+    released: integer('released').notNull().default(0),
+    /** Waves Supply360 has put on the project's cells. */
+    applied: integer('applied').notNull().default(0),
+    /** Completes per market put on the cells so far: { US: 40 }. */
+    appliedCompletes: jsonb('applied_completes').notNull().default({}),
+    appliedBy: text('applied_by'),
+    appliedAt: timestamp('applied_at', { withTimezone: true }),
+    /** Why the last automatic step did not go ahead (plain words), or null. */
+    blocked: text('blocked'),
+    contentHash: text('content_hash').notNull(),
+    sourceUpdatedAt: timestamp('source_updated_at', { withTimezone: true }).notNull(),
+    receivedAt: createdAt(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('sample_requests_code').on(t.tenantId, t.connectionId, t.code),
+    index('sample_requests_project').on(t.projectId),
+  ],
+);
+
+/**
+ * How one panel attribute of SampTrek's catalogue matches a MADP attribute: the MADP key and, for each saved value,
+ * the MADP values it stands for. `matchedBy` is `auto` (same name and values, found by Supply360) or `person`.
+ */
+export const attributeMatches = pgTable(
+  'attribute_matches',
+  {
+    id: id(),
+    tenantId: tenantId(),
+    panel: text('panel').notNull(),
+    sourceKey: text('source_key').notNull(),
+    madpKey: text('madp_key').notNull(),
+    values: jsonb('values').notNull(),
+    matchedBy: text('matched_by').notNull(),
+    updatedBy: uuid('updated_by'),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('attribute_matches_key').on(t.tenantId, t.panel, t.sourceKey)],
+);
+
+/**
+ * A member's question about a survey, sent by MADP from a support ticket the member raised on their panel (29 Dec
+ * 2026). No name, e-mail or phone: the invitation tells Supply360 the project and country. A person tells the client
+ * and answers; MADP keeps the answer as a draft for its support team to send.
+ */
+export const surveyQuestions = pgTable(
+  'survey_questions',
+  {
+    id: id(),
+    tenantId: tenantId(),
+    connectionId: uuid('connection_id').notNull(),
+    madpQuestionId: text('madp_question_id').notNull(),
+    madpInvitationId: text('madp_invitation_id').notNull(),
+    invitationId: uuid('invitation_id').references(() => invitations.id, { onDelete: 'set null' }),
+    projectId: uuid('project_id').references(() => projects.id, { onDelete: 'cascade' }),
+    countryCode: text('country_code'),
+    panel: text('panel').notNull(),
+    question: text('question').notNull(),
+    askedAt: timestamp('asked_at', { withTimezone: true }).notNull(),
+    /** new | client_told | answered */
+    status: text('status').notNull().default('new'),
+    clientNote: text('client_note'),
+    clientToldBy: uuid('client_told_by'),
+    clientToldAt: timestamp('client_told_at', { withTimezone: true }),
+    answer: text('answer'),
+    answeredBy: uuid('answered_by'),
+    answeredAt: timestamp('answered_at', { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex('survey_questions_madp').on(t.tenantId, t.madpQuestionId),
+    index('survey_questions_status').on(t.tenantId, t.status, t.askedAt.desc()),
+  ],
 );

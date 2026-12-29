@@ -67,6 +67,9 @@ describe('lifecycle', () => {
     expect(marketDispatchAllowed(p, { sourceStatus: 'LIVE', vendorLinkStatus: 'PAUSED', entryUrl: 'x' })).toBe(false);
     expect(marketDispatchAllowed(p, { sourceStatus: 'LIVE', vendorLinkStatus: 'ACTIVE', entryUrl: null })).toBe(false);
     expect(marketDispatchAllowed(p, { sourceStatus: 'LIVE', vendorLinkStatus: 'ACTIVE', entryUrl: 'x' })).toBe(true);
+    // A country put on hold, paused or closed at SampTrek stops sending there at once; other countries go on.
+    for (const s of ['HOLD', 'PAUSED', 'CLOSED', 'TEST'])
+      expect(marketDispatchAllowed(p, { sourceStatus: s, vendorLinkStatus: 'ACTIVE', entryUrl: 'x' })).toBe(false);
   });
   const all: Permission[] = ['projects.manage', 'execution.approve', 'execution.control'];
   it('enforces from-states, source status, checks and permissions', () => {
@@ -199,6 +202,11 @@ describe('LIVE adapter against a local stub of the documented SampTrek API', () 
         );
       }
       if (req.url === `/api/v1/public/projects/${p!.id}`) return res.end(JSON.stringify(p));
+      if (req.url === `/api/v1/public/projects/${p!.id}?vendor=S360`) {
+        const withLink = structuredClone(p!);
+        withLink.markets[0]!.vendorLinks[0]!.entryLink = 'https://samptrek.example/s/LIVE1?uid=[UID]';
+        return res.end(JSON.stringify(withLink));
+      }
       if (req.url === '/api/v1/public/projects/slow') return void setTimeout(() => res.end('{}'), 500);
       res.statusCode = 404;
       res.end('{}');
@@ -215,6 +223,12 @@ describe('LIVE adapter against a local stub of the documented SampTrek API', () 
     expect(seen.at(-1)!.url).toContain('updatedSince=2026-01-01T00%3A00%3A00.000Z');
     expect((await a.getProject('fx-prj-10001'))!.markets).toHaveLength(2);
     expect(await a.getProject('missing')).toBeNull();
+  });
+  it("asks for Supply360's own live entry link by its vendor code", async () => {
+    const a = new LiveSampTrek(base, `pjx_${'a'.repeat(32)}`, fetch, 10_000, 'S360');
+    const p = (await a.getProject('fx-prj-10001'))!;
+    expect(seen.at(-1)!.url).toBe('/api/v1/public/projects/fx-prj-10001?vendor=S360');
+    expect(p.markets[0]!.vendorLinks[0]!.entryLink).toBe('https://samptrek.example/s/LIVE1?uid=[UID]');
   });
   it('reports a rejected key as permanent and a timeout as retryable', async () => {
     await expect(new LiveSampTrek(base, `pjx_${'b'.repeat(32)}`).listProjects({})).rejects.toMatchObject({

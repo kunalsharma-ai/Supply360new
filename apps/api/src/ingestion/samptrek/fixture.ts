@@ -1,6 +1,6 @@
 import type { SourceSession } from './types.js';
 import type { ProjectSource } from '../adapter.js';
-import { StProject, StQuotas, type StClient, type StListItem } from './types.js';
+import { StProject, StQuotas, StSampleRequest, type StClient, type StListItem } from './types.js';
 
 /**
  * FIXTURE mode: labelled sample projects shaped exactly like SampTrek's public API, used until a live key is
@@ -295,6 +295,12 @@ export class FixtureSampTrek implements ProjectSource {
     return LOGOS[id] ? Buffer.from(LOGOS[id]) : null;
   }
 
+  async listSampleRequests(q: { updatedSince?: Date }) {
+    return fixtureSampleRequests(this.connectionId)
+      .filter((r) => !q.updatedSince || new Date(r.updatedAt) >= q.updatedSince)
+      .map((r) => structuredClone(r));
+  }
+
   async getSessions(ref: string, vendorCode: string, since?: Date) {
     const p = await this.getProject(ref);
     if (!p) return null;
@@ -303,4 +309,68 @@ export class FixtureSampTrek implements ProjectSource {
       .filter((x) => !since || (x.outcomeAt && new Date(x.outcomeAt) >= since))
       .map(({ projectCode: _p, vendorCode: _v, ...s }) => ({ ...s }));
   }
+}
+
+/**
+ * A FIXTURE SampTrek Marketplace launch on PRX10002 (Germany, 300 completes) in five batches of the sizes the
+ * SampTrek user typed. Three attributes: two have the same name and values in the FIXTURE MADP (gender, education),
+ * one does not (pet owned), so both automatic and manual matching show.
+ */
+export function fixtureSampleRequestList(): StSampleRequest[] {
+  const sizes = [40, 80, 60, 70, 50];
+  return [
+    StSampleRequest.parse({
+      code: 'SR-PRX10002-01',
+      status: 'OPEN',
+      type: 'batch',
+      softPct: null,
+      batches: sizes.length,
+      released: 1,
+      updatedAt: iso(-1),
+      project: { projectCode: 'PRX10002', title: 'Survey PRX10002' },
+      audience: { key: 'cons', segment: 'consumer', name: 'Consumers' },
+      attributes: [
+        { panel: 't2o', key: 'gender', name: 'Gender', values: ['Male', 'Female'], quota: 'target' },
+        {
+          panel: 't2o',
+          key: 'education',
+          name: 'Education level',
+          values: ['Bachelor', 'Postgraduate'],
+          quota: 'target',
+        },
+        { panel: 't2o', key: 'pet16', name: 'Pet owned', values: ['Dog', 'Cat'], quota: 'target' },
+      ],
+      markets: [{ countryCode: 'DE', completes: 300, released: 40, loi: 18, ir: 22, cpi: 6.4, currency: 'USD' }],
+      plan: sizes.map((n, i) => ({
+        wave: i + 1,
+        released: i === 0,
+        releasedAt: i === 0 ? iso(-1) : null,
+        markets: [{ countryCode: 'DE', completes: n }],
+      })),
+    }),
+  ];
+}
+
+const requestStores = new Map<string, StSampleRequest[]>();
+/** The mutable sample requests behind one connection, so a test or demo can release the next batch like SampTrek. */
+export function fixtureSampleRequests(connectionId: string) {
+  let s = requestStores.get(connectionId);
+  if (!s) requestStores.set(connectionId, (s = fixtureSampleRequestList()));
+  return s;
+}
+
+/** Plays a SampTrek user releasing the next wave (or stopping the request). */
+export function fixtureRelease(connectionId: string, code: string, stop = false) {
+  const r = fixtureSampleRequests(connectionId).find((x) => x.code === code);
+  if (!r) return null;
+  if (stop) r.status = 'CANCELLED';
+  else if (r.plan && r.released < r.plan.length) {
+    const w = r.plan[r.released]!;
+    w.released = true;
+    w.releasedAt = new Date().toISOString();
+    r.released++;
+    for (const m of r.markets) m.released += w.markets.find((x) => x.countryCode === m.countryCode)?.completes ?? 0;
+  }
+  r.updatedAt = new Date().toISOString();
+  return r;
 }

@@ -15,6 +15,7 @@ import { api } from '@/lib/api';
 import { fmtN } from '@/lib/audience';
 import { hh, type BatchRow, type ProjectExecution } from '@/lib/execution';
 import { BatchesTable } from './batches-table';
+import { InvitedPeople } from './invited-people';
 import { errMsg, useBatchActions } from './use-batch-actions';
 
 export function useProjectExecution(id: string | null) {
@@ -241,6 +242,7 @@ export function InvitationsView() {
               <Empty title="No batches yet" />
             )}
           </Card>
+          <InvitedPeople projectId={d.projectId} />
         </div>
       )}
       {dialog}

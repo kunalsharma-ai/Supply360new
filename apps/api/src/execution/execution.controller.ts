@@ -1,5 +1,13 @@
-import { Body, Controller, Get, HttpCode, Inject, Param, ParseUUIDPipe, Post, Put } from '@nestjs/common';
-import { BatchCreate, BatchDecision, ExecutionPolicyUpdate, KillSwitch } from '@s360/contracts';
+import { Body, Controller, Get, HttpCode, Inject, Param, ParseUUIDPipe, Post, Put, Query } from '@nestjs/common';
+import {
+  BatchCreate,
+  BatchDecision,
+  ExecutionPolicyUpdate,
+  AutoRemindersUpdate,
+  FollowUpRequest,
+  InvitedQuery,
+  KillSwitch,
+} from '@s360/contracts';
 import { tenants, type Db } from '@s360/db';
 import { eq } from 'drizzle-orm';
 import type { RequestContext } from '../common/context.js';
@@ -11,6 +19,7 @@ import { DB } from '../db/db.module.js';
 import { FieldworkService } from '../fieldwork/fieldwork.service.js';
 import { batchView, ExecutionService, policyView } from './execution.service.js';
 import { AutopilotService } from '../autopilot/autopilot.service.js';
+import { FollowUpService } from './follow-up.service.js';
 
 @Controller()
 export class ExecutionController {
@@ -20,6 +29,7 @@ export class ExecutionController {
     private readonly exec: ExecutionService,
     private readonly fieldwork: FieldworkService,
     private readonly autopilot: AutopilotService,
+    private readonly followUps: FollowUpService,
   ) {}
 
   /** Policy, today's count against the daily maximum, cells with people left to invite, batches and totals. */
@@ -83,6 +93,40 @@ export class ExecutionController {
   @RequirePermissions('projects.read')
   batches(@Ctx() ctx: RequestContext) {
     return this.exec.batches(ctx);
+  }
+
+  /** Everyone the survey went to, by country; by default only people who have not opened it yet. */
+  @Get('projects/:id/invited')
+  @RequirePermissions('projects.read')
+  invited(
+    @Ctx() ctx: RequestContext,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query(new ZodPipe(InvitedQuery)) q: InvitedQuery,
+  ) {
+    return this.followUps.list(ctx, id, q);
+  }
+
+  /** A reminder through MADP now, to the chosen people or everyone waiting in a country. */
+  /** Automatic follow-up: when reminders go by themselves, for new and (by default) already invited people. */
+  @Put('projects/:id/invited/auto-reminders')
+  @RequirePermissions('automation.manage')
+  autoReminders(
+    @Ctx() ctx: RequestContext,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodPipe(AutoRemindersUpdate)) body: AutoRemindersUpdate,
+  ) {
+    return this.followUps.setAutoReminders(ctx, id, body);
+  }
+
+  @Post('projects/:id/invited/follow-up')
+  @HttpCode(200)
+  @RequirePermissions('invitations.dispatch')
+  followUp(
+    @Ctx() ctx: RequestContext,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodPipe(FollowUpRequest)) body: FollowUpRequest,
+  ) {
+    return this.followUps.followUp(ctx, id, body);
   }
 
   @Get('execution/reminders')

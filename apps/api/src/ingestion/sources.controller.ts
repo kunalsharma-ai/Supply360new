@@ -12,11 +12,12 @@ import { ZodPipe } from '../common/zod.pipe.js';
 import { ENV, type Env } from '../config.js';
 import { DB } from '../db/db.module.js';
 import { IngestionService, keyContext, secretContext, type Connection } from './ingestion.service.js';
-import { fixtureStore } from './samptrek/fixture.js';
+import { fixtureRelease, fixtureStore } from './samptrek/fixture.js';
 import { signSampTrek } from './signature.js';
 
 const SyncBody = z.object({ full: z.boolean().default(false) });
 const EnableBody = z.object({ enabled: z.boolean() });
+const SimulateRequestBody = z.object({ code: z.string().min(1).max(80), action: z.enum(['release', 'stop']) });
 const SimulateBody = z.object({ projectCode: z.string().regex(/^[A-Z0-9-]{3,40}$/), status: SampTrekProjectStatus });
 const Page = z.object({
   cursor: z.string().max(200).optional(),
@@ -46,7 +47,7 @@ export class SourcesController {
       vendorCode: c.vendorCode,
       enabled: c.enabled,
       webhookUrl: `${base}${webhookPath(tenantSlug, c.id)}`,
-      webhookEvents: ['project.status_changed'],
+      webhookEvents: ['project.status_changed', 'country.status_changed'],
       callbackUrlTemplate: `${base}/api/v1/s2s/samptrek/${tenantSlug}/${c.id}?uid={uid}&status={status}`,
       hasCallbackSecret: !!c.callbackSecretSealed || c.mode === 'fixture',
       pollCheckpoint: c.pollCheckpoint?.toISOString() ?? null,
@@ -219,6 +220,27 @@ export class SourcesController {
       Buffer.from(envelope),
       ctx.correlationId,
     );
+  }
+
+  /**
+   * FIXTURE only, never in production: play a SampTrek user releasing the next batch of a Marketplace sample request
+   * (or stopping it), then sync, so Supply360's reaction can be seen end to end.
+   */
+  @Post(':id/fixture/sample-request')
+  @HttpCode(200)
+  @RequirePermissions('integrations.manage')
+  async simulateRequest(
+    @Ctx() ctx: RequestContext,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodPipe(SimulateRequestBody)) body: z.infer<typeof SimulateRequestBody>,
+  ) {
+    const c = await this.load(ctx, id);
+    if (c.mode !== 'fixture' || this.env.NODE_ENV === 'production') {
+      throw problem.forbidden('fixture_only', 'Simulation works on FIXTURE connections outside production only');
+    }
+    if (!fixtureRelease(c.id, body.code, body.action === 'stop'))
+      throw problem.notFound('No such FIXTURE sample request');
+    return this.ingestion.sync(c, false, ctx.correlationId);
   }
 
   @Get('events')

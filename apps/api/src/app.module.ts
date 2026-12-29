@@ -23,6 +23,8 @@ import { SourcesController } from './ingestion/sources.controller.js';
 import { WebhookController } from './ingestion/webhook.controller.js';
 import { ExecutionController } from './execution/execution.controller.js';
 import { ExecutionService } from './execution/execution.service.js';
+import { FollowUpService } from './execution/follow-up.service.js';
+import { SurveyQuestionsController, SurveyQuestionsService } from './questions/survey-questions.js';
 import { RouterController } from './execution/router.controller.js';
 import { DispatchScheduler } from './execution/scheduler.js';
 import { FieldworkController } from './fieldwork/fieldwork.controller.js';
@@ -49,6 +51,8 @@ import { SetupController } from './setup/setup.controller.js';
 import { AlertsController } from './alerts/alerts.controller.js';
 import { AlertsService } from './alerts/alerts.service.js';
 import { SetupService } from './setup/setup.service.js';
+import { SampleRequestsController } from './marketplace/sample-requests.controller.js';
+import { SampleRequestsService } from './marketplace/sample-requests.service.js';
 import { ClientsController } from './clients/clients.controller.js';
 import { QuickController } from './quick/quick.controller.js';
 import { QuickService } from './quick/quick.service.js';
@@ -66,6 +70,7 @@ export class AppModule {
         { module: DbModule, providers: [{ provide: ENV, useValue: env }], exports: [ENV] },
       ],
       providers: [
+        SampleRequestsService,
         SampIntelService,
         IntelligenceService,
         ReportsService,
@@ -82,6 +87,8 @@ export class AppModule {
         AudienceService,
         SourcePoller,
         ExecutionService,
+        FollowUpService,
+        SurveyQuestionsService,
         DispatchScheduler,
         FieldworkService,
         RecontactService,
@@ -93,6 +100,8 @@ export class AppModule {
       ],
       exports: [ENV],
       controllers: [
+        SampleRequestsController,
+        SurveyQuestionsController,
         SampIntelController,
         IntelligenceController,
         ReportsController,
