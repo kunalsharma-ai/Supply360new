@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { describeCriteria, unfinished, valueLabel, type Attribute } from './audience.js';
+import { describeCriteria, pickable, unfinished, valueLabel, type Attribute } from './audience.js';
 
 const status: Attribute = {
   key: 'b2b.employment_status',
@@ -36,6 +36,21 @@ describe('attribute values', () => {
   });
   it('describes saved criteria in the same words', () => {
     const c = { panels: ['t2o' as const], attributes: [{ key: status.key, values: ['7', 'full_time'] }] };
-    expect(describeCriteria(c, [status])).toBe('t2o · Employment status: Self-employed or full time');
+    expect(describeCriteria(c, [status])).toBe('Turn2Opinion · Employment status: Self-employed or full time');
+  });
+  it('offers attributes by topic, the fitting one first, and sets aside those nobody can match', () => {
+    const a = (key: string, label: string, approvedMappings?: number): Attribute => ({
+      key,
+      label,
+      sensitivity: 'standard',
+      approvedMappings,
+    });
+    const all = [a('demographics.gender', 'Gender'), a('hcp.specialty', 'Medical specialty', 2), a('b2b.x', 'Role', 0)];
+    const p = pickable(all, { categories: ['healthcare_professional'] });
+    expect(p.groups.map((g) => g.title)).toEqual(['Healthcare work', 'About the person']);
+    expect(p.waiting.map((x) => x.label)).toEqual(['Role']);
+    expect(pickable(all, {}, 'gen').groups.flatMap((g) => g.items.map((x) => x.label))).toEqual(['Gender']);
+    const used = { attributes: [{ key: 'demographics.gender', values: [] }] };
+    expect(pickable(all, used).groups.map((g) => g.title)).toEqual(['Healthcare work']);
   });
 });

@@ -1,11 +1,12 @@
 'use client';
-import type { AudienceCriteria, CellMapping } from '@s360/contracts';
+import type { AudienceCriteria, CellMapping, QuickPlanCell } from '@s360/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Calculator, CircleCheck, CircleDashed, Link2, UserPlus, Users } from 'lucide-react';
+import { Calculator, CircleCheck, CircleDashed, Info, Sparkles, UserPlus, Users } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { PageHeader } from '@/components/page-header';
+import { errMsg, QuickDialog, usePlan } from '@/components/quick/quick-dialog';
 import { useCan } from '@/components/session';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -13,7 +14,7 @@ import { Card, CardBody, CardHeader } from '@/components/ui/card';
 import { Dialog } from '@/components/ui/dialog';
 import { Input, Label } from '@/components/ui/input';
 import { Empty, ErrorState, Loading, NoPermission } from '@/components/ui/states';
-import { api, ApiError } from '@/lib/api';
+import { api } from '@/lib/api';
 import {
   cellLabel,
   describeConditions,
@@ -25,22 +26,22 @@ import {
   type ProjectQuotas,
   type QuotaCell,
 } from '@/lib/audience';
-import { fmtTime } from '@/lib/ingestion';
+import { countryName, fmtTime } from '@/lib/ingestion';
 import { CountsView } from './counts-view';
 import { CriteriaBuilder } from './criteria-builder';
 import { ProjectPicker, useProjectParam } from './project-picker';
-
-const errMsg = (e: unknown) => (e instanceof ApiError ? (e.problem.detail ?? e.message) : 'Request failed');
 
 export function QuotasView() {
   const canRead = useCan('projects.read');
   const canMap = useCan('quotas.manage');
   const canSelect = useCan('audience.select');
   const canCount = useCan('audience.read');
+  const canAllocate = useCan('allocation.manage');
   const qc = useQueryClient();
   const { id, items, list, select } = useProjectParam();
   const [mapping, setMapping] = useState<QuotaCell | null>(null);
   const [reserving, setReserving] = useState<QuotaCell | null>(null);
+  const [quick, setQuick] = useState(false);
   const [releasing, setReleasing] = useState<string | null>(null);
 
   const q = useQuery({
@@ -58,7 +59,15 @@ export function QuotasView() {
     void qc.invalidateQueries({ queryKey: ['quotas', id] });
     void qc.invalidateQueries({ queryKey: ['project', id] });
     void qc.invalidateQueries({ queryKey: ['selections'] });
+    void qc.invalidateQueries({ queryKey: ['quick-setup', id] });
   };
+  const open = q.data?.cells.filter((c) => c.isOpen && !c.removed) ?? [];
+  const todo = open.filter((c) => !c.criteria || !c.inviteCap || !c.held);
+  // What SampTrek already says about each quota, so nobody has to pick it again.
+  const plan = usePlan(id, canCount && !!q.data?.source && open.some((c) => !c.criteria));
+  const suggested = (cellId: string) => plan.data?.cells.find((c) => c.id === cellId && !c.chosen);
+  const canQuick = canMap && canAllocate && canSelect && !!q.data?.source;
+  const stopped = ['closed', 'source_hold'].includes(q.data?.lifecycle ?? '');
   const release = useMutation({
     mutationFn: ({ rid, reason }: { rid: string; reason: string }) =>
       api<{ released: number }>(`/projects/${id}/reservations/${rid}/release`, { method: 'POST', body: { reason } }),
@@ -78,11 +87,11 @@ export function QuotasView() {
     <>
       <PageHeader
         title="Quota Management"
-        description="SampTrek's quota cells for Supply360's markets, each mapped to MADP criteria, with people held per cell. A cell never holds more than its cap, however many requests arrive at once."
+        description="For each quota the client set: who should answer, and how many people are held for it. Holding only sets people aside for this project; nobody is contacted."
         actions={
           id && (
             <Button asChild variant="secondary">
-              <Link href={`/allocation?project=${id}`}>Allocation and caps</Link>
+              <Link href={`/allocation?project=${id}`}>Change limits</Link>
             </Button>
           )
         }
@@ -97,7 +106,7 @@ export function QuotasView() {
         ) : (
           data && (
             <Link href="/integrations/madp" className="pb-2 text-xs text-accent underline underline-offset-2">
-              Connect MADP to map and reserve
+              Connect MADP to choose an audience
             </Link>
           )
         )}
@@ -114,29 +123,32 @@ export function QuotasView() {
         )
       ) : (
         <div className="space-y-6">
-          <div className="grid gap-3 md:grid-cols-2">
-            {data.checks.map((c) => (
-              <div
-                key={c.key}
-                className="flex items-start gap-2 rounded-lg border border-border bg-surface p-3 text-sm"
-              >
-                {c.ok ? (
-                  <CircleCheck className="mt-0.5 size-4 text-success" aria-label="Passed" />
-                ) : (
-                  <CircleDashed className="mt-0.5 size-4 text-warning" aria-label="Not yet" />
-                )}
-                <div>
-                  <p>{c.label}</p>
-                  {c.detail && <p className="text-xs text-muted">{c.detail}</p>}
-                </div>
-              </div>
-            ))}
-          </div>
           <Card>
-            <CardHeader
-              title={`${data.projectCode} · ${data.name}`}
-              description="Conditions are SampTrek's own; Supply360 only sees question and option ids."
-            />
+            <CardBody className="flex flex-wrap items-center justify-between gap-4">
+              <ul className="space-y-2 text-sm">
+                {data.checks.map((c) => (
+                  <li key={c.key} className="flex items-start gap-2">
+                    {c.ok ? (
+                      <CircleCheck className="mt-0.5 size-4 shrink-0 text-success" aria-label="Done" />
+                    ) : (
+                      <CircleDashed className="mt-0.5 size-4 shrink-0 text-warning" aria-label="Not yet" />
+                    )}
+                    <span>
+                      {c.label}
+                      {c.detail && <span className="block text-xs text-muted">{c.detail}</span>}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              {todo.length > 0 && canQuick && !stopped && (
+                <Button variant="primary" size="lg" onClick={() => setQuick(true)}>
+                  <Sparkles /> Set it up for me
+                </Button>
+              )}
+            </CardBody>
+          </Card>
+          <Card>
+            <CardHeader title={`${data.projectCode} · ${data.name}`} description="One row per quota from SampTrek." />
             {!data.cells.length ? (
               <Empty title="No quota cells">
                 Supply360 is not a vendor in any market of this project, or the sync has not run.
@@ -146,11 +158,11 @@ export function QuotasView() {
                 <table className="w-full text-sm">
                   <thead>
                     <tr className="border-b border-border text-left text-xs text-muted">
-                      <th className="px-5 py-3 font-medium">Cell</th>
-                      <th className="px-3 py-3 font-medium">MADP criteria</th>
-                      <th className="px-3 py-3 text-right font-medium">SampTrek</th>
-                      <th className="px-3 py-3 text-right font-medium">Supply360 needs</th>
-                      <th className="px-3 py-3 text-right font-medium">Held / cap</th>
+                      <th className="px-5 py-3 font-medium">Quota</th>
+                      <th className="px-3 py-3 font-medium">Who should answer</th>
+                      <th className="px-3 py-3 text-right font-medium">Done, all vendors</th>
+                      <th className="px-3 py-3 text-right font-medium">We need</th>
+                      <th className="px-3 py-3 text-right font-medium">People held</th>
                       <th className="px-5 py-3 text-right font-medium">Actions</th>
                     </tr>
                   </thead>
@@ -171,7 +183,11 @@ export function QuotasView() {
                           {c.criteria ? (
                             describeCriteria(c.criteria as AudienceCriteria, attrs)
                           ) : (
-                            <Badge tone="warning">Not mapped</Badge>
+                            <Suggested
+                              s={suggested(c.id)}
+                              loading={plan.isLoading}
+                              text={(x) => describeCriteria(x, attrs)}
+                            />
                           )}
                         </td>
                         <td className="px-3 py-3 text-right tabular-nums">
@@ -179,30 +195,26 @@ export function QuotasView() {
                         </td>
                         <td className="px-3 py-3 text-right tabular-nums">{fmtN(c.allocation)}</td>
                         <td className="px-3 py-3 text-right tabular-nums">
-                          {fmtN(c.held)}{' '}
-                          <span className="text-muted">/ {c.inviteCap ? fmtN(c.inviteCap) : 'no cap'}</span>
+                          {fmtN(c.held)} <span className="text-muted">/ {fmtN(c.inviteCap || c.suggestedCap)}</span>
                         </td>
                         <td className="px-5 py-3">
                           <div className="flex justify-end gap-1">
                             {canMap && !c.removed && (
-                              <Button size="sm" variant="ghost" onClick={() => setMapping(c)} disabled={!data.source}>
-                                <Link2 /> Map
-                              </Button>
-                            )}
-                            {canSelect && !c.removed && c.isOpen && (
                               <Button
                                 size="sm"
-                                onClick={() => setReserving(c)}
-                                disabled={!c.criteria || !c.inviteCap || c.held >= (c.inviteCap ?? 0)}
+                                variant="ghost"
+                                onClick={() => setMapping(c)}
+                                disabled={!data.source || plan.isLoading || c.held > 0}
                                 title={
-                                  !c.criteria
-                                    ? 'Map the cell first'
-                                    : !c.inviteCap
-                                      ? 'Set a cap in Allocation'
-                                      : undefined
+                                  c.held > 0 ? 'Release the held people first, then change who answers' : undefined
                                 }
                               >
-                                <UserPlus /> Reserve
+                                <Users /> {c.criteria ? 'Change' : 'Choose'}
+                              </Button>
+                            )}
+                            {canSelect && !c.removed && c.isOpen && !!c.criteria && !!c.inviteCap && (
+                              <Button size="sm" onClick={() => setReserving(c)} disabled={c.held >= c.inviteCap}>
+                                <UserPlus /> Hold people
                               </Button>
                             )}
                           </div>
@@ -216,11 +228,11 @@ export function QuotasView() {
           </Card>
           <Card>
             <CardHeader
-              title="Reservations"
-              description="Held in MADP for this project. Holds end on their own when they expire."
+              title="Held people"
+              description="Set aside in MADP for this project only. They are freed on their own on the date shown."
             />
             {!data.reservations.length ? (
-              <Empty title="Nothing reserved yet" />
+              <Empty title="Nobody held yet" />
             ) : (
               <ul className="divide-y divide-border">
                 {data.reservations.map((r) => {
@@ -254,7 +266,23 @@ export function QuotasView() {
         </div>
       )}
       {mapping && id && (
-        <MapDialog cell={mapping} projectId={id} attrs={attrs} onClose={() => setMapping(null)} onSaved={refresh} />
+        <MapDialog
+          cell={mapping}
+          suggestion={suggested(mapping.id)}
+          projectId={id}
+          attrs={attrs}
+          onClose={() => setMapping(null)}
+          onSaved={refresh}
+        />
+      )}
+      {quick && id && data && (
+        <QuickDialog
+          projectId={id}
+          projectName={data.name}
+          launch={false}
+          onClose={() => setQuick(false)}
+          onDone={refresh}
+        />
       )}
       {reserving && id && (
         <ReserveDialog cell={reserving} projectId={id} onClose={() => setReserving(null)} onDone={refresh} />
@@ -283,21 +311,41 @@ export function QuotasView() {
   );
 }
 
+function Suggested({
+  s,
+  loading,
+  text,
+}: {
+  s: QuickPlanCell | undefined;
+  loading: boolean;
+  text: (c: AudienceCriteria) => string;
+}) {
+  if (!s) return <Badge tone="warning">{loading ? 'Looking it up' : 'Not chosen yet'}</Badge>;
+  return (
+    <>
+      <Badge tone="accent">Suggested</Badge>
+      <p className="mt-1">{text(s.criteria)}</p>
+    </>
+  );
+}
+
 function MapDialog({
   cell,
+  suggestion,
   projectId,
   attrs,
   onClose,
   onSaved,
 }: {
   cell: QuotaCell;
+  suggestion: QuickPlanCell | undefined;
   projectId: string;
   attrs: Catalogue['attributes'];
   onClose: () => void;
   onSaved: () => void;
 }) {
   const [criteria, setCriteria] = useState<AudienceCriteria>(
-    (cell.criteria as AudienceCriteria) ?? { panels: ['t2o'] },
+    (cell.criteria as AudienceCriteria) ?? suggestion?.criteria ?? { panels: ['t2o'] },
   );
   const feas = useMutation({
     mutationFn: (criteria: AudienceCriteria) =>
@@ -311,7 +359,7 @@ function MapDialog({
         body: { criteria: { ...criteria, panels: criteria.panels ?? [] } } satisfies CellMapping,
       }),
     onSuccess: () => {
-      toast.success(`Mapped ${cellLabel(cell)}`);
+      toast.success(`Audience saved for ${cellLabel(cell)}`);
       onSaved();
       onClose();
     },
@@ -323,15 +371,28 @@ function MapDialog({
       open
       size="lg"
       onOpenChange={(o) => !o && onClose()}
-      title={`Map ${cellLabel(cell)}`}
-      description={`SampTrek: ${describeConditions(cell.conditions)}. Supply360 adds the market country (${cell.countryCode}).`}
+      title={`Who should answer: ${cellLabel(cell)}`}
+      description={`Quota from SampTrek: ${describeConditions(cell.conditions)}. Only people in ${countryName(cell.countryCode)} are used.`}
     >
       <div className="max-h-[70vh] space-y-4 overflow-y-auto pr-2">
+        {!cell.criteria && suggestion?.basis && (
+          <div className="rounded-lg border border-accent/30 bg-accent/10 p-3 text-sm">
+            <p className="flex items-center gap-2 font-medium">
+              <Sparkles className="size-4 text-accent" aria-hidden /> Already selected for you
+            </p>
+            <p className="mt-0.5 text-xs text-muted">From SampTrek. {suggestion.basis}</p>
+            {suggestion.notes.map((n) => (
+              <p key={n} className="mt-1 flex items-start gap-1.5 text-xs text-muted">
+                <Info className="mt-px size-3.5 shrink-0" aria-hidden /> {n}
+              </p>
+            ))}
+          </div>
+        )}
         <CriteriaBuilder value={criteria} onChange={setCriteria} attributes={attrs} forCell showCountries={false} />
         {feas.data && (
           <div className="space-y-3 border-t border-border pt-4">
             {JSON.stringify(feas.variables) !== JSON.stringify(criteria) && (
-              <p className="text-xs text-warning">You changed the criteria after this count. Press Count again.</p>
+              <p className="text-xs text-warning">You changed the audience after this count. Count again.</p>
             )}
             <CountsView counts={feas.data} />
           </div>
@@ -342,14 +403,14 @@ function MapDialog({
           <p className="mr-auto text-xs text-warning">Finish or remove first: {blocked.join(', ')}</p>
         )}
         <Button variant="ghost" onClick={() => feas.mutate(criteria)} disabled={feas.isPending || blocked.length > 0}>
-          <Calculator /> Count
+          <Calculator /> Count people
         </Button>
         <Button
           variant="primary"
           onClick={() => save.mutate()}
           disabled={save.isPending || !criteria.panels?.length || blocked.length > 0}
         >
-          Save mapping
+          Save audience
         </Button>
       </div>
     </Dialog>
@@ -389,8 +450,8 @@ function ReserveDialog({
     <Dialog
       open
       onOpenChange={(o) => !o && onClose()}
-      title={`Reserve for ${cellLabel(cell)}`}
-      description={`${fmtN(cell.held)} held of a cap of ${fmtN(cell.inviteCap)}. Room for ${fmtN(room)} more.`}
+      title={`Hold people for ${cellLabel(cell)}`}
+      description={`${fmtN(cell.held)} held, limit ${fmtN(cell.inviteCap)}. Room for ${fmtN(room)} more.`}
     >
       <form
         className="space-y-4"
@@ -424,12 +485,11 @@ function ReserveDialog({
           </div>
         </div>
         <p className="text-xs text-muted">
-          MADP picks eligible people in a stable order and holds them for this project only. Nobody is contacted yet:
-          invitations arrive in Phase 4.
+          MADP picks people who fit and sets them aside for this project only. Nobody is contacted yet.
         </p>
         <div className="flex justify-end">
           <Button type="submit" variant="primary" disabled={run.isPending || count < 1 || count > room}>
-            <UserPlus /> Reserve
+            <UserPlus /> Hold people
           </Button>
         </div>
       </form>

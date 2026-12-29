@@ -1,10 +1,10 @@
 'use client';
 import { AudienceCategory, CATEGORY_LABELS, PANEL_LABELS, PanelCode, type AudienceCriteria } from '@s360/contracts';
-import { Plus, X } from 'lucide-react';
+import { ChevronDown, Plus, Search, X } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { Input, Label, Select } from '@/components/ui/input';
-import { isUnmapped, unfinished, valueLabel, type Attribute } from '@/lib/audience';
+import { Input, Label } from '@/components/ui/input';
+import { isUnmapped, pickable, unfinished, valueLabel, type Attribute } from '@/lib/audience';
 import { cn } from '@/lib/cn';
 
 const chip = (on: boolean) =>
@@ -43,15 +43,17 @@ export function CriteriaBuilder({
   const toggle = <T extends string>(list: T[] | undefined, x: T) =>
     list?.includes(x) ? list.filter((y) => y !== x) : [...(list ?? []), x];
   const filters = value.attributes ?? [];
-  const unused = attributes.filter((a) => !filters.some((f) => f.key === a.key));
-  const ready = unused.filter((a) => !isUnmapped(a));
-  const waiting = unused.filter(isUnmapped);
+  const [picking, setPicking] = useState(false);
+  const [search, setSearch] = useState('');
+  // A cell already has its market's country.
+  const offered = forCell ? attributes.filter((a) => a.key !== 'location.country') : attributes;
+  const { groups, waiting } = pickable(offered, value, search);
 
   return (
     <div className="space-y-4">
       <fieldset>
         <legend className="mb-1.5 text-xs font-medium text-muted">
-          Panels{forCell ? ' (one or more; someone in several panels is invited only once)' : ''}
+          Which panels{forCell ? ' (someone in several panels is invited only once)' : ''}
         </legend>
         <div className="flex flex-wrap gap-1">
           {PanelCode.options.map((p) => (
@@ -72,7 +74,7 @@ export function CriteriaBuilder({
         </div>
       </fieldset>
       <fieldset>
-        <legend className="mb-1.5 text-xs font-medium text-muted">Audience categories (any of)</legend>
+        <legend className="mb-1.5 text-xs font-medium text-muted">Who should answer (any of)</legend>
         <div className="flex flex-wrap gap-1">
           {AudienceCategory.options.map((c) => (
             <button
@@ -114,7 +116,7 @@ export function CriteriaBuilder({
         Verified e-mail only
       </label>
       <div className="space-y-2">
-        <p className="text-xs font-medium text-muted">Attributes (all must match; any value within one)</p>
+        <p className="text-xs font-medium text-muted">Narrow it down (optional; a person must match every line)</p>
         {filters.map((f, i) => {
           const a = attributes.find((x) => x.key === f.key);
           return (
@@ -130,8 +132,11 @@ export function CriteriaBuilder({
                   <X />
                 </Button>
               </div>
+              {!!a?.values?.length && !f.values.length && (
+                <p className="mb-2 text-xs text-warning">Pick at least one.</p>
+              )}
               {a?.values?.length ? (
-                <div className="flex flex-wrap gap-1">
+                <div className="flex max-h-48 flex-wrap gap-1 overflow-y-auto">
                   {a.values.map((v) => (
                     <button
                       type="button"
@@ -140,11 +145,7 @@ export function CriteriaBuilder({
                       className={chip(f.values.includes(v))}
                       onClick={() => {
                         const values = toggle(f.values, v);
-                        set({
-                          attributes: values.length
-                            ? filters.map((x, j) => (j === i ? { ...x, values } : x))
-                            : filters.filter((_, j) => j !== i),
-                        });
+                        set({ attributes: filters.map((x, j) => (j === i ? { ...x, values } : x)) });
                       }}
                     >
                       {valueLabel(a, v)}
@@ -178,38 +179,67 @@ export function CriteriaBuilder({
             </div>
           );
         })}
-        {unused.length > 0 && filters.length < 10 && (
-          <div className="flex items-center gap-2">
-            <Select
-              aria-label="Add an attribute"
-              value=""
-              onChange={(e) => {
-                const a = attributes.find((x) => x.key === e.target.value);
-                if (a)
-                  set({
-                    attributes: [...filters, { key: a.key, values: a.values?.length ? [a.values[0]!] : [] }],
-                  });
-              }}
-            >
-              <option value="">Add an attribute…</option>
-              {ready.map((a) => (
-                <option key={a.key} value={a.key}>
-                  {a.label}
-                </option>
+        {filters.length < 10 &&
+          (picking ? (
+            <div data-testid="attribute-picker" className="space-y-3 rounded-lg border border-border p-3">
+              <div className="flex items-center gap-2">
+                <div className="relative flex-1">
+                  <Search
+                    className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted"
+                    aria-hidden
+                  />
+                  <Input
+                    aria-label="Search attributes"
+                    placeholder="Search, e.g. gender or city"
+                    className="pl-9"
+                    autoFocus
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                  />
+                </div>
+                <Button size="icon" variant="ghost" aria-label="Close the list" onClick={() => setPicking(false)}>
+                  <X />
+                </Button>
+              </div>
+              {groups.map((g) => (
+                <div key={g.title}>
+                  <p className="mb-1.5 text-xs text-muted">{g.title}</p>
+                  <div className="flex flex-wrap gap-1">
+                    {g.items.map((a) => (
+                      <button
+                        type="button"
+                        key={a.key}
+                        className={chip(false)}
+                        onClick={() => {
+                          set({ attributes: [...filters, { key: a.key, values: [] }] });
+                          setPicking(false);
+                          setSearch('');
+                        }}
+                      >
+                        {a.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
               ))}
+              {!groups.length && <p className="text-xs text-muted">Nothing ready to use matches.</p>}
               {waiting.length > 0 && (
-                <optgroup label="Approve on MADP's Mappings page first">
-                  {waiting.map((a) => (
-                    <option key={a.key} value={a.key} disabled>
-                      {a.label}
-                    </option>
-                  ))}
-                </optgroup>
+                <details className="text-xs text-muted">
+                  <summary className="flex cursor-pointer items-center gap-1">
+                    <ChevronDown className="size-3.5" aria-hidden /> {waiting.length} not ready in MADP yet
+                  </summary>
+                  <p className="mt-2">
+                    Nobody can match these until someone approves a question for them on MADP&apos;s Mappings page:{' '}
+                    {waiting.map((a) => a.label).join(', ')}.
+                  </p>
+                </details>
               )}
-            </Select>
-            <Plus className="size-4 text-muted" aria-hidden />
-          </div>
-        )}
+            </div>
+          ) : (
+            <Button size="sm" onClick={() => setPicking(true)} disabled={!attributes.length}>
+              <Plus /> Add an attribute
+            </Button>
+          ))}
       </div>
     </div>
   );

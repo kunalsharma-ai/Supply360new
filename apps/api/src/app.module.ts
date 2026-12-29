@@ -49,6 +49,9 @@ import { SetupController } from './setup/setup.controller.js';
 import { AlertsController } from './alerts/alerts.controller.js';
 import { AlertsService } from './alerts/alerts.service.js';
 import { SetupService } from './setup/setup.service.js';
+import { QuickController } from './quick/quick.controller.js';
+import { QuickService } from './quick/quick.service.js';
+
 @Module({})
 export class AppModule {
   static forRoot(env: Env): DynamicModule {
@@ -68,6 +71,7 @@ export class AppModule {
         CopilotService,
         CopilotAiService,
         SetupService,
+        QuickService,
         AlertsService,
         { provide: ENV, useValue: env },
         AuditService,
@@ -93,6 +97,7 @@ export class AppModule {
         ReportsController,
         CopilotController,
         SetupController,
+        QuickController,
         AlertsController,
         HealthController,
         MetricsController,

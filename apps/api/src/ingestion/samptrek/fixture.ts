@@ -141,6 +141,35 @@ export function fixtureProjects(): StProject[] {
         },
       ],
     },
+    {
+      // SampTrek already said who it is for and sent Supply360's link: launching is the only step left.
+      id: 'fx-prj-10005',
+      projectCode: 'PRX10005',
+      name: 'FIXTURE · Medicine counselling study',
+      type: 'ADHOC',
+      category: 'Healthcare-Professional',
+      status: 'LIVE',
+      fieldStartAt: iso(-6),
+      fieldEndAt: iso(21),
+      updatedAt: iso(-6),
+      client: { name: 'FIXTURE Client D' },
+      projectManager: { name: 'FIXTURE PM' },
+      markets: [
+        {
+          countryCode: 'US',
+          language: 'en',
+          targetGroup: 'Pharmacist',
+          status: 'LIVE',
+          loiMinutes: 5,
+          irPercent: 50,
+          targetCompletes: 2,
+          completes: 0,
+          vendorLinks: [
+            { ...link('fx-vl-7', 'ACTIVE', 2, 0), entryLink: 'https://samptrek.example/s/FXPHARMACIST?vid=[UID]' },
+          ],
+        },
+      ],
+    },
   ].map((p) => StProject.parse(p));
 }
 

@@ -11,6 +11,7 @@ import {
   ReserveRequest,
   SegmentCreate,
   EntryLinkApproval,
+  QuickSetupRequest,
   LifecycleRequest,
   SourceConnectionCreate,
   LoginRequest,
@@ -115,7 +116,15 @@ export function buildOpenApi() {
         ),
       },
       '/projects/{id}/markets/{cc}/entry-link': {
-        put: op("Approve Supply360's SampTrek entry link for a market", 'projects.manage', EntryLinkApproval),
+        put: op("Paste Supply360's SampTrek entry link for a market", 'projects.manage', EntryLinkApproval),
+      },
+      '/projects/{id}/quick-setup': {
+        get: op('What one-click set-up would choose and hold, without changing anything', 'audience.read'),
+        post: op(
+          'Choose the audience, set limits and hold people where missing; with launch=true also go live. Sends nothing',
+          'quotas.manage, allocation.manage, audience.select (+ projects.manage, execution.approve to launch)',
+          QuickSetupRequest,
+        ),
       },
       '/projects/{id}/quotas': {
         get: op('Quota cells with mapping, allocation, cap, held counts and reservations', 'projects.read'),

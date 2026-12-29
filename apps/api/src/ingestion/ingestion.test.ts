@@ -29,6 +29,20 @@ describe('normalize', () => {
     retargeted.markets[0]!.loiMinutes = 15;
     expect(contentHash(normalize(retargeted, 'S360'))).not.toBe(a);
   });
+  it("takes Supply360's entry link from SampTrek when it is usable, without making a new version", () => {
+    const linked = structuredClone(p);
+    const own = linked.markets[0]!.vendorLinks[0]!;
+    own.entryLink = 'https://st.example/s/abc?vid=[UID]';
+    linked.markets[0]!.vendorLinks[1]!.entryLink = 'https://st.example/s/other?vid=[UID]';
+    const n = normalize(linked, 'S360');
+    expect(n.markets.find((m) => m.countryCode === 'US')!.entryUrl).toBe(own.entryLink);
+    expect(JSON.stringify(n)).not.toContain('/s/other');
+    expect(contentHash(n)).toBe(contentHash(normalize(p, 'S360')));
+    for (const bad of ['http://st.example/s/abc?vid=[UID]', 'https://st.example/s/abc', 'nonsense', null]) {
+      own.entryLink = bad;
+      expect(normalize(linked, 'S360').markets.find((m) => m.countryCode === 'US')!.entryUrl).toBeNull();
+    }
+  });
   it('stable JSON does not depend on key order', () => {
     expect(stableJson({ b: 1, a: [{ d: 2, c: 3 }] })).toBe(stableJson({ a: [{ c: 3, d: 2 }], b: 1 }));
   });
@@ -99,7 +113,7 @@ describe('launch checks', () => {
     vendorTarget: 50,
     entryUrl: null as string | null,
   };
-  it('names the markets that are missing an approved entry link', () => {
+  it('names the markets that are missing an entry link', () => {
     const c = launchChecks(
       { sourceStatus: 'LIVE', fieldEndAt: null },
       [m, { ...m, countryCode: 'GB', entryUrl: 'https://x/[UID]' }],
@@ -153,12 +167,14 @@ describe('FIXTURE adapter', () => {
     const p1 = await a.listProjects({});
     expect(p1.data).toHaveLength(2);
     const p2 = await a.listProjects({ cursor: p1.nextCursor });
-    expect(p2.nextCursor).toBeNull();
-    expect([...p1.data, ...p2.data].map((p) => p.projectCode).sort()).toEqual([
+    const p3 = await a.listProjects({ cursor: p2.nextCursor });
+    expect(p3.nextCursor).toBeNull();
+    expect([...p1.data, ...p2.data, ...p3.data].map((p) => p.projectCode).sort()).toEqual([
       'PRX10001',
       'PRX10002',
       'PRX10003',
       'PRX10004',
+      'PRX10005',
     ]);
   });
 });

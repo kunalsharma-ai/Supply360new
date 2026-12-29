@@ -220,28 +220,31 @@ export function audienceChecks(
   const mapDetail = noCells.length
     ? `Quota cells not imported yet for ${noCells.join(', ')}: run a sync`
     : unmapped.length
-      ? `Not mapped: ${unmapped.map(label).join(', ')}`
+      ? `Not chosen yet: ${unmapped.map(label).join(', ')}`
       : undefined;
   const noCap = live.filter((c) => !c.inviteCap);
   const empty = live.filter((c) => c.held === 0);
   const audDetail = noCap.length
-    ? `No cap set: ${noCap.map(label).join(', ')}`
+    ? `No limit set: ${noCap.map(label).join(', ')}`
     : empty.length
-      ? `Nothing held for: ${empty.map(label).join(', ')}`
+      ? `Nobody held for: ${empty.map(label).join(', ')}`
       : undefined;
   return [
     {
       key: 'quota_map',
-      label: 'Every open quota cell is mapped to MADP criteria',
+      label: 'Audience chosen for every open quota',
       ok: mine.length > 0 && !noCells.length && live.length > 0 && !unmapped.length,
       stage: 'launch',
+      // Cells that were never imported need a sync; everything else Launch does by itself.
+      ...(noCells.length ? {} : { fix: 'auto' as const }),
       ...(mapDetail ? { detail: mapDetail } : {}),
     },
     {
       key: 'audience',
-      label: 'Audience reserved in MADP for every open cell',
+      label: 'People held for every open quota',
       ok: live.length > 0 && !noCap.length && !empty.length,
       stage: 'launch',
+      fix: 'auto',
       ...(audDetail ? { detail: audDetail } : {}),
     },
   ];

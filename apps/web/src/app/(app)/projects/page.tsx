@@ -1,7 +1,7 @@
 'use client';
 import { Lifecycle, LIFECYCLE_LABELS } from '@s360/contracts';
 import { useQuery } from '@tanstack/react-query';
-import { CircleCheck, CircleSlash, Search } from 'lucide-react';
+import { Search } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
 import { PageHeader } from '@/components/page-header';
@@ -13,7 +13,15 @@ import { Input } from '@/components/ui/input';
 import { Empty, ErrorState, Loading, NoPermission } from '@/components/ui/states';
 import { api } from '@/lib/api';
 import { cn } from '@/lib/cn';
-import { fmtDate, lifecycleLabel, lifecycleTone, sourceTone, type ProjectSummary } from '@/lib/ingestion';
+import {
+  countryName,
+  fmtDate,
+  fmtRange,
+  lifecycleLabel,
+  lifecycleTone,
+  plain,
+  type ProjectSummary,
+} from '@/lib/ingestion';
 
 export default function ProjectsPage() {
   const canRead = useCan('projects.read');
@@ -32,7 +40,7 @@ export default function ProjectsPage() {
     <>
       <PageHeader
         title="Project Execution Centre"
-        description="Projects imported from SampTrek. SampTrek's status always wins: a hold or closure there stops Supply360 straight away."
+        description="Every client project from SampTrek: who it is for, what they need and how far it is. Open one to launch it."
         actions={
           canSources && (
             <Button asChild variant="secondary">
@@ -49,7 +57,7 @@ export default function ProjectsPage() {
           />
           <Input
             aria-label="Search projects"
-            placeholder="Search by name or code"
+            placeholder="Search by name, code or client"
             className="pl-9"
             value={q}
             onChange={(e) => setQ(e.target.value)}
@@ -88,12 +96,12 @@ export default function ProjectsPage() {
               <thead>
                 <tr className="border-b border-border text-left text-xs text-muted">
                   <th className="px-5 py-3 font-medium">Project</th>
-                  <th className="px-3 py-3 font-medium">Markets</th>
-                  <th className="px-3 py-3 font-medium">SampTrek</th>
-                  <th className="px-3 py-3 font-medium">Supply360</th>
-                  <th className="px-3 py-3 font-medium">Dispatch</th>
-                  <th className="px-3 py-3 text-right font-medium">Supply360 completes</th>
-                  <th className="px-5 py-3 font-medium">Field ends</th>
+                  <th className="px-3 py-3 font-medium">Client</th>
+                  <th className="px-3 py-3 font-medium">Who they need</th>
+                  <th className="px-3 py-3 font-medium">Survey</th>
+                  <th className="px-3 py-3 text-right font-medium">Completes</th>
+                  <th className="px-3 py-3 font-medium">Ends</th>
+                  <th className="px-5 py-3 font-medium">Status</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
@@ -103,33 +111,26 @@ export default function ProjectsPage() {
                       <Link href={`/projects/${p.id}`} className="font-medium hover:text-accent">
                         {p.name}
                       </Link>
-                      <p className="font-mono text-xs text-muted">
-                        {p.projectCode}
-                        {p.clientName ? ` · ${p.clientName}` : ''}
-                      </p>
+                      <p className="font-mono text-xs text-muted">{p.projectCode}</p>
                     </td>
-                    <td className="px-3 py-3 font-mono text-xs">{p.markets?.join(' ')}</td>
-                    <td className="px-3 py-3">
-                      <Badge tone={sourceTone(p.sourceStatus)}>{p.sourceStatus}</Badge>
+                    <td className="px-3 py-3 font-medium">{p.clientName ?? '—'}</td>
+                    <td className="max-w-64 px-3 py-3">
+                      <p>{p.targetGroups?.length ? p.targetGroups.join(', ') : plain(p.category)}</p>
+                      <p className="text-xs text-muted">{p.markets?.map(countryName).join(', ')}</p>
                     </td>
-                    <td className="px-3 py-3">
-                      <Badge tone={lifecycleTone(p.lifecycle)}>{lifecycleLabel(p.lifecycle)}</Badge>
+                    <td className="px-3 py-3 text-xs whitespace-nowrap text-muted tabular-nums">
+                      {fmtRange(p.loiMinutes, ' min')}
+                      <br />
+                      {fmtRange(p.irPercent, '%')} qualify
                     </td>
-                    <td className="px-3 py-3">
-                      {p.dispatchAllowed ? (
-                        <span className="inline-flex items-center gap-1 text-xs text-success">
-                          <CircleCheck className="size-3.5" /> Allowed
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 text-xs text-muted">
-                          <CircleSlash className="size-3.5" /> Stopped
-                        </span>
-                      )}
-                    </td>
-                    <td className="px-3 py-3 text-right tabular-nums">
+                    <td className="px-3 py-3 text-right whitespace-nowrap tabular-nums">
                       {p.vendorCompletes ?? 0} <span className="text-muted">/ {p.vendorTarget ?? 0}</span>
                     </td>
-                    <td className="px-5 py-3 text-xs text-muted tabular-nums">{fmtDate(p.fieldEndAt)}</td>
+                    <td className="px-3 py-3 text-xs text-muted tabular-nums">{fmtDate(p.fieldEndAt)}</td>
+                    <td className="px-5 py-3">
+                      <Badge tone={lifecycleTone(p.lifecycle)}>{lifecycleLabel(p.lifecycle)}</Badge>
+                      <p className="mt-1 text-[11px] text-muted">SampTrek {p.sourceStatus}</p>
+                    </td>
                   </tr>
                 ))}
               </tbody>
