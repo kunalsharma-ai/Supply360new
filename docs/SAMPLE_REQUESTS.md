@@ -20,16 +20,39 @@ user typed, so the Sample requests page shows the same batches with the same siz
 
 ## Automatic or Manual, per step
 
-| Step                          | Automatic                                                                                                                                      | Manual                                                                      |
-| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
-| Matching attributes with MADP | A MADP attribute with the same name and the same answers is used at once (shown as "Matched automatically"). Anything else waits for a person. | A person confirms every match; same-name ones are offered ready to confirm. |
-| Applying requests and batches | Each new request and each batch SampTrek releases goes on the project by itself, once everything is matched.                                   | A person presses Apply, and Apply batch N for each new batch.               |
-| Sending invitations           | The project's own sending mode: manual, semi-automatic or Autopilot (unchanged).                                                               |                                                                             |
+| Step                          | Automatic                                                                                                                                                                                                         | Manual                                                                      |
+| ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| Matching attributes with MADP | A MADP attribute with the same name and the same answers is used at once (shown as "Matched automatically"). Anything else waits for a person.                                                                    | A person confirms every match; same-name ones are offered ready to confirm. |
+| Applying requests and batches | Each new request and each batch SampTrek releases goes on the project by itself, once everything is matched.                                                                                                      | A person presses Apply, and Apply batch N for each new batch.               |
+| Launching the project         | Once applied, the project holds people in MADP, goes ready and live by itself ("One-click launch", same checks). What still stands in the way (SampTrek not LIVE yet, a missing entry link) shows on the request. | A person presses Launch on the project.                                     |
+| Sending invitations           | The project's own sending mode: manual, semi-automatic or Autopilot (unchanged).                                                                                                                                  |                                                                             |
 
-Settings: `PUT /api/v1/sample-requests/settings` `{ matching, apply }` (permission settings.manage). Default Manual.
+Settings: `PUT /api/v1/sample-requests/settings` `{ matching, apply, launch }` (permission settings.manage). Default Manual.
 
 Matches never use special-category MADP attributes (health and the like), and never an attribute MADP cannot count.
 A match is kept per panel attribute (`attribute_matches`), so the next request with the same attribute needs nothing.
+
+## What comes from SampTrek by itself
+
+- **Live link per country.** Supply360 asks SampTrek's project API with its own vendor code (`?vendor=`), and SampTrek
+  answers with Supply360's own entry link for each market (not when the vendor needs unique links or URL protection).
+  No pasting, and a link changed at SampTrek replaces the old one.
+- **Exact quotas.** Hard quotas set in SampTrek's Marketplace arrive as quota cells (`mk-…`), one per answer, with
+  their share of the completes. Applying narrows each cell's MADP audience to that answer's matched values.
+- **Country status.** A country put on hold, paused or closed at SampTrek stops sending there at once (each send
+  checks it); other countries go on. The whole project on hold at SampTrek puts the project on source hold.
+- **Batch timing.** When the next batch goes is set in SampTrek (by hand, every N minutes or hours, or once X% of
+  the last batch is complete). Supply360 follows each release; pacing inside a batch (batch size, daily maximum,
+  quiet hours, time zone, reminders) stays in the project's Mode and limits.
+
+## Invited people and follow-up
+
+Survey Invitation Engine → Invited people lists everyone the survey went to, by country, by panel reference only
+(names and contacts stay in MADP). Until a person opens the survey a bell sends them a reminder through MADP now
+(the next automatic reminder is brought forward, or one more added), one person or everyone not opened in a country.
+It says why when it can't: last message less than a day ago (MADP refuses that), link expired, mail bounced.
+`GET /api/v1/projects/:id/invited?country=&show=waiting|all`, `POST /api/v1/projects/:id/invited/follow-up`
+`{ ids } | { countryCode }` (invitations.dispatch).
 
 ## Applying
 

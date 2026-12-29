@@ -342,6 +342,71 @@ describe('checks at send time', () => {
   });
 });
 
+describe('a country stopped at SampTrek', () => {
+  it('a country on hold, paused or closed at SampTrek holds its batches at once; other countries go on', async () => {
+    for (const st of ['HOLD', 'PAUSED', 'CLOSED']) {
+      await db("update project_markets set source_status = $2 where project_id = $1 and country_code = 'GB'", [
+        pid,
+        st,
+      ]);
+      expect((await batch(gb().id, 1)).body).toMatchObject({ status: 'approved', sent: 0 });
+    }
+    expect((await batch(female().id, 1)).body.status).toBe('sent');
+    await db("update project_markets set source_status = 'LIVE' where project_id = $1 and country_code = 'GB'", [pid]);
+  });
+});
+
+describe('invited people and follow-up', () => {
+  type Row = { id: string; ref: string; countryCode: string; state: string; canFollowUp: boolean; why: string | null };
+  const list = async (q = '') => (await admin.get(`/api/v1/projects/${pid}/invited${q}`)).body;
+  it('lists everyone the survey went to by country, by panel reference only, with who has not opened it', async () => {
+    const all = await list('?show=all');
+    expect(all.countries.map((c: { countryCode: string }) => c.countryCode)).toEqual(['GB', 'US']);
+    const us = all.countries.find((c: { countryCode: string }) => c.countryCode === 'US');
+    expect(us.waiting + us.opened).toBeLessThanOrEqual(us.invited);
+    expect(us.opened).toBeGreaterThan(0); // the clicks above
+    const waiting = await list('?country=US');
+    expect(waiting.rows.length).toBeGreaterThan(0);
+    for (const r of waiting.rows as Row[]) {
+      expect(r).toMatchObject({ countryCode: 'US', state: 'waiting' });
+      expect(Object.keys(r)).not.toContain('email');
+    }
+    // Sent today: MADP would refuse a second message within a day, so the button says why.
+    expect((waiting.rows as Row[]).every((r) => !r.canFollowUp && r.why === 'Last message less than a day ago')).toBe(
+      true,
+    );
+  });
+  it('Follow up sends a reminder through MADP now, once; people who opened the survey are left alone', async () => {
+    const rows = (await list('?country=US')).rows as Row[];
+    const [a, b] = [rows[0]!, rows[1]!];
+    await db("update invitations set sent_at = now() - interval '2 days' where id = any($1::uuid[])", [[a.id, b.id]]);
+    const opened = await db<{ id: string }>(
+      'select id from invitations where project_id = $1 and clicked_at is not null limit 1',
+      [pid],
+    );
+    expect(
+      (
+        await exec
+          .post(`/api/v1/projects/${pid}/invited/follow-up`)
+          .set(csrf)
+          .send({ ids: [a.id] })
+      ).status,
+    ).toBe(200); // a supply executive may follow up
+    const r = await admin
+      .post(`/api/v1/projects/${pid}/invited/follow-up`)
+      .set(csrf)
+      .send({ ids: [a.id, b.id, opened[0]!.id] });
+    expect(r.status).toBe(200);
+    expect(r.body).toMatchObject({ followedUp: 1, sent: 1, skipped: { 'Last message less than a day ago': 1 } });
+    expect(fixtureOutbox(madp).has(`rem-${a.id}-1`)).toBe(true);
+    expect(fixtureOutbox(madp).has(`rem-${b.id}-1`)).toBe(true);
+    const after = ((await list('?country=US')).rows as Row[]).find((x) => x.id === a.id)!;
+    expect(after).toMatchObject({ canFollowUp: false, why: 'Last message less than a day ago' });
+    const log = (await admin.get('/api/v1/audit')).body.items as { action: string }[];
+    expect(log.some((x) => x.action === 'invitations.followed_up')).toBe(true);
+  });
+});
+
 describe('semi-automatic mode (gate: approval is enforced)', () => {
   it('a batch from someone without execution.approve waits as proposed, and only an approver can approve it', async () => {
     await policy({ mode: 'semi_auto' });

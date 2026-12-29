@@ -401,7 +401,7 @@ export function SampleRequestsView() {
         title="Sample requests"
         description="Audiences launched from SampTrek's Marketplace. Supply360 matches their attributes with MADP, puts the audience on the project, and follows every batch SampTrek releases."
       />
-      <div className="grid gap-4 md:grid-cols-2">
+      <div className="grid gap-4 md:grid-cols-3">
         <ModeCard
           title="Matching attributes with MADP"
           value={s.matching}
@@ -417,6 +417,14 @@ export function SampleRequestsView() {
           onChange={(v) => settings.mutate({ ...s, apply: v })}
           auto="Each new request and each released batch goes on the project by itself once everything is matched."
           manual="A person presses Apply for the request and for each new batch."
+        />
+        <ModeCard
+          title="Launching the project"
+          value={s.launch}
+          disabled={!canSettings || settings.isPending}
+          onChange={(v) => settings.mutate({ ...s, launch: v })}
+          auto="Once applied and SampTrek's live link is in, the project holds people in MADP and goes live by itself. What still stands in the way shows on the request."
+          manual="A person presses Launch on the project."
         />
       </div>
 

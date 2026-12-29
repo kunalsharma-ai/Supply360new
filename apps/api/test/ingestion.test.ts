@@ -468,7 +468,7 @@ describe('LIVE connection over HTTP', () => {
           }),
         );
       if (req.url === '/api/v1/public/clients/c1/logo') return res.end(png);
-      if (req.url === '/api/v1/public/projects/live-1') return res.end(JSON.stringify(p));
+      if (req.url?.split('?')[0] === '/api/v1/public/projects/live-1') return res.end(JSON.stringify(p));
       res.statusCode = 404;
       res.end('{}');
     });

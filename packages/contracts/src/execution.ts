@@ -138,3 +138,27 @@ export const MadpDeliveryEvents = z.object({
     .max(500),
 });
 export type MadpDeliveryEvents = z.infer<typeof MadpDeliveryEvents>;
+
+/** The invited-people list of a project: one country or all; only people who have not opened the survey, or all. */
+export const InvitedQuery = z.object({
+  country: z
+    .string()
+    .regex(/^[A-Z]{2}$/)
+    .optional(),
+  show: z.enum(['waiting', 'all']).default('waiting'),
+  page: z.coerce.number().int().min(1).max(10_000).default(1),
+});
+export type InvitedQuery = z.infer<typeof InvitedQuery>;
+
+/** Follow up chosen people, or everyone in a country who has not opened the survey yet. */
+export const FollowUpRequest = z
+  .object({
+    ids: z.array(z.string().uuid()).min(1).max(200).optional(),
+    countryCode: z
+      .string()
+      .regex(/^[A-Z]{2}$/)
+      .optional(),
+  })
+  .strict()
+  .refine((b) => b.ids || b.countryCode, 'Choose people or a country');
+export type FollowUpRequest = z.infer<typeof FollowUpRequest>;

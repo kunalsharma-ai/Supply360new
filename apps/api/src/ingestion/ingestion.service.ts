@@ -85,7 +85,13 @@ export class IngestionService {
   sourceFor(conn: Connection, timeoutMs?: number): ProjectSource {
     if (conn.mode === 'fixture') return new FixtureSampTrek(conn.id);
     if (!conn.baseUrl || !conn.apiKeySealed) throw new SourceError('LIVE connection has no base URL or key', false);
-    return new LiveSampTrek(conn.baseUrl, this.sealer.open(conn.apiKeySealed, keyContext(conn.id)), fetch, timeoutMs);
+    return new LiveSampTrek(
+      conn.baseUrl,
+      this.sealer.open(conn.apiKeySealed, keyContext(conn.id)),
+      fetch,
+      timeoutMs,
+      conn.vendorCode,
+    );
   }
 
   /**

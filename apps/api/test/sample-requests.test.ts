@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { fixtureRelease } from '../src/ingestion/samptrek/fixture.js';
-import { madpConnection, quotas } from './audience-setup.js';
+import { fixtureCells, fixtureRelease, fixtureStore } from '../src/ingestion/samptrek/fixture.js';
+import { madpConnection, quotas, type Cell } from './audience-setup.js';
 import { signIn, startHarness, tenant, type Harness } from './harness.js';
 
 let h: Harness;
@@ -135,6 +135,78 @@ describe('SampTrek Marketplace sample requests', () => {
     expect(r).toMatchObject({ state: 'applied', applied: 3 });
     expect(r.plan.filter((w) => w.applied).map((w) => w.markets[0]!.completes)).toEqual([40, 80, 60]);
     expect((await deCells(r.project!.id))[0]!.allocation).toBe(180);
+  });
+
+  it("SampTrek's exact quotas arrive as cells; each gets the audience narrowed to its answer and its share", async () => {
+    const cond = (v: string) => [
+      { source: 'marketplace', sampleRequest: 'SR-PRX10002-01', panel: 't2o', key: 'gender', values: [v] },
+    ];
+    fixtureCells(source.id).PRX10002 = {
+      DE: [
+        {
+          id: 'mk-male',
+          group: 'Gender',
+          name: 'Male',
+          conditions: cond('Male'),
+          target: 180,
+          completes: 0,
+          isOpen: true,
+        },
+        {
+          id: 'mk-female',
+          group: 'Gender',
+          name: 'Female',
+          conditions: cond('Female'),
+          target: 120,
+          completes: 0,
+          isOpen: true,
+        },
+      ],
+    };
+    const p = fixtureStore(source.id).find((x) => x.projectCode === 'PRX10002')!;
+    p.updatedAt = new Date().toISOString();
+    await sync();
+    const r = await req();
+    expect(r).toMatchObject({ state: 'applied', applied: 3 }); // Automatic: applied again by itself
+    const cells = await deCells(r.project!.id);
+    const by = (n: string) => cells.find((c) => c.name === n)!;
+    expect(by('Male').allocation).toBe(108); // 180 released, split 180:120
+    expect(by('Female').allocation).toBe(72);
+    const gender = (c: Cell) =>
+      (c.criteria as { attributes: { key: string; values: string[] }[] }).attributes.find(
+        (a) => a.key === 'demographics.gender',
+      )!.values;
+    expect(gender(by('Male'))).toEqual(['male']);
+    expect(gender(by('Female'))).toEqual(['female']);
+  });
+
+  it("Launch set to Automatic: launched with SampTrek's own entry link once SampTrek is live; until then it says why", async () => {
+    const set = (launch: string) =>
+      admin.put('/api/v1/sample-requests/settings').set(csrf).send({ matching: 'auto', apply: 'auto', launch });
+    expect((await set('auto')).status).toBe(200);
+    let r = await req();
+    expect(r.blockers.join(' ')).toMatch(/Automatic launch waits: .*TEST/);
+    const proj = async () => (await admin.get(`/api/v1/projects/${r.project!.id}`)).body;
+    expect((await proj()).lifecycle).toBe('imported');
+
+    const p = fixtureStore(source.id).find((x) => x.projectCode === 'PRX10002')!;
+    p.status = 'LIVE';
+    p.markets[0]!.status = 'LIVE';
+    p.markets[0]!.vendorLinks[0]!.entryLink = 'https://samptrek.example/s/PRX10002?vid=[UID]';
+    p.updatedAt = new Date().toISOString();
+    await sync();
+    r = await req();
+    expect(r.blockers).toEqual([]);
+    expect((await proj()).lifecycle).toBe('live');
+    const log = (await admin.get('/api/v1/audit')).body.items as {
+      action: string;
+      targetId: string;
+      actorEmail?: string | null;
+      details: { via?: string; to?: string };
+    }[];
+    const moves = log.filter((a) => a.action === 'project.lifecycle_changed' && a.targetId === r.project!.id);
+    expect(moves.map((a) => a.details.to).sort()).toEqual(['live', 'ready']);
+    await set('manual');
   });
 
   it('a request stopped at SampTrek shows as stopped and is not applied again', async () => {

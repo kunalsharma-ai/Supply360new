@@ -1,0 +1,211 @@
+import { Inject, Injectable } from '@nestjs/common';
+import { invitations, projects, quotaCells, reminderJobs, withTenant, type Db } from '@s360/db';
+import { and, asc, count, desc, eq, gt, inArray, isNull, max, sql } from 'drizzle-orm';
+import { actorOf, AuditService } from '../audit/audit.service.js';
+import type { RequestContext } from '../common/context.js';
+import { problem } from '../common/problem.js';
+import { DB } from '../db/db.module.js';
+import { ExecutionService } from './execution.service.js';
+
+const DAY = 24 * 60 * 60_000;
+const PAGE = 100;
+
+/** Why a person can't be followed up now, in words; null when they can. */
+type Why = string | null;
+
+export interface InvitedRow {
+  id: string;
+  /** The panel reference only: names and contact details stay in MADP. */
+  ref: string;
+  panel: string;
+  countryCode: string;
+  cell: string;
+  sentAt: string | null;
+  mailOpenedAt: string | null;
+  surveyOpenedAt: string | null;
+  outcome: string | null;
+  followUps: number;
+  lastFollowUpAt: string | null;
+  /** waiting = sent and survey not opened yet; opened; finished (an outcome); not_sent. */
+  state: 'waiting' | 'opened' | 'finished' | 'not_sent';
+  canFollowUp: boolean;
+  why: Why;
+}
+
+/**
+ * Everyone a project's survey was sent to, by country, and a Follow up for each person who has not opened the
+ * survey. A follow-up is a reminder through MADP (the same channel, consent and limits as the automatic reminders):
+ * the next automatic reminder is brought forward, or one more is added. People are shown by panel reference only.
+ */
+@Injectable()
+export class FollowUpService {
+  constructor(
+    @Inject(DB) private readonly db: Db,
+    private readonly audit: AuditService,
+    private readonly exec: ExecutionService,
+  ) {}
+
+  async list(ctx: RequestContext, projectId: string, o: { country?: string; show?: string; page?: number }) {
+    return withTenant(this.db, ctx.tenantId, async (tx) => {
+      const [p] = await tx.select({ id: projects.id }).from(projects).where(eq(projects.id, projectId));
+      if (!p) throw problem.notFound('No such project');
+      const now = new Date();
+      const base = [eq(invitations.projectId, projectId)];
+      const byCountry = await tx
+        .select({
+          countryCode: invitations.countryCode,
+          invited: count(),
+          waiting: sql<number>`count(*) filter (where ${invitations.sentAt} is not null and ${invitations.clickedAt} is null and ${invitations.outcome} is null)::int`,
+          opened: sql<number>`count(*) filter (where ${invitations.clickedAt} is not null)::int`,
+        })
+        .from(invitations)
+        .where(and(...base))
+        .groupBy(invitations.countryCode)
+        .orderBy(asc(invitations.countryCode));
+      const where = [...base];
+      if (o.country) where.push(eq(invitations.countryCode, o.country));
+      if (o.show !== 'all')
+        where.push(sql`${invitations.sentAt} is not null`, isNull(invitations.clickedAt), isNull(invitations.outcome));
+      const page = Math.max(1, o.page ?? 1);
+      const rows = await tx
+        .select({ inv: invitations, cell: quotaCells.name })
+        .from(invitations)
+        .innerJoin(quotaCells, eq(quotaCells.id, invitations.cellId))
+        .where(and(...where))
+        .orderBy(desc(invitations.sentAt), asc(invitations.ref))
+        .limit(PAGE + 1)
+        .offset((page - 1) * PAGE);
+      const ids = rows.slice(0, PAGE).map((r) => r.inv.id);
+      const jobs = ids.length
+        ? await tx
+            .select({
+              invitationId: reminderJobs.invitationId,
+              status: reminderJobs.status,
+              doneAt: reminderJobs.doneAt,
+            })
+            .from(reminderJobs)
+            .where(inArray(reminderJobs.invitationId, ids))
+        : [];
+      const total = (
+        await tx
+          .select({ n: count() })
+          .from(invitations)
+          .where(and(...where))
+      )[0]!.n;
+      return {
+        countries: byCountry,
+        total,
+        page,
+        more: rows.length > PAGE,
+        rows: rows.slice(0, PAGE).map(({ inv, cell }): InvitedRow => {
+          const mine = jobs.filter((j) => j.invitationId === inv.id);
+          const sent = mine.filter((j) => j.status === 'sent' && j.doneAt);
+          const last = sent.map((j) => j.doneAt!).sort((a, b) => b.getTime() - a.getTime())[0] ?? null;
+          const why = whyNot(inv, last, now);
+          return {
+            id: inv.id,
+            ref: inv.ref,
+            panel: inv.panel,
+            countryCode: inv.countryCode,
+            cell,
+            sentAt: inv.sentAt?.toISOString() ?? null,
+            mailOpenedAt: inv.openedAt?.toISOString() ?? null,
+            surveyOpenedAt: inv.clickedAt?.toISOString() ?? null,
+            outcome: inv.outcome,
+            followUps: sent.length,
+            lastFollowUpAt: last?.toISOString() ?? null,
+            state: !inv.sentAt ? 'not_sent' : inv.outcome ? 'finished' : inv.clickedAt ? 'opened' : 'waiting',
+            canFollowUp: !why,
+            why,
+          };
+        }),
+      };
+    });
+  }
+
+  /** Follow up the given people, or everyone waiting in a country. Returns how many were sent now. */
+  async followUp(ctx: RequestContext, projectId: string, body: { ids?: string[]; countryCode?: string }) {
+    if (!body.ids?.length && !body.countryCode)
+      throw problem.badRequest('nothing_chosen', 'Choose people or a country');
+    const now = new Date();
+    const queued = await withTenant(this.db, ctx.tenantId, async (tx) => {
+      const [p] = await tx.select({ id: projects.id }).from(projects).where(eq(projects.id, projectId));
+      if (!p) throw problem.notFound('No such project');
+      const where = [eq(invitations.projectId, projectId), isNull(invitations.clickedAt), isNull(invitations.outcome)];
+      if (body.ids?.length) where.push(inArray(invitations.id, body.ids));
+      if (body.countryCode) where.push(eq(invitations.countryCode, body.countryCode));
+      const invs = await tx
+        .select()
+        .from(invitations)
+        .where(and(...where))
+        .limit(1000)
+        .for('update');
+      const queued: string[] = [];
+      const skipped: Record<string, number> = {};
+      for (const inv of invs) {
+        const [last] = await tx
+          .select({ at: max(reminderJobs.doneAt) })
+          .from(reminderJobs)
+          .where(and(eq(reminderJobs.invitationId, inv.id), eq(reminderJobs.status, 'sent')));
+        const why = whyNot(inv, last?.at ?? null, now);
+        if (why) {
+          skipped[why] = (skipped[why] ?? 0) + 1;
+          continue;
+        }
+        // Bring the next automatic reminder forward; without one, add one more.
+        const [next] = await tx
+          .select({ id: reminderJobs.id })
+          .from(reminderJobs)
+          .where(and(eq(reminderJobs.invitationId, inv.id), eq(reminderJobs.status, 'pending')))
+          .orderBy(asc(reminderJobs.dueAt))
+          .limit(1);
+        if (next)
+          await tx
+            .update(reminderJobs)
+            .set({ dueAt: now, reason: 'follow_up' })
+            .where(and(eq(reminderJobs.id, next.id), gt(reminderJobs.dueAt, now)));
+        else {
+          const [m] = await tx
+            .select({ n: max(reminderJobs.attempt) })
+            .from(reminderJobs)
+            .where(eq(reminderJobs.invitationId, inv.id));
+          await tx.insert(reminderJobs).values({
+            tenantId: ctx.tenantId,
+            projectId,
+            invitationId: inv.id,
+            attempt: (m?.n ?? 0) + 1,
+            dueAt: now,
+            reason: 'follow_up',
+          });
+        }
+        queued.push(inv.id);
+      }
+      if (queued.length)
+        await this.audit.write(tx, actorOf(ctx), {
+          action: 'invitations.followed_up',
+          targetType: 'project',
+          targetId: projectId,
+          details: { count: queued.length, countryCode: body.countryCode ?? null, skipped },
+        });
+      return { queued, skipped };
+    });
+    const sent = queued.queued.length ? await this.exec.processReminders(ctx.tenantId, now) : 0;
+    return { followedUp: queued.queued.length, sent, skipped: queued.skipped };
+  }
+}
+
+function whyNot(
+  inv: { sentAt: Date | null; clickedAt: Date | null; outcome: string | null; expiresAt: Date; bouncedAt: Date | null },
+  lastFollowUp: Date | null,
+  now: Date,
+): Why {
+  if (!inv.sentAt) return 'Not sent yet';
+  if (inv.clickedAt) return 'Already opened the survey';
+  if (inv.outcome) return 'Already finished';
+  if (inv.expiresAt <= now) return 'Link expired';
+  if (inv.bouncedAt) return 'Mail bounced';
+  // MADP refuses a second message within a day; say so here instead of trying.
+  const lastMessage = Math.max(inv.sentAt.getTime(), lastFollowUp?.getTime() ?? 0);
+  if (now.getTime() - lastMessage < DAY) return 'Last message less than a day ago';
+  return null;
+}

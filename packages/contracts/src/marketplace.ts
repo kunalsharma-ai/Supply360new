@@ -7,14 +7,20 @@ import { z } from 'zod';
  *   ones are offered as suggestions).
  * - apply: `auto` puts each new request and each released batch on the project's quota cells as soon as everything
  *   is matched. `manual`: a person presses Apply (and Apply batch N).
+ * - launch: `auto` launches the project in Supply360 (holds people, ready, live) as soon as a request is applied and
+ *   every launch check passes, with SampTrek's own entry link; `manual`: a person presses Launch on the project.
  * Sending stays with the project's execution mode (manual, semi-automatic or Autopilot).
  */
 export const StepMode = z.enum(['auto', 'manual']);
 export type StepMode = z.infer<typeof StepMode>;
 
-export const MarketplaceSettings = z.object({ matching: StepMode, apply: StepMode });
-export type MarketplaceSettings = z.infer<typeof MarketplaceSettings>;
-export const MARKETPLACE_DEFAULTS: MarketplaceSettings = { matching: 'manual', apply: 'manual' };
+export const MarketplaceSettings = z.object({
+  matching: StepMode,
+  apply: StepMode,
+  launch: StepMode.default('manual'),
+});
+export type MarketplaceSettings = z.output<typeof MarketplaceSettings>;
+export const MARKETPLACE_DEFAULTS: MarketplaceSettings = { matching: 'manual', apply: 'manual', launch: 'manual' };
 
 /** A person's match: the MADP attribute and, for each panel value, the MADP values it stands for. */
 export const AttributeMatchPut = z.object({

@@ -23,6 +23,7 @@ import { SourcesController } from './ingestion/sources.controller.js';
 import { WebhookController } from './ingestion/webhook.controller.js';
 import { ExecutionController } from './execution/execution.controller.js';
 import { ExecutionService } from './execution/execution.service.js';
+import { FollowUpService } from './execution/follow-up.service.js';
 import { RouterController } from './execution/router.controller.js';
 import { DispatchScheduler } from './execution/scheduler.js';
 import { FieldworkController } from './fieldwork/fieldwork.controller.js';
@@ -85,6 +86,7 @@ export class AppModule {
         AudienceService,
         SourcePoller,
         ExecutionService,
+        FollowUpService,
         DispatchScheduler,
         FieldworkService,
         RecontactService,

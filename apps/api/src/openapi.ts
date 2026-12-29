@@ -176,6 +176,18 @@ export function buildOpenApi() {
       '/execution/overview': { get: op('Kill switch, projects with a policy, approval queue', 'projects.read') },
       '/execution/batches': { get: op('Invitation batches, newest first', 'projects.read') },
       '/execution/reminders': { get: op('Reminder jobs, latest first', 'projects.read') },
+      '/projects/{id}/invited': {
+        get: op(
+          'Everyone the survey went to, by country; by default only people who have not opened it',
+          'projects.read',
+        ),
+      },
+      '/projects/{id}/invited/follow-up': {
+        post: op(
+          'A reminder through MADP now, to chosen people or everyone not opened in a country',
+          'invitations.dispatch',
+        ),
+      },
       '/execution/router-events': { get: op('Survey router events: clicks, prefetches, refusals', 'projects.read') },
       '/execution/kill-switch': {
         put: op('Emergency stop for all sending in the tenant', 'execution.emergency_stop', KillSwitch),

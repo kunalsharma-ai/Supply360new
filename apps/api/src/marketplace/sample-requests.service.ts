@@ -1,4 +1,4 @@
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { HttpException, Inject, Injectable, Logger } from '@nestjs/common';
 import {
   MARKETPLACE_DEFAULTS,
   MarketplaceSettings,
@@ -15,6 +15,7 @@ import {
   reservedRefs,
   sampleRequests,
   settings,
+  tenants,
   withTenant,
   type Db,
   type Tx,
@@ -25,6 +26,9 @@ import { AudienceService } from '../audience/audience.service.js';
 import type { MdAttributes } from '../audience/madp/types.js';
 import { allocate, suggestedCap } from '../audience/quotas.js';
 import { problem } from '../common/problem.js';
+import type { RequestContext } from '../common/context.js';
+import { QUICK_LAUNCH_PERMISSIONS } from '../ingestion/launch.js';
+import { QuickService } from '../quick/quick.service.js';
 import { DB } from '../db/db.module.js';
 import { SourceError, type ProjectSource } from '../ingestion/adapter.js';
 import { createHash } from 'node:crypto';
@@ -50,6 +54,20 @@ interface MarketRow {
   currency?: string | null;
 }
 
+/** The Marketplace answer a SampTrek quota cell stands for (exact quotas of a launch), or null for other cells. */
+export function marketplaceCondition(conditions: unknown): { panel: string; key: string; values: string[] } | null {
+  const c = Array.isArray(conditions) ? (conditions[0] as Record<string, unknown> | undefined) : undefined;
+  if (
+    !c ||
+    c.source !== 'marketplace' ||
+    typeof c.key !== 'string' ||
+    typeof c.panel !== 'string' ||
+    !Array.isArray(c.values)
+  )
+    return null;
+  return { panel: c.panel, key: c.key, values: c.values.filter((v): v is string => typeof v === 'string') };
+}
+
 const SETTINGS_KEY = 'marketplace.sample_requests';
 const system = (tenantId: string): Actor => ({
   tenantId,
@@ -73,6 +91,7 @@ export class SampleRequestsService {
     @Inject(DB) private readonly db: Db,
     private readonly audience: AudienceService,
     private readonly audit: AuditService,
+    private readonly quick: QuickService,
   ) {}
 
   // ─── Settings ───
@@ -389,8 +408,22 @@ export class SampleRequestsService {
     if (open.length)
       return { state: 'needs_matching', blockers: open.map((a) => `Match “${a.name}” with a MADP attribute.`) };
     if (r.applied === 0) return { state: 'ready', blockers: [] };
+    // New quota cells arrived from SampTrek (e.g. the launch's exact quotas): they need the audience too.
+    const bare = await tx
+      .select({ id: quotaCells.id })
+      .from(quotaCells)
+      .where(
+        and(
+          eq(quotaCells.projectId, r.projectId),
+          isNull(quotaCells.criteria),
+          eq(quotaCells.removed, false),
+          eq(quotaCells.isOpen, true),
+        ),
+      );
+    if (bare.length) return { state: 'ready', blockers: [] };
     if (r.applied < r.released) return { state: 'new_batch', blockers: [] };
-    return { state: 'applied', blockers: [] };
+    // Applied; an Automatic launch that could not go yet says why here.
+    return { state: 'applied', blockers: r.blocked ? [r.blocked] : [] };
   }
 
   private async view(tx: Tx, r: Row, matches: Map<string, Match>) {
@@ -489,7 +522,13 @@ export class SampleRequestsService {
           .filter((w) => w.released)
           .reduce((a, w) => a + (w.markets.find((x) => x.countryCode === m.countryCode)?.completes ?? 0), 0);
     const ms = await this.markets(tx, r.projectId!);
-    const updates: { id: string; criteria: unknown; allocationTarget: number; inviteCap: number | null }[] = [];
+    const updates: {
+      id: string;
+      criteria: unknown;
+      allocationTarget: number;
+      inviteCap: number | null;
+      mappedBy: string | null;
+    }[] = [];
     for (const m of markets) {
       const pm = ms.find((x) => x.countryCode === m.countryCode);
       const cells = (
@@ -503,14 +542,26 @@ export class SampleRequestsService {
       for (const c of cells) {
         const own = c.criteria as (AudienceCriteria & { panels: string[] }) | null;
         const ownKeys = new Set((own?.attributes ?? []).map((a) => a.key));
-        const criteria =
-          own && c.sourceCellId !== '_market' && c.mappedBy
-            ? {
-                ...base,
-                ...own,
-                attributes: [...(own.attributes ?? []), ...(base.attributes ?? []).filter((a) => !ownKeys.has(a.key))],
-              }
-            : base;
+        const mk = marketplaceCondition(c.conditions);
+        let criteria: unknown = base;
+        if (mk) {
+          // A Marketplace quota cell (one answer): the request's audience, with that attribute narrowed to the answer.
+          const m = matches.get(`${mk.panel}/${mk.key}`);
+          const vals = [...new Set(mk.values.flatMap((v) => m?.values[v] ?? []))];
+          if (!m || !vals.length) return `Match “${mk.key}” with a MADP attribute first.`;
+          criteria = {
+            ...base,
+            attributes: [
+              ...(base.attributes ?? []).filter((a) => a.key !== m.madpKey),
+              { key: m.madpKey, values: vals },
+            ],
+          };
+        } else if (own && c.sourceCellId !== '_market' && c.mappedBy)
+          criteria = {
+            ...base,
+            ...own,
+            attributes: [...(own.attributes ?? []), ...(base.attributes ?? []).filter((a) => !ownKeys.has(a.key))],
+          };
         if (c.criteria && !same(c.criteria, criteria)) {
           const [held] = await tx
             .select({ ref: reservedRefs.ref })
@@ -522,7 +573,13 @@ export class SampleRequestsService {
         }
         const allocationTarget = parts.get(c.id) ?? 0;
         const cap = suggestedCap(allocationTarget, pm?.irPercent ?? m.ir ?? null);
-        updates.push({ id: c.id, criteria, allocationTarget, inviteCap: Math.max(c.inviteCap ?? 0, cap) });
+        updates.push({
+          id: c.id,
+          criteria,
+          allocationTarget,
+          inviteCap: Math.max(c.inviteCap ?? 0, cap),
+          mappedBy: c.mappedBy ?? actor.userId,
+        });
       }
     }
     const now = new Date();
@@ -531,7 +588,7 @@ export class SampleRequestsService {
         .update(quotaCells)
         .set({
           criteria: u.criteria,
-          mappedBy: actor.userId,
+          mappedBy: u.mappedBy,
           mappedAt: now,
           allocationTarget: u.allocationTarget,
           inviteCap: u.inviteCap,
@@ -553,6 +610,52 @@ export class SampleRequestsService {
   }
 
   // ─── Automatic steps ───
+
+  /**
+   * Launch set to Automatic: every applied request whose project is not launched yet goes through the same one-click
+   * launch a person uses (hold people, ready, live), as "Automatic". It needs SampTrek's own entry link for each
+   * market; whatever still stands in the way is written on the request instead.
+   */
+  private async launchAutomatic(tenantId: string) {
+    const todo = await withTenant(this.db, tenantId, async (tx) => {
+      if ((await this.settingsOf(tx)).launch !== 'auto') return [];
+      const rows = await tx.select().from(sampleRequests).where(eq(sampleRequests.sourceStatus, 'OPEN'));
+      const out: { id: string; projectId: string }[] = [];
+      for (const r of rows) {
+        if (!r.projectId || r.applied === 0) continue;
+        const [p] = await tx.select().from(projects).where(eq(projects.id, r.projectId));
+        if (p && (p.lifecycle === 'imported' || p.lifecycle === 'ready')) out.push({ id: r.id, projectId: p.id });
+      }
+      return out;
+    });
+    if (!todo.length) return;
+    const [t] = await this.db.select().from(tenants).where(eq(tenants.id, tenantId));
+    const ctx: RequestContext = {
+      tenantId,
+      tenantSlug: t?.slug ?? '',
+      tenantName: t?.name ?? '',
+      userId: null as unknown as string,
+      email: 'system:marketplace',
+      name: 'Automatic',
+      roles: [],
+      permissions: [...QUICK_LAUNCH_PERMISSIONS],
+      sessionId: 'automatic',
+      correlationId: `marketplace-${Date.now()}`,
+    };
+    for (const x of todo) {
+      let why: string | null = null;
+      try {
+        const r = await this.quick.run(ctx, x.projectId, { launch: true, entryLinks: {} });
+        if (!r.launched) why = `Automatic launch waits: ${r.problems.map((p) => `${p.cell}: ${p.detail}`).join('; ')}`;
+      } catch (e) {
+        const detail = e instanceof HttpException ? (e.getResponse() as { detail?: string }).detail : undefined;
+        why = `Automatic launch waits: ${detail ?? (e as Error).message}`;
+      }
+      await withTenant(this.db, tenantId, (tx) =>
+        tx.update(sampleRequests).set({ blocked: why }).where(eq(sampleRequests.id, x.id)),
+      );
+    }
+  }
 
   /** Runs the steps set to Automatic: same-name matches, then applying ready requests and released batches. */
   async runAutomatic(tenantId: string) {
@@ -606,6 +709,7 @@ export class SampleRequestsService {
           if (err) await tx.update(sampleRequests).set({ blocked: err }).where(eq(sampleRequests.id, r.id));
         }
       });
+      await this.launchAutomatic(tenantId);
     } catch (e) {
       this.log.warn(`Automatic sample request steps failed: ${(e as Error).message}`);
     }

@@ -29,6 +29,8 @@ export class LiveSampTrek implements ProjectSource {
     private readonly apiKey: string,
     private readonly fetchImpl: typeof fetch = fetch,
     private readonly timeoutMs = TIMEOUT_MS,
+    /** Supply360's vendor code at SampTrek: SampTrek then adds the live entry link to Supply360's own links only. */
+    private readonly vendorCode?: string,
   ) {
     this.base = `${baseUrl.replace(/\/+$/, '')}/api/v1/public`;
   }
@@ -114,7 +116,8 @@ export class LiveSampTrek implements ProjectSource {
   }
 
   async getProject(ref: string) {
-    const body = await this.get(`/projects/${encodeURIComponent(ref)}`);
+    const q = this.vendorCode ? `?vendor=${encodeURIComponent(this.vendorCode)}` : '';
+    const body = await this.get(`/projects/${encodeURIComponent(ref)}${q}`);
     if (body === null) return null;
     const parsed = StProject.safeParse(body);
     if (!parsed.success) throw new SourceError('SampTrek project has an unexpected shape', false);
