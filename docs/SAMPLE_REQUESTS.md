@@ -45,7 +45,8 @@ A match is kept per panel attribute (`attribute_matches`), so the next request w
   The whole project on hold at SampTrek puts the project on source hold.
 - **Batch timing.** When the next batch goes is set in SampTrek (by hand, every N minutes or hours, or once X% of
   the last batch is complete). Supply360 follows each release; pacing inside a batch (batch size, daily maximum,
-  quiet hours, time zone, reminders) stays in the project's Mode and limits.
+  quiet hours, time zone, reminders) stays in the project's Mode and limits: a batch can go in parts (for example 20
+  every 5 minutes), and quiet hours can follow each country's own local time instead of one time zone.
 
 ## Invited people and follow-up
 

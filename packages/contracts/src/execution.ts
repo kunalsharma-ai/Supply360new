@@ -51,8 +51,31 @@ export const ExecutionPolicyUpdate = z
      * Surveys page; null: only the mail goes. Omitting either field keeps what was saved.
      */
     memberPoints: z.number().int().min(0).max(100_000).nullable().optional(),
+    /** Send a batch in parts: this many at a time, every dripEveryMinutes (5 to 1440). Omit both: all at once. */
+    dripSize: z.number().int().min(1).max(5000).nullable().optional(),
+    dripEveryMinutes: z.number().int().min(5).max(1440).nullable().optional(),
+    /** Quiet hours by the time zone above (project) or by each country's own local time (country). */
+    quietHoursBy: z.enum(['project', 'country']).default('project'),
+    /** Time zone per country, where the usual one does not fit (e.g. US). */
+    marketTimezones: z.record(z.string().regex(/^[A-Z]{2}$/), z.string().min(1).max(64)).default({}),
     reason: z.string().trim().min(3).max(500),
   })
+  .refine((p) => !p.dripSize === !p.dripEveryMinutes, {
+    message: 'Give both how many at a time and how often, or neither',
+    path: ['dripEveryMinutes'],
+  })
+  .refine(
+    (p) =>
+      Object.values(p.marketTimezones).every((tz) => {
+        try {
+          new Intl.DateTimeFormat('en', { timeZone: tz });
+          return true;
+        } catch {
+          return false;
+        }
+      }),
+    { message: 'Unknown time zone', path: ['marketTimezones'] },
+  )
   .refine((p) => p.reminderOffsetsHours.every((h, i, a) => i === 0 || h > a[i - 1]!), {
     message: 'Reminder times must increase',
     path: ['reminderOffsetsHours'],
@@ -162,3 +185,64 @@ export const FollowUpRequest = z
   .strict()
   .refine((b) => b.ids || b.countryCode, 'Choose people or a country');
 export type FollowUpRequest = z.infer<typeof FollowUpRequest>;
+
+/**
+ * The usual time zone of a country, for quiet hours by each country's local time. Countries spanning several zones
+ * get their most populous one; a policy can set another per country.
+ */
+export const COUNTRY_TIMEZONES: Record<string, string> = {
+  US: 'America/New_York',
+  CA: 'America/Toronto',
+  MX: 'America/Mexico_City',
+  BR: 'America/Sao_Paulo',
+  AR: 'America/Argentina/Buenos_Aires',
+  CL: 'America/Santiago',
+  CO: 'America/Bogota',
+  PE: 'America/Lima',
+  GB: 'Europe/London',
+  IE: 'Europe/Dublin',
+  FR: 'Europe/Paris',
+  DE: 'Europe/Berlin',
+  ES: 'Europe/Madrid',
+  IT: 'Europe/Rome',
+  NL: 'Europe/Amsterdam',
+  BE: 'Europe/Brussels',
+  CH: 'Europe/Zurich',
+  AT: 'Europe/Vienna',
+  SE: 'Europe/Stockholm',
+  NO: 'Europe/Oslo',
+  DK: 'Europe/Copenhagen',
+  FI: 'Europe/Helsinki',
+  PL: 'Europe/Warsaw',
+  PT: 'Europe/Lisbon',
+  CZ: 'Europe/Prague',
+  HU: 'Europe/Budapest',
+  RO: 'Europe/Bucharest',
+  GR: 'Europe/Athens',
+  TR: 'Europe/Istanbul',
+  RU: 'Europe/Moscow',
+  UA: 'Europe/Kyiv',
+  IL: 'Asia/Jerusalem',
+  AE: 'Asia/Dubai',
+  SA: 'Asia/Riyadh',
+  EG: 'Africa/Cairo',
+  ZA: 'Africa/Johannesburg',
+  NG: 'Africa/Lagos',
+  KE: 'Africa/Nairobi',
+  IN: 'Asia/Kolkata',
+  PK: 'Asia/Karachi',
+  BD: 'Asia/Dhaka',
+  CN: 'Asia/Shanghai',
+  HK: 'Asia/Hong_Kong',
+  TW: 'Asia/Taipei',
+  JP: 'Asia/Tokyo',
+  KR: 'Asia/Seoul',
+  SG: 'Asia/Singapore',
+  MY: 'Asia/Kuala_Lumpur',
+  TH: 'Asia/Bangkok',
+  VN: 'Asia/Ho_Chi_Minh',
+  PH: 'Asia/Manila',
+  ID: 'Asia/Jakarta',
+  AU: 'Australia/Sydney',
+  NZ: 'Pacific/Auckland',
+};

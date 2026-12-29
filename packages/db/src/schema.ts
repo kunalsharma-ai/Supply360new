@@ -520,6 +520,13 @@ export const executionPolicies = pgTable('execution_policies', {
   speederPercent: integer('speeder_percent'),
   /** Automatic mode stops proposing and asks a person when more than this share of a batch is refused. */
   escalateRefusalPercent: integer('escalate_refusal_percent').notNull(),
+  /** Sending inside a batch: this many at a time, every dripEveryMinutes. Null: the whole batch at once. */
+  dripSize: integer('drip_size'),
+  dripEveryMinutes: integer('drip_every_minutes'),
+  /** Quiet hours by the policy's time zone (project) or each country's own (country). */
+  quietHoursBy: text('quiet_hours_by').notNull().default('project'),
+  /** Country code to time zone, for countries with more than one or to change the usual one. */
+  marketTimezones: jsonb('market_timezones').notNull().default({}),
   /** Set when automatic mode escalated; it sends nothing new until a person saves the policy again. */
   escalatedAt: timestamp('escalated_at', { withTimezone: true }),
   escalationReason: text('escalation_reason'),

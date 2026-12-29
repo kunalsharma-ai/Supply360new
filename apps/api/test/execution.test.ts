@@ -328,6 +328,49 @@ describe('checks at send time', () => {
     expect((await batch(gb().id, 5)).body).toMatchObject({ status: 'approved', blockedReason: 'daily_cap' });
     await policy();
   });
+  it('pacing sends a batch in parts: a few now, the rest every few minutes', async () => {
+    await db("update invitation_batches set status = 'cancelled' where project_id = $1 and status = 'approved'", [pid]);
+    await policy({ dripSize: 2, dripEveryMinutes: 5 });
+    const b = await batch(female().id, 5);
+    expect(b.body).toMatchObject({ status: 'sent', size: 2, sent: 2 });
+    const rest = await db<{ size: number; status: string; mins: number; reason: string }>(
+      `select size, status, round(extract(epoch from scheduled_at - now()) / 60)::int mins, reason
+         from invitation_batches where project_id = $1 and status = 'approved' and scheduled_at > now() order by scheduled_at`,
+      [pid],
+    );
+    expect(rest.map((r) => [r.size, r.mins])).toEqual([
+      [2, 5],
+      [1, 10],
+    ]);
+    expect(rest[1]!.reason).toMatch(/part 3 of 3/);
+    // Due: the scheduler sends the next part, and it does not split again.
+    await db(
+      "update invitation_batches set scheduled_at = now() where project_id = $1 and status = 'approved' and size = 2 and scheduled_at > now()",
+      [pid],
+    );
+    await tick();
+    const [{ n } = { n: 0 }] = await db<{ n: number }>(
+      "select count(*)::int n from invitation_batches where project_id = $1 and status = 'approved' and scheduled_at > now()",
+      [pid],
+    );
+    expect(n).toBe(1);
+    await db("update invitation_batches set status = 'cancelled' where project_id = $1 and status = 'approved'", [pid]);
+    await policy();
+  });
+  it("quiet hours by each country's own time: night in one country holds it, day in another sends", async () => {
+    const utc = new Date().getUTCHours();
+    // Quiet from this hour for one hour in UTC; GB set to a zone 12 hours away is outside it.
+    await policy({
+      quietStartHour: utc,
+      quietEndHour: (utc + 1) % 24,
+      quietHoursBy: 'country',
+      marketTimezones: { US: 'UTC', GB: 'Etc/GMT-12' },
+    });
+    expect((await batch(female().id, 1)).body.blockedReason).toBe('quiet_hours');
+    expect((await batch(gb().id, 1)).body.status).toBe('sent');
+    await db("update invitation_batches set status = 'cancelled' where project_id = $1 and status = 'approved'", [pid]);
+    await policy();
+  });
   it('a pause at the source holds batches, and links go to the closed page', async () => {
     await db("update projects set lifecycle = 'source_hold' where id = $1", [pid]);
     const b = await batch(female().id, 5);

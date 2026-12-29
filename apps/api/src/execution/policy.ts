@@ -49,3 +49,36 @@ const SCANNER =
   /(bot|crawler|spider|preview|scanner|safelinks|proofpoint|mimecast|barracuda|urldefense|slurp|facebookexternalhit|curl|wget|python-requests|headless)/i;
 export const isScanner = (method: string, userAgent: string | undefined) =>
   method === 'HEAD' || !userAgent || SCANNER.test(userAgent);
+
+/**
+ * Quiet hours for one country: the policy's own time zone, or with quietHoursBy 'country' that country's local time
+ * (the policy's per-country choice first, then its usual zone, else the policy's).
+ */
+export function timesFor(
+  p: PolicyTimes & { quietHoursBy?: string | null; marketTimezones?: unknown },
+  countryCode: string,
+  usual: Record<string, string>,
+): PolicyTimes {
+  if (p.quietHoursBy !== 'country') return p;
+  const own = (p.marketTimezones ?? {}) as Record<string, string>;
+  return { ...p, timezone: own[countryCode] ?? usual[countryCode] ?? p.timezone };
+}
+
+/**
+ * A batch sent in parts: `dripSize` at a time, `everyMinutes` apart from `start`. Without pacing, or when it fits in
+ * one part, one part of the whole size at `start`.
+ */
+export function batchParts(
+  size: number,
+  pace: { dripSize: number | null; dripEveryMinutes: number | null },
+  start: Date,
+): { size: number; at: Date }[] {
+  if (!pace.dripSize || !pace.dripEveryMinutes || size <= pace.dripSize) return [{ size, at: start }];
+  const out: { size: number; at: Date }[] = [];
+  for (let i = 0, left = size; left > 0; i++, left -= pace.dripSize)
+    out.push({
+      size: Math.min(pace.dripSize, left),
+      at: new Date(start.getTime() + i * pace.dripEveryMinutes * 60_000),
+    });
+  return out;
+}

@@ -42,6 +42,10 @@ const EMPTY = {
   allowedPanels: [] as string[],
   linkValidDays: '',
   escalateRefusalPercent: '',
+  dripSize: '',
+  dripEveryMinutes: '',
+  quietHoursBy: 'project',
+  marketTimezones: '',
   speederPercent: '',
   deliveryChannel: 'email',
   memberTitle: '',
@@ -62,6 +66,12 @@ const fromPolicy = (p: Policy): Draft => ({
   allowedPanels: p.allowedPanels,
   linkValidDays: String(p.linkValidDays),
   escalateRefusalPercent: String(p.escalateRefusalPercent),
+  dripSize: p.dripSize == null ? '' : String(p.dripSize),
+  dripEveryMinutes: p.dripEveryMinutes == null ? '' : String(p.dripEveryMinutes),
+  quietHoursBy: p.quietHoursBy ?? 'project',
+  marketTimezones: Object.entries(p.marketTimezones ?? {})
+    .map(([cc, tz]) => `${cc}=${tz}`)
+    .join(', '),
   speederPercent: p.speederPercent == null ? '' : String(p.speederPercent),
   deliveryChannel: p.deliveryChannel ?? 'email',
   memberTitle: p.memberTitle ?? '',
@@ -85,6 +95,16 @@ const toBody = (d: Draft): Form => ({
   allowedPanels: d.allowedPanels as PanelCode[],
   linkValidDays: Number(d.linkValidDays),
   escalateRefusalPercent: Number(d.escalateRefusalPercent),
+  dripSize: d.dripSize.trim() ? Number(d.dripSize) : null,
+  dripEveryMinutes: d.dripSize.trim() ? Number(d.dripEveryMinutes) : null,
+  quietHoursBy: d.quietHoursBy === 'country' ? 'country' : 'project',
+  marketTimezones: Object.fromEntries(
+    d.marketTimezones
+      .split(',')
+      .map((x) => x.split('=').map((y) => y.trim()))
+      .filter((x) => x.length === 2 && /^[A-Za-z]{2}$/.test(x[0]!) && x[1])
+      .map(([cc, tz]) => [cc!.toUpperCase(), tz!]),
+  ),
   speederPercent: d.speederPercent.trim() ? Number(d.speederPercent) : null,
   deliveryChannel: d.deliveryChannel === 'sms' ? 'sms' : 'email',
   memberTitle: d.memberTitle.trim() || null,
@@ -312,6 +332,47 @@ export function AutomationView() {
                     />
                   </div>
                   <div>
+                    <Label htmlFor="p-qby">Quiet hours by</Label>
+                    <Select
+                      id="p-qby"
+                      value={draft.quietHoursBy}
+                      onChange={(e) => setDraft((x) => ({ ...x, quietHoursBy: e.target.value }))}
+                    >
+                      <option value="project">The time zone above</option>
+                      <option value="country">Each country&apos;s own local time</option>
+                    </Select>
+                  </div>
+                  {draft.quietHoursBy === 'country' && (
+                    <div>
+                      <Label htmlFor="p-mtz">Other zone for a country (e.g. US=America/Chicago)</Label>
+                      <Input
+                        id="p-mtz"
+                        value={draft.marketTimezones}
+                        onChange={set('marketTimezones')}
+                        placeholder="Usual zone of each country"
+                      />
+                    </div>
+                  )}
+                  <Num
+                    id="p-drip"
+                    label="Send a batch in parts of (empty: all at once)"
+                    value={draft.dripSize}
+                    onChange={set('dripSize')}
+                    min={1}
+                    max={5000}
+                    required={false}
+                  />
+                  <Num
+                    id="p-drip-every"
+                    label="One part every (minutes)"
+                    value={draft.dripEveryMinutes}
+                    onChange={set('dripEveryMinutes')}
+                    min={5}
+                    max={1440}
+                    required={!!draft.dripSize.trim()}
+                    disabled={!draft.dripSize.trim()}
+                  />
+                  <div>
                     <Label htmlFor="p-channel">MADP sends invitations by</Label>
                     <Select
                       id="p-channel"
@@ -445,11 +506,22 @@ function Num(p: {
   onChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
   min?: number;
   max?: number;
+  required?: boolean;
+  disabled?: boolean;
 }) {
   return (
     <div>
       <Label htmlFor={p.id}>{p.label}</Label>
-      <Input id={p.id} type="number" value={p.value} onChange={p.onChange} min={p.min} max={p.max} required />
+      <Input
+        id={p.id}
+        type="number"
+        value={p.value}
+        onChange={p.onChange}
+        min={p.min}
+        max={p.max}
+        required={p.required ?? true}
+        disabled={p.disabled}
+      />
     </div>
   );
 }

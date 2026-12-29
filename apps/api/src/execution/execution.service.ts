@@ -1,5 +1,11 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import type { BatchCreate, BatchDecision, ExecutionPolicyUpdate, KillSwitch } from '@s360/contracts';
+import {
+  COUNTRY_TIMEZONES,
+  type BatchCreate,
+  type BatchDecision,
+  type ExecutionPolicyUpdate,
+  type KillSwitch,
+} from '@s360/contracts';
 import {
   audienceConnections,
   autopilotActions,
@@ -44,7 +50,7 @@ import { projectRef } from '../audience/audience.service.js';
 import type { LiveMadp } from '../audience/madp/live.js';
 import { AudienceError, type AudienceSource } from '../audience/madp/source.js';
 import { dispatchAllowed, marketDispatchAllowed, memberState } from '../ingestion/lifecycle.js';
-import { inQuietHours, isScanner, localParts, quietEndsAt } from './policy.js';
+import { batchParts, inQuietHours, isScanner, localParts, quietEndsAt, timesFor } from './policy.js';
 import { TokenSigner } from './token.js';
 import { activeShare, behindSchedule, completionRate, planWave, type WavePlan } from '../autopilot/pacing.js';
 
@@ -377,7 +383,7 @@ export class ExecutionService {
       )) >= marketTarget
     )
       return 'market_target_reached';
-    if (inQuietHours(policy, now)) return 'quiet_hours';
+    if (inQuietHours(timesFor(policy, cell.countryCode, COUNTRY_TIMEZONES), now)) return 'quiet_hours';
     return null;
   }
 
@@ -412,6 +418,10 @@ export class ExecutionService {
         allowedPanels: body.allowedPanels,
         linkValidDays: body.linkValidDays,
         escalateRefusalPercent: body.escalateRefusalPercent,
+        dripSize: body.dripSize ?? null,
+        dripEveryMinutes: body.dripEveryMinutes ?? null,
+        quietHoursBy: body.quietHoursBy ?? 'project',
+        marketTimezones: body.marketTimezones ?? {},
         speederPercent: body.speederPercent ?? null,
         deliveryChannel: body.deliveryChannel ?? 'email',
         memberTitle: body.memberTitle === undefined ? (prev?.memberTitle ?? null) : body.memberTitle,
@@ -675,6 +685,45 @@ export class ExecutionService {
       if (blocked) return this.stop(tenantId, b!.id, blocked, undefined, tx);
       const room = policy!.dailyMax - (await this.sentToday(tx, p.id, policy!, now));
       if (room <= 0) return this.stop(tenantId, b!.id, 'daily_cap', undefined, tx);
+      // Pacing: the batch goes in parts. This part sends now; the rest wait as their own batches, minutes apart.
+      const parts = batchParts(b!.size, policy!, now);
+      if (parts.length > 1) {
+        const rest = await tx
+          .insert(invitationBatches)
+          .values(
+            parts.slice(1).map((x, i) => ({
+              tenantId,
+              projectId: b!.projectId,
+              cellId: b!.cellId,
+              size: x.size,
+              status: 'approved',
+              mode: b!.mode,
+              policyVersion: b!.policyVersion,
+              origin: b!.origin,
+              scheduledAt: x.at,
+              approvedBy: b!.approvedBy,
+              approvedAt: b!.approvedAt,
+              reason: `${b!.reason ?? 'Batch'} (part ${i + 2} of ${parts.length})`,
+              createdBy: b!.createdBy,
+            })),
+          )
+          .returning({ id: invitationBatches.id });
+        await tx
+          .update(invitationBatches)
+          .set({ size: parts[0]!.size, reason: `${b!.reason ?? 'Batch'} (part 1 of ${parts.length})` })
+          .where(eq(invitationBatches.id, b!.id));
+        b!.size = parts[0]!.size;
+        await this.audit.write(tx, actor, {
+          action: 'invitations.batch_paced',
+          targetType: 'invitation_batch',
+          targetId: b!.id,
+          details: {
+            projectId: b!.projectId,
+            parts: parts.map((x) => ({ size: x.size, at: x.at.toISOString() })),
+            batchIds: [b!.id, ...rest.map((r) => r.id)],
+          },
+        });
+      }
       const want = Math.min(b!.size, policy!.batchSize, room);
       const pilot = b!.origin === 'system' ? await this.autopilotOf(tx, p.id) : null;
       const cands = await this.candidates(
@@ -941,7 +990,8 @@ export class ExecutionService {
         const [cell] = await tx.select().from(quotaCells).where(eq(quotaCells.id, inv.cellId));
         const policy = await this.policyOf(tx, inv.projectId);
         const blocked = await this.gate(tx, p!, cell!, policy, now);
-        if (blocked === 'quiet_hours') return wait(blocked, quietEndsAt(policy!, now));
+        if (blocked === 'quiet_hours')
+          return wait(blocked, quietEndsAt(timesFor(policy!, cell!.countryCode, COUNTRY_TIMEZONES), now));
         if (blocked && TRANSIENT.has(blocked)) return wait(blocked, new Date(now.getTime() + 15 * 60_000));
         if (blocked) return finish('skipped', blocked);
         if (!consent.get(inv.ref)) return finish('skipped', 'no_consent');
@@ -1525,6 +1575,10 @@ export const policyView = (p: Policy) => ({
   allowedPanels: p.allowedPanels as string[],
   linkValidDays: p.linkValidDays,
   escalateRefusalPercent: p.escalateRefusalPercent,
+  dripSize: p.dripSize,
+  dripEveryMinutes: p.dripEveryMinutes,
+  quietHoursBy: p.quietHoursBy as 'project' | 'country',
+  marketTimezones: p.marketTimezones as Record<string, string>,
   speederPercent: p.speederPercent,
   deliveryChannel: p.deliveryChannel,
   memberTitle: p.memberTitle,

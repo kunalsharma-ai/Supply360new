@@ -12,6 +12,10 @@ export interface Policy {
   allowedPanels: string[];
   linkValidDays: number;
   escalateRefusalPercent: number;
+  dripSize: number | null;
+  dripEveryMinutes: number | null;
+  quietHoursBy: 'project' | 'country';
+  marketTimezones: Record<string, string>;
   speederPercent: number | null;
   deliveryChannel: 'email' | 'sms';
   memberTitle: string | null;
