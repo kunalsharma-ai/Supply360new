@@ -165,14 +165,21 @@ await shot('07-security');
 
 // 7b. Phase 2: projects from SampTrek (FIXTURE), lifecycle, signed webhooks, redirects
 await page.goto(`${BASE}/projects`);
-await page.locator('tbody tr').first().waitFor();
-check('projects list shows the imported FIXTURE projects', (await page.locator('tbody tr').count()) >= 3);
+await page.getByTestId('project-row').first().waitFor();
+const allProjects = await page.getByTestId('project-row').count();
+check('projects list shows the imported FIXTURE projects', allProjects >= 3);
 check(
   'a project on hold at SampTrek starts held in Supply360',
   await page.getByText('On hold at source').first().isVisible(),
 );
 await axe('projects');
 await shot('11-projects');
+const holdTile = page.getByRole('button', { name: /On hold at source/ });
+const held = Number((await holdTile.innerText()).match(/\d+/)[0]);
+await holdTile.click();
+await page.waitForFunction((n) => document.querySelectorAll('[data-testid=project-row]').length === n, held);
+check('a state tile shows its count and filters to exactly those projects', held > 0 && held < allProjects);
+await page.getByRole('button', { name: /All projects/ }).click();
 
 await page.getByRole('link', { name: /Grocery shopper tracker Q1/ }).click();
 await page.getByRole('heading', { name: 'Launch checks' }).waitFor();

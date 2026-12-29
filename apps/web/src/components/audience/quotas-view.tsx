@@ -202,7 +202,7 @@ export function QuotasView() {
                             {canMap && !c.removed && (
                               <Button
                                 size="sm"
-                                variant="ghost"
+                                variant="secondary"
                                 onClick={() => setMapping(c)}
                                 disabled={!data.source || plan.isLoading || c.held > 0}
                                 title={
@@ -252,7 +252,7 @@ export function QuotasView() {
                       <div className="flex items-center gap-2">
                         <Badge tone={r.status === 'active' ? 'success' : 'neutral'}>{r.status}</Badge>
                         {canSelect && r.status === 'active' && (
-                          <Button size="sm" variant="ghost" onClick={() => setReleasing(r.id)}>
+                          <Button size="sm" variant="secondary" onClick={() => setReleasing(r.id)}>
                             Release
                           </Button>
                         )}

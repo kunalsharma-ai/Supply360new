@@ -178,7 +178,7 @@ export default function ProjectPage() {
           <CopyPlus /> Copy setup
         </Button>
         {canManage && (
-          <Button size="sm" variant="ghost" onClick={() => setSaving(true)}>
+          <Button size="sm" variant="secondary" onClick={() => setSaving(true)}>
             <BookmarkPlus /> Save as template
           </Button>
         )}
@@ -224,7 +224,7 @@ export default function ProjectPage() {
                       <td className="px-5 py-3">
                         <p className="font-medium">{countryName(m.countryCode)}</p>
                         <p className="mt-0.5 flex items-center gap-1.5 text-xs text-muted">
-                          <span className="font-mono">
+                          <span className="font-mono whitespace-nowrap">
                             {m.countryCode}
                             {m.language ? ` · ${m.language}` : ''}
                           </span>
@@ -256,7 +256,7 @@ export default function ProjectPage() {
                           <span className="text-muted">—</span>
                         )}
                         {canManage && m.isSupply360Vendor && m.entryFrom === 'person' && (
-                          <Button size="sm" variant="ghost" className="ml-1" onClick={() => setLinking(m)}>
+                          <Button size="sm" variant="secondary" className="ml-2" onClick={() => setLinking(m)}>
                             <Link2 /> Change
                           </Button>
                         )}

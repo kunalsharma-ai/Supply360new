@@ -287,10 +287,25 @@ describe('lifecycle (gate: source pause stops dispatch)', () => {
   });
 });
 
+describe('project list', () => {
+  it('counts every state for the search, whatever state is picked', async () => {
+    const all = (await admin.get('/api/v1/projects')).body;
+    const sum = (c: Record<string, number>) => Object.values(c).reduce((a, n) => a + n, 0);
+    expect(sum(all.counts)).toBe(all.items.length);
+    for (const [state, n] of Object.entries(all.counts)) {
+      const r = (await admin.get(`/api/v1/projects?lifecycle=${state}`)).body;
+      expect(r.items).toHaveLength(n as number);
+      expect(r.counts).toEqual(all.counts);
+    }
+    expect(sum((await admin.get('/api/v1/projects?q=PRX10002')).body.counts)).toBe(1);
+  });
+});
+
 describe('tenant isolation', () => {
   it('another tenant sees none of these projects or events', async () => {
     const { agent } = await signIn(h, 'other', 'admin@other.example.invalid');
     expect((await agent.get('/api/v1/projects')).body.items).toHaveLength(0);
+    expect((await agent.get('/api/v1/projects')).body.counts).toEqual({});
     expect((await agent.get('/api/v1/sources/events')).body.items).toHaveLength(0);
     const d = await projectBy('PRX10002');
     expect((await agent.get(`/api/v1/projects/${d.id}`)).status).toBe(404);

@@ -64,7 +64,6 @@ export class ProjectsController {
   async list(@Ctx() ctx: RequestContext, @Query(new ZodPipe(ListQuery)) q: z.infer<typeof ListQuery>) {
     return withTenant(this.db, ctx.tenantId, async (tx) => {
       const filters = [eq(projects.tenantId, ctx.tenantId)];
-      if (q.lifecycle) filters.push(eq(projects.lifecycle, q.lifecycle));
       if (q.q)
         filters.push(
           or(
@@ -73,6 +72,13 @@ export class ProjectsController {
             ilike(projects.clientName, `%${q.q}%`),
           )!,
         );
+      // Counted before the state filter, so every state shows how many it holds for this search.
+      const perState = await tx
+        .select({ lifecycle: projects.lifecycle, n: count() })
+        .from(projects)
+        .where(and(...filters))
+        .groupBy(projects.lifecycle);
+      if (q.lifecycle) filters.push(eq(projects.lifecycle, q.lifecycle));
       const rows = await tx
         .select()
         .from(projects)
@@ -91,6 +97,7 @@ export class ProjectsController {
             )
         : [];
       return {
+        counts: Object.fromEntries(perState.map((s) => [s.lifecycle, s.n])),
         items: rows.map((p) => {
           const ms = markets.filter((m) => m.projectId === p.id && m.sourceStatus !== 'REMOVED');
           const mine = ms.filter((m) => m.vendorLinkId);
