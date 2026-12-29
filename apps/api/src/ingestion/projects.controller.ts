@@ -9,6 +9,7 @@ import {
   type LifecycleAction,
 } from '@s360/contracts';
 import {
+  clientLogos,
   madpProjectStates,
   projectMarkets,
   projects,
@@ -36,7 +37,12 @@ import { dispatchAllowed, marketDispatchAllowed, memberState, RULES, transition 
 import { redirectPath } from './redirect.controller.js';
 
 const ListQuery = z.object({
-  lifecycle: Lifecycle.optional(),
+  /** One state or several, separated by commas. */
+  lifecycle: z
+    .string()
+    .transform((s) => s.split(','))
+    .pipe(z.array(Lifecycle).min(1).max(6))
+    .optional(),
   q: z.string().trim().max(80).optional(),
   /** One client, by its exact name in SampTrek; empty for the projects that name no client. */
   client: z.string().max(500).optional(),
@@ -99,6 +105,9 @@ export class ProjectsController {
           client: projects.clientName,
           target: sql<number>`coalesce(sum(${projectMarkets.vendorTarget}), 0)::int`,
           completes: sql<number>`coalesce(sum(${projectMarkets.vendorCompletes}), 0)::int`,
+          nextEndAt: sql<
+            string | null
+          >`to_char(min(${projects.fieldEndAt}) filter (where ${projects.fieldEndAt} >= now() and ${projects.lifecycle} <> 'closed') at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`,
         })
         .from(projects)
         .leftJoin(
@@ -111,7 +120,8 @@ export class ProjectsController {
         )
         .where(and(...filters))
         .groupBy(projects.clientName);
-      if (q.lifecycle) filters.push(eq(projects.lifecycle, q.lifecycle));
+      const logos = await tx.select({ name: clientLogos.clientName, hash: clientLogos.hash }).from(clientLogos);
+      if (q.lifecycle) filters.push(inArray(projects.lifecycle, q.lifecycle));
       const rows = await tx
         .select()
         .from(projects)
@@ -141,6 +151,8 @@ export class ProjectsController {
               toLaunch: states.reduce((a, s) => a + s.toLaunch, 0),
               vendorTarget: c.target,
               vendorCompletes: c.completes,
+              nextEndAt: c.nextEndAt,
+              logo: logos.find((l) => l.name === c.client)?.hash ?? null,
             };
           })
           .sort((a, b) => (a.name === null ? 1 : b.name === null ? -1 : a.name.localeCompare(b.name))),
@@ -265,7 +277,11 @@ export class ProjectsController {
         .from(sourceConnections)
         .where(eq(sourceConnections.id, p.connectionId));
       const [m] = await tx.select().from(madpProjectStates).where(eq(madpProjectStates.projectId, id));
+      const [logo] = p.clientName
+        ? await tx.select({ hash: clientLogos.hash }).from(clientLogos).where(eq(clientLogos.clientName, p.clientName))
+        : [];
       return {
+        clientLogo: logo?.hash ?? null,
         ...this.detail(ctx, p, ms, hits, c?.mode ?? 'fixture', audience, !!(await this.audience.active(tx))),
         // Null until members were invited through a LIVE MADP.
         members: m

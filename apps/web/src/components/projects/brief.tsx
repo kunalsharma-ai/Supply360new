@@ -17,6 +17,7 @@ import { ProgressRing } from '@/components/fun/progress-ring';
 import { Button } from '@/components/ui/button';
 import { Card, CardBody, CardHeader } from '@/components/ui/card';
 import { countryName, fmtDate, fmtRange, plain, rangeOf, type ProjectDetail } from '@/lib/ingestion';
+import { ClientLogo } from './parts';
 
 function Fact({ icon: Icon, label, children }: { icon: typeof Users; label: string; children: ReactNode }) {
   return (
@@ -43,9 +44,14 @@ export function BriefCard({ d }: { d: ProjectDetail }) {
     <Card data-testid="client-brief">
       <CardBody>
         <div className="flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <p className="text-xs text-muted">Client</p>
-            <h2 className="text-xl font-semibold tracking-tight">{d.clientName ?? 'Not set in SampTrek'}</h2>
+          <div className="flex min-w-0 items-center gap-4">
+            <ClientLogo name={d.clientName} logo={d.clientLogo} />
+            <div className="min-w-0">
+              <p className="text-xs text-muted">Client</p>
+              <h2 className="text-xl font-semibold tracking-tight break-words">
+                {d.clientName ?? 'Not set in SampTrek'}
+              </h2>
+            </div>
           </div>
           <div className="flex items-center gap-3">
             <ProgressRing id="brief-ring" value={target ? done / target : 0}>

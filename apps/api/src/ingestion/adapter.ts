@@ -1,4 +1,4 @@
-import type { SourceSession, StListItem, StProject, StQuotas } from './samptrek/types.js';
+import type { SourceSession, StClient, StListItem, StProject, StQuotas } from './samptrek/types.js';
 
 /**
  * A project source. SampTrek implements it in FIXTURE and LIVE mode; SampCloud will implement the same interface
@@ -19,6 +19,10 @@ export interface ProjectSource {
    * final client approval. Null when the project is not visible.
    */
   getSessions(ref: string, vendorCode: string, since?: Date): Promise<SourceSession[] | null>;
+  /** Clients with a hash per logo; null or missing when the source does not offer them. */
+  listClients?(): Promise<StClient[] | null>;
+  /** The picture itself; null when it has none. */
+  getClientLogo?(id: string): Promise<Buffer | null>;
 }
 
 export class SourceError extends Error {

@@ -1,6 +1,7 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import type { Lifecycle } from '@s360/contracts';
 import {
+  clientLogos,
   inboundEvents,
   projectMarkets,
   projects,
@@ -18,6 +19,7 @@ import { problem } from '../common/problem.js';
 import { ENV, type Env } from '../config.js';
 import { sealerFor, Sealer } from '../crypto/sealer.js';
 import { DB } from '../db/db.module.js';
+import { imageType } from '../clients/image.js';
 import { SourceError, type ProjectSource } from './adapter.js';
 import { applySourceStatus } from './lifecycle.js';
 import { contentHash, contentOf, normalize } from './normalize.js';
@@ -321,6 +323,7 @@ export class IngestionService {
     } catch (e) {
       r.errors.push((e as Error).message);
     }
+    if (!r.errors.length) await this.syncLogos(conn);
     r.ok = r.errors.length === 0;
     await withTenant(this.db, conn.tenantId, (tx) =>
       tx
@@ -329,6 +332,52 @@ export class IngestionService {
         .where(eq(sourceConnections.id, conn.id)),
     );
     return r;
+  }
+
+  /**
+   * Copies client logos that are new or changed at SampTrek and drops the ones removed there. A logo is decoration:
+   * when it cannot be fetched the page shows initials, the sync still counts as good, and the next one tries again.
+   */
+  private async syncLogos(conn: Connection): Promise<void> {
+    try {
+      const src = this.sourceFor(conn);
+      const clients = await src.listClients?.();
+      if (!clients?.length) return;
+      const { used, have } = await withTenant(this.db, conn.tenantId, async (tx) => ({
+        used: new Set((await tx.selectDistinct({ n: projects.clientName }).from(projects)).map((x) => x.n)),
+        have: new Map(
+          (await tx.select({ n: clientLogos.clientName, hash: clientLogos.hash }).from(clientLogos)).map((x) => [
+            x.n,
+            x.hash,
+          ]),
+        ),
+      }));
+      // Two SampTrek clients can share a name; the one with a logo speaks for it.
+      const byName = new Map<string, (typeof clients)[number]>();
+      for (const c of clients) if (!byName.get(c.name)?.logo) byName.set(c.name, c);
+      for (const c of byName.values()) {
+        if (!used.has(c.name) || (c.logo?.hash ?? undefined) === have.get(c.name)) continue;
+        const bytes = c.logo ? await src.getClientLogo?.(c.id) : null;
+        const contentType = bytes && imageType(bytes);
+        if (c.logo && (!bytes || !contentType)) {
+          this.log.warn(`Logo of a SampTrek client was skipped: ${bytes ? 'not a safe picture' : 'not found'}`);
+          continue;
+        }
+        await withTenant(this.db, conn.tenantId, async (tx) => {
+          if (!c.logo || !bytes || !contentType) {
+            await tx.delete(clientLogos).where(eq(clientLogos.clientName, c.name));
+            return;
+          }
+          const value = { contentType, data: bytes.toString('base64'), hash: c.logo.hash, updatedAt: new Date() };
+          await tx
+            .insert(clientLogos)
+            .values({ tenantId: conn.tenantId, clientName: c.name, ...value })
+            .onConflictDoUpdate({ target: [clientLogos.tenantId, clientLogos.clientName], set: value });
+        });
+      }
+    } catch (e) {
+      this.log.warn(`Client logos were not synced: ${(e as Error).message}`);
+    }
   }
 
   /** Signed webhook from SampTrek: verify, record once in the inbox, then process. */

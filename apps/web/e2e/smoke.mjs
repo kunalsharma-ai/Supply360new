@@ -165,55 +165,105 @@ await shot('07-security');
 
 // 7b. Phase 2: projects from SampTrek (FIXTURE), lifecycle, signed webhooks, redirects
 await page.goto(`${BASE}/projects`);
-const clientA = page.getByTestId('client-card').filter({ hasText: 'FIXTURE Client A' });
+const clientA = page.getByTestId('client-row').filter({ hasText: 'FIXTURE Client A' });
 await clientA.waitFor();
 check(
-  'projects are grouped by client, with the number in each state',
-  (await page.getByTestId('client-card').count()) >= 3 &&
-    /2\s*projects/.test(await clientA.innerText()) &&
-    (await clientA.getByRole('link', { name: '2 Imported' }).isVisible()),
+  'clients are a list, with the number of projects in each state',
+  (await page.getByTestId('client-row').count()) >= 3 &&
+    /2 projects/.test(await clientA.innerText()) &&
+    (await clientA.getByRole('link', { name: 'FIXTURE Client A: 2 not launched' }).isVisible()),
 );
-await axe('projects by client');
-await shot('11-projects');
-await clientA.getByRole('link', { name: 'FIXTURE Client A' }).click();
-await page.getByRole('heading', { level: 1, name: 'FIXTURE Client A' }).waitFor();
+/** True once the picture has really been drawn, not only asked for. */
+const drawn = (scope) =>
+  scope
+    .getByTestId('client-logo')
+    .locator('img')
+    .first()
+    .evaluate(async (i) => (await i.decode().catch(() => {}), i.naturalWidth > 0));
+check('a client shows its logo from SampTrek', await drawn(clientA));
 check(
-  "a client's name opens a page with only its projects, under their state",
-  (await page.getByTestId('project-row').count()) === 2 &&
-    (await page.getByRole('heading', { name: 'Imported (2)' }).isVisible()) &&
-    (await page.getByTestId('client-summary').getByText('United States · 2 projects').isVisible()),
+  'a client without a logo shows its initials',
+  (await page.getByTestId('client-row').filter({ hasText: 'FIXTURE Client C' }).locator('img').count()) === 0,
 );
-await axe('client page');
+/** Nothing sticks out of the page, and no two cells or tiles in a row lie on top of each other. */
+const collisions = () =>
+  page.evaluate(() => {
+    const out = [];
+    const root = document.documentElement;
+    if (root.scrollWidth > root.clientWidth + 1) out.push(`page is ${root.scrollWidth - root.clientWidth}px too wide`);
+    for (const el of document.querySelectorAll('main td, main th, main section, main button, main dl, main h1')) {
+      if (el.scrollWidth > el.clientWidth + 1 && el.clientWidth && getComputedStyle(el).display !== 'inline')
+        out.push(`${el.tagName} "${el.textContent.slice(0, 30)}" is cut or spills`);
+    }
+    return out;
+  });
+const fitsEverywhere = async (what) => {
+  const size = page.viewportSize();
+  const bad = [];
+  for (const width of [360, 768, 1024, 1280, 1536, 1920]) {
+    await page.setViewportSize({ width, height: 900 });
+    bad.push(...(await collisions()).map((x) => `${width}: ${x}`));
+  }
+  await page.setViewportSize(size);
+  if (bad.length) console.log(bad.join('\n'));
+  check(`${what} fits every screen width with no overlap`, bad.length === 0);
+};
+await fitsEverywhere('client list');
+await axe('client list');
+await shot('11-projects');
+await clientA.getByRole('link', { name: 'FIXTURE Client A', exact: true }).click();
+await page.getByRole('heading', { level: 1, name: 'FIXTURE Client A' }).waitFor();
+const attention = page.getByRole('region', { name: /Needs your attention/ });
+const updates = page.getByRole('region', { name: 'Latest updates' });
+await updates.getByText('New project from SampTrek').first().waitFor();
+check(
+  "a client's name opens its dashboard with only its projects",
+  (await page.getByTestId('project-row').count()) === 2 &&
+    (await drawn(page.getByTestId('client-summary'))) &&
+    (await page
+      .getByTestId('client-summary')
+      .getByRole('link', { name: /Grocery shopper tracker/ })
+      .isVisible()) &&
+    /United States/.test(await page.getByTestId('client-summary').innerText()),
+);
+check('the dashboard says what to do next', (await attention.getByText('not launched here yet').count()) >= 1);
+await fitsEverywhere('client dashboard');
+await axe('client dashboard');
 await shot('11b-client');
 await page.getByRole('button', { name: /Paused/ }).click();
 await page.getByText('No projects match').waitFor();
-check("a state on the client page filters that client's projects", page.url().includes('state=paused'));
+check("a status on the dashboard filters that client's projects", page.url().includes('state=paused'));
+await page
+  .getByRole('region', { name: 'Clients' })
+  .getByRole('link', { name: /FIXTURE Client B/ })
+  .click();
+await page.getByRole('heading', { level: 1, name: 'FIXTURE Client B' }).waitFor();
+check('another client is one press away', page.url().includes('Client+B'));
 await page.goto(`${BASE}/projects`);
-await page.getByRole('button', { name: 'All in one list' }).click();
+await page.getByRole('button', { name: /All projects/ }).click();
 await page.getByTestId('project-row').first().waitFor();
 const allProjects = await page.getByTestId('project-row').count();
 check('projects list shows the imported FIXTURE projects', allProjects >= 3);
+await fitsEverywhere('project list');
 await axe('projects');
 await shot('11a-projects-flat');
-const holdTile = page
-  .getByRole('group', { name: 'Filter by state' })
-  .getByRole('button', { name: /On hold at source/ });
-const held = Number((await holdTile.innerText()).match(/\d+/)[0]);
-await holdTile.click();
+const holdTab = page.getByRole('group', { name: 'Filter by status' }).getByRole('button', { name: /On hold/ });
+const held = Number((await holdTab.innerText()).match(/\d+/)[0]);
+await holdTab.click();
 await page.waitForFunction((n) => document.querySelectorAll('[data-testid=project-row]').length === n, held);
-check('a state tile shows its count and filters to exactly those projects', held > 0 && held < allProjects);
-await page.getByRole('button', { name: 'Client wise' }).click();
-const heldClients = page.getByTestId('client-card');
+check('a status shows its count and filters to exactly those projects', held > 0 && held < allProjects);
+await page.getByRole('button', { name: /^Clients/ }).click();
+const heldClients = page.getByTestId('client-row');
+await heldClients.first().waitFor();
 check(
-  'a state tile keeps only the clients that have such projects',
-  (await heldClients.count()) >= 1 &&
-    (await heldClients.count()) === (await heldClients.filter({ hasText: 'On hold at source' }).count()),
+  'a status keeps only the clients that have such projects',
+  (await heldClients.count()) === (await heldClients.getByRole('link', { name: /\d+ on hold$/ }).count()),
 );
 
 /** Finds a project by searching, from any client. */
 const openProject = async (name) => {
   await page.goto(`${BASE}/projects`);
-  await page.getByLabel('Search projects').fill(name);
+  await page.getByLabel('Search client, project or code').fill(name);
   await page.getByRole('link', { name }).click();
 };
 await openProject('Grocery shopper tracker Q1');

@@ -176,6 +176,20 @@
       "when": 1798272701417,
       "tag": "0024_madp_project_states_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1798546188418,
+      "tag": "0025_client_logos",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1798546189034,
+      "tag": "0026_client_logos_rls",
+      "breakpoints": true
     }
   ]
 }
