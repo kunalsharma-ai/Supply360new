@@ -1,4 +1,11 @@
-import type { AllocationMode, AudienceCriteria, CountsResult, LaunchCheck } from '@s360/contracts';
+import {
+  CATEGORY_LABELS,
+  PANEL_LABELS,
+  type AllocationMode,
+  type AudienceCriteria,
+  type CountsResult,
+  type LaunchCheck,
+} from '@s360/contracts';
 
 export interface Attribute {
   key: string;
@@ -127,13 +134,13 @@ export function unfinished(c: AudienceCriteria, attrs: Attribute[]): string[] {
     })
     .map((f) => attrs.find((x) => x.key === f.key)?.label ?? f.key);
 }
-/** One line describing criteria, e.g. "t2o · US · Gender: female". */
+/** One line describing criteria, e.g. "Turn2Opinion · US · Gender: female". */
 export function describeCriteria(c: AudienceCriteria | null, attrs: Attribute[] = []): string {
-  if (!c) return 'Not mapped';
+  if (!c) return 'Not chosen yet';
   const parts = [
-    c.panels?.length ? c.panels.join(' + ') : 'All panels',
+    c.panels?.length ? c.panels.map((p) => PANEL_LABELS[p]).join(' + ') : 'All panels',
     ...(c.countries?.length ? [c.countries.join(', ')] : []),
-    ...(c.categories?.length ? [c.categories.map(human).join(' or ')] : []),
+    ...(c.categories?.length ? [c.categories.map((x) => CATEGORY_LABELS[x]).join(' or ')] : []),
     ...(c.verifiedEmailOnly ? ['verified e-mail'] : []),
     ...(c.attributes ?? []).map((f) => {
       const a = attrs.find((x) => x.key === f.key);
@@ -156,3 +163,37 @@ export function describeConditions(conditions: unknown): string {
 }
 
 export const fmtN = (n: number | null | undefined) => (n == null ? '—' : n.toLocaleString());
+
+const GROUPS: [prefix: string, title: string][] = [
+  ['demographics', 'About the person'],
+  ['hcp', 'Healthcare work'],
+  ['b2b', 'Job and company'],
+  ['household', 'Home and family'],
+  ['location', 'Where they live'],
+  ['consumer', 'Education and lifestyle'],
+];
+const groupOf = (key: string) => GROUPS.find(([p]) => key.startsWith(`${p}.`))?.[1] ?? 'Other';
+
+/**
+ * Attributes a person can add, grouped by topic with the topic that fits the chosen audience first. `waiting` are
+ * those MADP has no approved question for, which would match nobody.
+ */
+export function pickable(attrs: Attribute[], c: AudienceCriteria, search = '') {
+  const s = search.trim().toLowerCase();
+  const free = attrs.filter(
+    (a) => !c.attributes?.some((f) => f.key === a.key) && (!s || a.label.toLowerCase().includes(s)),
+  );
+  const first = c.categories?.includes('healthcare_professional')
+    ? 'Healthcare work'
+    : c.categories?.includes('business_professional')
+      ? 'Job and company'
+      : 'About the person';
+  const titles = [...GROUPS.map(([, t]) => t), 'Other'].sort((a, b) => Number(b === first) - Number(a === first));
+  const ready = free.filter((a) => !isUnmapped(a));
+  return {
+    groups: titles
+      .map((title) => ({ title, items: ready.filter((a) => groupOf(a.key) === title) }))
+      .filter((g) => g.items.length),
+    waiting: free.filter(isUnmapped),
+  };
+}

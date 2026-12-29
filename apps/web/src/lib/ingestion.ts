@@ -1,6 +1,8 @@
 import {
   LIFECYCLE_LABELS,
+  type EntryLinkSource,
   type LaunchCheck,
+  type LaunchReadiness,
   type Lifecycle,
   type LifecycleAction,
   type OutcomeStatus,
@@ -13,6 +15,7 @@ export interface ProjectSummary {
   clientName: string | null;
   projectManagerName: string | null;
   category: string | null;
+  projectType: string | null;
   sourceStatus: string;
   lifecycle: Lifecycle;
   dispatchAllowed: boolean;
@@ -21,6 +24,9 @@ export interface ProjectSummary {
   version: number;
   updatedAt: string;
   markets?: string[];
+  targetGroups?: string[];
+  loiMinutes?: [number, number] | null;
+  irPercent?: [number, number] | null;
   vendorTarget?: number;
   vendorCompletes?: number;
 }
@@ -40,6 +46,7 @@ export interface Market {
   vendorCompletes: number | null;
   entryUrl: string | null;
   entryApprovedAt: string | null;
+  entryFrom: EntryLinkSource | null;
   dispatchAllowed: boolean;
 }
 
@@ -55,6 +62,8 @@ export interface ProjectDetail extends Omit<ProjectSummary, 'markets'> {
   sourceMode: 'fixture' | 'live';
   markets: Market[];
   checks: LaunchCheck[];
+  /** Null once the project has been launched or closed. */
+  launch: LaunchReadiness | null;
   actions: { action: LifecycleAction; allowed: boolean; reason: string | null }[];
   redirects: { status: OutcomeStatus; url: string; hits: number }[];
 }
@@ -123,3 +132,26 @@ export const ACTION_LABELS: Record<LifecycleAction, string> = {
 
 export const fmtDate = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString() : '—');
 export const fmtTime = (iso: string | null) => (iso ? new Date(iso).toLocaleString() : '—');
+
+const regions = new Intl.DisplayNames(['en'], { type: 'region' });
+/** "South Korea" for KR; the code itself when it is not a known country. */
+export const countryName = (cc: string) => {
+  try {
+    return regions.of(cc) ?? cc;
+  } catch {
+    return cc;
+  }
+};
+/** "5", or "5 to 12" when markets differ; a dash when SampTrek has no figure. */
+export const fmtRange = (r: [number, number] | null | undefined, unit: string) =>
+  !r ? '—' : r[0] === r[1] ? `${r[0]}${unit}` : `${r[0]} to ${r[1]}${unit}`;
+export const rangeOf = (xs: (number | null)[]): [number, number] | null => {
+  const n = xs.filter((x): x is number => x != null);
+  return n.length ? [Math.min(...n), Math.max(...n)] : null;
+};
+/** SampTrek writes "Healthcare-Professional" and "AD_HOC"; people read "Healthcare professional" and "Ad hoc". */
+export const plain = (s: string | null) => {
+  if (!s) return '—';
+  const t = s.replace(/[-_]+/g, ' ').trim();
+  return /^[A-Z0-9 ]{1,4}$/.test(t) || /B2[BC]/.test(t) ? s : t[0]!.toUpperCase() + t.slice(1).toLowerCase();
+};

@@ -117,7 +117,12 @@ fieldwork reads (Phase 5).
   Prices, other vendors' links and e-mail addresses are dropped on the way in.
 - **Lifecycle**: `imported → ready → live ⇄ paused → closed`. SampTrek always wins: HOLD forces `source_hold`, CLOSED
   or INVOICED forces `closed`, and coming back from a hold lands on `paused`. Dispatch is allowed only when the project
-  is `live` here and LIVE at SampTrek (`dispatchAllowed`). Launch checks need an approved entry link per market.
+  is `live` here and LIVE at SampTrek (`dispatchAllowed`). Launch checks need an entry link per market.
+- **One-click launch** (`/projects/{id}/quick-setup`): the project page has one Launch button. It picks the audience from
+  SampTrek's target group, category and quota cell (fixed rules in `apps/api/src/quick/suggest.ts`, exact matches only),
+  sets missing limits, holds people and goes live. It never changes what a person already chose and never sends an
+  invitation. SampTrek's public API does not send vendor entry links today, so the Launch window asks for a missing one;
+  if a vendor link arrives with a usable `entryLink`, it is used without asking.
 - **Redirects**: `GET /api/v1/r/:tenant/:project/:outcome?uid={respondent_uid}` for SampTrek's eight outcomes. The
   arrival is recorded as unverified and the respondent always lands on `/done/:outcome`, so it cannot be an open
   redirect.

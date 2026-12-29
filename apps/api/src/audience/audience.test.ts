@@ -132,10 +132,10 @@ describe('launch checks for audience', () => {
   const markets = [{ countryCode: 'US', vendorLinkId: 'vl' }];
   it('fails until every cell is mapped, capped and holding people', () => {
     let [map, aud] = audienceChecks(markets, [base]);
-    expect(map).toMatchObject({ ok: false, detail: 'Not mapped: US', stage: 'launch' });
+    expect(map).toMatchObject({ ok: false, detail: 'Not chosen yet: US', stage: 'launch' });
     [map, aud] = audienceChecks(markets, [{ ...base, criteria: { panels: ['t2o'] }, inviteCap: 10 } as CellState]);
     expect(map!.ok).toBe(true);
-    expect(aud).toMatchObject({ ok: false, detail: 'Nothing held for: US' });
+    expect(aud).toMatchObject({ ok: false, detail: 'Nobody held for: US' });
     [, aud] = audienceChecks(markets, [
       { ...base, criteria: { panels: ['t2o'] }, inviteCap: 10, held: 3 } as CellState,
     ]);

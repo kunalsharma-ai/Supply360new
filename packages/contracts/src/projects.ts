@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { AudienceCriteria } from './audience.js';
 
 /**
  * Phase 2: project sources (SampTrek first; SampCloud slots into the same interface once its repository is found),
@@ -106,4 +107,60 @@ export interface LaunchCheck {
   pendingPhase?: number;
   /** 'launch': needed to launch or resume, not to mark a project ready (quota mapping and audience). */
   stage?: 'launch';
+  /** How a failing check gets fixed: 'auto' by pressing Launch, 'link' by pasting the entry link while launching. */
+  fix?: 'auto' | 'link';
+}
+
+/** Where a market's entry link came from. */
+export type EntryLinkSource = 'samptrek' | 'person';
+
+/**
+ * One-click set-up and launch. Fills in what is missing only (audience, limit, held people) and, with `launch`,
+ * puts the project live. It never sends an invitation.
+ */
+export const QuickSetupRequest = z.object({
+  launch: z.boolean().default(false),
+  /** Entry links by market, for markets where SampTrek did not send one. */
+  entryLinks: z.record(z.string().regex(/^[A-Z]{2}$/), EntryLinkApproval.shape.entryUrl).default({}),
+});
+export type QuickSetupRequest = z.infer<typeof QuickSetupRequest>;
+
+/** What stands between a project and Launch. Null once it has been launched or closed. */
+export interface LaunchReadiness {
+  possible: boolean;
+  /** Things to fix elsewhere, in words. */
+  blockers: string[];
+  /** Markets whose entry link still has to be pasted. */
+  missingLinks: string[];
+}
+
+export interface QuickPlanCell {
+  id: string;
+  countryCode: string;
+  group: string;
+  name: string;
+  isMarketCell: boolean;
+  /** Completes Supply360 needs here. */
+  needed: number;
+  /** True when a person already chose this cell's audience. */
+  chosen: boolean;
+  criteria: AudienceCriteria;
+  basis: string | null;
+  notes: string[];
+  /** Distinct people MADP counts for the criteria; null when it was not asked. */
+  available: number | null;
+  held: number;
+  cap: number;
+  toHold: number;
+}
+export interface QuickPlan {
+  source: { name: string; mode: 'fixture' | 'live' };
+  cells: QuickPlanCell[];
+}
+export interface QuickResult {
+  launched: boolean;
+  chosen: number;
+  held: number;
+  /** Cells where people could not be held, with the reason. The project is not launched then. */
+  problems: { cell: string; detail: string }[];
 }

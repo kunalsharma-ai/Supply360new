@@ -176,31 +176,17 @@ await shot('11-projects');
 
 await page.getByRole('link', { name: /Grocery shopper tracker Q1/ }).click();
 await page.getByRole('heading', { name: 'Launch checks' }).waitFor();
+const brief = page.getByTestId('client-brief');
 check(
-  'Mark ready is blocked until entry links are approved',
-  await page.getByRole('button', { name: 'Mark ready' }).isDisabled(),
+  'the project page opens with the client and what they need',
+  (await brief.getByText('FIXTURE Client A').isVisible()) &&
+    (await brief.getByText('Adults 18+, main grocery shopper').isVisible()) &&
+    (await brief.getByText('United States').isVisible()),
 );
-for (const cc of ['GB', 'US']) {
-  await page
-    .getByRole('row', { name: new RegExp(`^${cc}`) })
-    .getByRole('button', { name: 'Approve' })
-    .click();
-  await page.fill('#entryUrl', `https://samptrek.example/s/FX${cc}?uid=[UID]`);
-  await page.getByRole('dialog').getByRole('button', { name: 'Approve link' }).click();
-  await page.getByRole('dialog').waitFor({ state: 'hidden' });
-}
-await page.getByText('Needs approval').waitFor({ state: 'detached' });
-const lifecycleAct = async (action, label) => {
-  await page.getByRole('toolbar').getByRole('button', { name: action }).click();
-  await page.fill('#reason', `E2E ${action.toLowerCase()}`);
-  await page.getByRole('dialog').getByRole('button', { name: action }).click();
-  await page.getByRole('dialog').waitFor({ state: 'hidden' });
-  await page.getByText(label, { exact: true }).first().waitFor();
-};
-await lifecycleAct('Mark ready', 'Ready to launch');
 check(
-  'Launch waits for quota mapping and audience',
-  await page.getByRole('toolbar').getByRole('button', { name: 'Launch' }).isDisabled(),
+  'there is no approval step: Launch is the one thing to press',
+  (await page.getByRole('button', { name: /Mark ready|Approve/ }).count()) === 0 &&
+    (await page.getByRole('button', { name: 'Launch', exact: true }).isEnabled()),
 );
 const projectUrl = page.url();
 
@@ -215,13 +201,20 @@ await axe('audience finder');
 await shot('17-audience-finder');
 
 await page.goto(`${BASE}/audience/filter`);
-await page.getByLabel('Add an attribute').selectOption({ label: 'Gender (self-reported)' });
-await page.getByRole('button', { name: 'Count', exact: true }).click();
-await page.getByTestId('unique-people').waitFor();
+await page.getByRole('button', { name: 'Add an attribute' }).click();
 check(
   'the filter never offers special-category attributes',
-  !(await page.getByLabel('Add an attribute').innerText()).includes('Ethnicity'),
+  !(await page.getByTestId('attribute-picker').innerText()).includes('Ethnicity'),
 );
+await page.getByLabel('Search attributes').fill('gend');
+await page.getByRole('button', { name: 'Gender (self-reported)' }).click();
+check(
+  'a new attribute picks no value by itself',
+  await page.getByRole('button', { name: 'Count', exact: true }).isDisabled(),
+);
+await page.getByRole('button', { name: 'female', exact: true }).click();
+await page.getByRole('button', { name: 'Count', exact: true }).click();
+await page.getByTestId('unique-people').waitFor();
 await page.fill('#seg-name', 'E2E women');
 await page.getByRole('button', { name: 'Save' }).click();
 await page.getByText('Saved segment').waitFor();
@@ -231,28 +224,38 @@ await shot('18-audience-filter');
 await page.goto(projectUrl);
 await page.getByRole('link', { name: 'Quotas and audience' }).click();
 await page.getByText('US · Female').waitFor();
+await page.getByText('Suggested').first().waitFor();
+await axe('quota suggestions');
+await shot('20a-quota-suggestions');
 for (const cell of ['GB · whole market', 'US · Female', 'US · Male']) {
   await page
     .getByRole('row', { name: new RegExp(cell) })
-    .getByRole('button', { name: 'Map' })
+    .getByRole('button', { name: 'Choose' })
     .click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Turn2Opinion' }).click();
-  if (cell !== 'GB · whole market') {
-    await page.getByRole('dialog').getByLabel('Add an attribute').selectOption({ label: 'Gender (self-reported)' });
-    if (cell.endsWith('Male')) {
-      // The attribute starts on its first value (female): pick male, then drop female.
-      await page.getByRole('dialog').getByRole('button', { name: 'male', exact: true }).click();
-      await page.getByRole('dialog').getByRole('button', { name: 'female', exact: true }).click();
-    }
+  const dlg = page.getByRole('dialog');
+  await dlg.getByText('Already selected for you').waitFor();
+  const on = async (name) =>
+    (await dlg.getByRole('button', { name, exact: true }).getAttribute('aria-pressed')) === 'true';
+  const gender = cell.split(' · ')[1].toLowerCase();
+  check(
+    `${cell}: the audience SampTrek describes is already selected`,
+    (await on('Consumer')) && (cell.startsWith('GB') || (await on(gender))),
+  );
+  // The rest of this run sends on Turn2Opinion only.
+  for (const p of ['MFR', 'MHO']) if (await on(p)) await dlg.getByRole('button', { name: p, exact: true }).click();
+  await dlg.getByRole('button', { name: 'Count people' }).click();
+  await dlg.getByTestId('unique-people').waitFor();
+  if (cell === 'US · Female') {
+    await page.locator('[data-sonner-toast]').first().waitFor({ state: 'detached', timeout: 15000 });
+    await axe('choose an audience');
+    await shot('20b-choose-audience');
   }
-  await page.getByRole('dialog').getByRole('button', { name: 'Count', exact: true }).click();
-  await page.getByRole('dialog').getByTestId('unique-people').waitFor();
-  await page.getByRole('dialog').getByRole('button', { name: 'Save mapping' }).click();
-  await page.getByRole('dialog').waitFor({ state: 'hidden' });
+  await dlg.getByRole('button', { name: 'Save audience' }).click();
+  await dlg.waitFor({ state: 'hidden' });
 }
-check('every quota cell can be mapped to MADP criteria', (await page.getByText('Not mapped').count()) === 0);
+check('every quota has an audience', (await page.getByText('Not chosen yet').count()) === 0);
 
-await page.getByRole('link', { name: 'Allocation and caps' }).click();
+await page.getByRole('link', { name: 'Change limits' }).click();
 await page.getByRole('button', { name: 'Save allocation' }).click();
 await page.getByText('Allocation saved').waitFor();
 // Stacked toasts fade out behind the newest one; let them go before checking contrast.
@@ -265,13 +268,13 @@ await page.getByRole('link', { name: 'Quota cells' }).click();
 for (const cell of ['GB · whole market', 'US · Female', 'US · Male']) {
   await page
     .getByRole('row', { name: new RegExp(cell) })
-    .getByRole('button', { name: 'Reserve' })
+    .getByRole('button', { name: 'Hold people' })
     .click();
   await page.fill('#res-count', '25');
-  await page.getByRole('dialog').getByRole('button', { name: 'Reserve' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Hold people' }).click();
   await page.getByRole('dialog').waitFor({ state: 'hidden' });
 }
-await page.getByText('Audience reserved in MADP for every open cell').waitFor();
+await page.getByText('People held for every open quota').waitFor();
 check('reservations hold people in every cell', (await page.getByText('25 held for').count()) === 3);
 await axe('quota management');
 await shot('20-quotas');
@@ -290,10 +293,42 @@ await shot('22-madp');
 
 await page.goto(projectUrl);
 await page.getByRole('heading', { name: 'Launch checks' }).waitFor();
-await lifecycleAct('Launch', 'Live');
-check('with audience reserved a person can launch', await page.getByText('Dispatch allowed').isVisible());
+await page.getByRole('button', { name: 'Launch', exact: true }).click();
+await page.getByTestId('plan-cell').first().waitFor();
+check(
+  'Launch waits for the link SampTrek did not send',
+  await page.getByRole('button', { name: 'Launch now' }).isDisabled(),
+);
+for (const cc of ['GB', 'US']) await page.fill(`#link-${cc}`, `https://samptrek.example/s/FX${cc}?uid=[UID]`);
+await axe('launch dialog');
+await shot('12a-launch-dialog');
+await page.getByRole('button', { name: 'Launch now' }).click();
+await page.getByText('Live. Next: invite people').waitFor();
+check('links pasted and launched in one step', await page.getByText('Sending allowed').isVisible());
+await page.mouse.move(5, 5);
+await page.locator('[data-sonner-toast]').first().waitFor({ state: 'detached', timeout: 15000 });
 await axe('project detail');
 await shot('12-project-detail');
+
+// A client project that arrived with its link and its audience: one press, nothing to fill in
+await page.goto(`${BASE}/projects`);
+await page.getByRole('link', { name: /Medicine counselling study/ }).click();
+await page.getByText('Ready to launch', { exact: true }).waitFor();
+await axe('project ready to launch');
+await shot('12b-pharmacist-project');
+await page.getByRole('button', { name: 'Launch', exact: true }).click();
+const pharm = page.getByTestId('plan-cell');
+await pharm.first().waitFor();
+check(
+  'a Pharmacist project selects healthcare professionals by itself',
+  (await pharm.getByText('MHO · Healthcare professional').isVisible()) &&
+    (await pharm.getByText('Target group: Pharmacist').isVisible()),
+);
+await axe('one-press launch');
+await shot('12c-pharmacist-launch');
+await page.getByRole('button', { name: 'Launch now' }).click();
+await page.getByText('Live. Next: invite people').waitFor();
+check('it launches without approvals, mapping or reserving by hand', true);
 
 // 7d. Phase 4: execution policy, a batch through MADP (FIXTURE delivery), router, reminders, schedule, kill switch
 const pid = projectUrl.split('/').pop();
@@ -488,7 +523,7 @@ await page.getByRole('button', { name: 'Send signed webhook' }).click();
 await page.getByText('Signed webhook delivered').waitFor();
 await page.goto(`${BASE}/projects`);
 await page.getByRole('link', { name: /Grocery shopper tracker Q1/ }).click();
-await page.getByText('Dispatch stopped').waitFor();
+await page.getByText('SampTrek has put this project on hold').waitFor();
 check(
   'a signed HOLD from SampTrek stops dispatch',
   await page.getByText('SampTrek has put this project on hold').isVisible(),

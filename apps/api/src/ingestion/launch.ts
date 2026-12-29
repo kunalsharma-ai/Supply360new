@@ -1,4 +1,4 @@
-import type { LaunchCheck } from '@s360/contracts';
+import type { LaunchCheck, LaunchReadiness, Lifecycle, Permission } from '@s360/contracts';
 
 interface P {
   sourceStatus: string;
@@ -47,7 +47,7 @@ export function launchChecks(p: P, markets: M[], audience: LaunchCheck[], now = 
     per('vendor_link_active', "Supply360's vendor link is ACTIVE", (m) => m.vendorLinkStatus === 'ACTIVE'),
     per('target', 'Target completes are set', (m) => (m.vendorTarget ?? m.targetCompletes) > 0),
     per('loi_ir', 'LOI and IR are set', (m) => m.loiMinutes != null && m.loiMinutes > 0 && m.irPercent != null),
-    per('entry_link', 'Entry link approved by a person', (m) => !!m.entryUrl),
+    { ...per('entry_link', 'Survey entry link is in place', (m) => !!m.entryUrl), fix: 'link' },
     {
       key: 'field_dates',
       label: 'Field end date has not passed',
@@ -56,4 +56,33 @@ export function launchChecks(p: P, markets: M[], audience: LaunchCheck[], now = 
     },
     ...audience,
   ];
+}
+
+/** One-click launch does all of these steps, so the person needs the right to each. */
+export const QUICK_SETUP_PERMISSIONS: Permission[] = ['quotas.manage', 'allocation.manage', 'audience.select'];
+export const QUICK_LAUNCH_PERMISSIONS: Permission[] = [
+  ...QUICK_SETUP_PERMISSIONS,
+  'projects.manage',
+  'execution.approve',
+];
+
+/** What still stands in the way of Launch, leaving out everything Launch does by itself. */
+export function launchReadiness(
+  p: { lifecycle: Lifecycle; sourceStatus: string },
+  checks: LaunchCheck[],
+  o: { permissions: readonly Permission[]; madpConnected: boolean; missingLinks: string[] },
+): LaunchReadiness | null {
+  if (p.lifecycle !== 'imported' && p.lifecycle !== 'ready') return null;
+  const lacking = QUICK_LAUNCH_PERMISSIONS.filter((x) => !o.permissions.includes(x));
+  const blockers = [
+    ...(p.sourceStatus === 'LIVE'
+      ? []
+      : [`SampTrek shows this project as ${p.sourceStatus}. Set it LIVE there first.`]),
+    ...checks
+      .filter((c) => !c.ok && !c.pendingPhase && !c.fix && c.key !== 'source_status')
+      .map((c) => (c.detail ? `${c.label}: ${c.detail}` : c.label)),
+    ...(o.madpConnected ? [] : ['MADP is not connected yet (Integrations, MADP).']),
+    ...(lacking.length ? [`Your role cannot launch: it needs ${lacking.join(', ')}.`] : []),
+  ];
+  return { possible: !blockers.length, blockers, missingLinks: o.missingLinks };
 }

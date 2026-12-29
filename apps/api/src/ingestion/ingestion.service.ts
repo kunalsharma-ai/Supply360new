@@ -224,10 +224,11 @@ export class IngestionService {
     projectId: string,
     markets: ReturnType<typeof normalize>['markets'],
   ) {
+    const sameLink = sql`${projectMarkets.vendorLinkId} is not distinct from excluded.vendor_link_id`;
     for (const m of markets) {
       await tx
         .insert(projectMarkets)
-        .values({ tenantId, projectId, ...m })
+        .values({ tenantId, projectId, ...m, entryApprovedAt: m.entryUrl ? new Date() : null })
         .onConflictDoUpdate({
           target: [projectMarkets.projectId, projectMarkets.countryCode],
           set: {
@@ -242,10 +243,11 @@ export class IngestionService {
             vendorLinkStatus: m.vendorLinkStatus,
             vendorTarget: m.vendorTarget,
             vendorCompletes: m.vendorCompletes,
-            // A different vendor link means a different entry link: the approval no longer applies.
-            entryUrl: sql`case when ${projectMarkets.vendorLinkId} is distinct from excluded.vendor_link_id then null else ${projectMarkets.entryUrl} end`,
-            entryApprovedBy: sql`case when ${projectMarkets.vendorLinkId} is distinct from excluded.vendor_link_id then null else ${projectMarkets.entryApprovedBy} end`,
-            entryApprovedAt: sql`case when ${projectMarkets.vendorLinkId} is distinct from excluded.vendor_link_id then null else ${projectMarkets.entryApprovedAt} end`,
+            // SampTrek's own link always wins and needs no person. Without one, a person's link stays until the
+            // vendor link changes, because then it belongs to another link.
+            entryUrl: sql`case when excluded.entry_url is not null then excluded.entry_url when ${sameLink} then ${projectMarkets.entryUrl} end`,
+            entryApprovedBy: sql`case when excluded.entry_url is null and ${sameLink} then ${projectMarkets.entryApprovedBy} end`,
+            entryApprovedAt: sql`case when excluded.entry_url is not null then case when excluded.entry_url is distinct from ${projectMarkets.entryUrl} then excluded.entry_approved_at else ${projectMarkets.entryApprovedAt} end when ${sameLink} then ${projectMarkets.entryApprovedAt} end`,
             updatedAt: new Date(),
           },
         });

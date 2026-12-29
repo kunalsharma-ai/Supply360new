@@ -25,6 +25,8 @@ export const StVendorLink = z.looseObject({
   status,
   targetCompletes: z.number().int().nullable().optional(),
   completes: z.number().int().optional(),
+  /** The vendor's live entry link. SampTrek's public API does not send it today; used as soon as it does. */
+  entryLink: z.string().nullable().optional(),
   vendor: z.looseObject({ id: z.string(), name: z.string(), code: z.string().nullable().optional() }),
 });
 

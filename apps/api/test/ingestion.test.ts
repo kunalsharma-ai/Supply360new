@@ -88,15 +88,15 @@ describe('source connections', () => {
 describe('backfill and polling', () => {
   it('imports every FIXTURE project once, with the source status deciding the starting state', async () => {
     const r = await admin.post(`/api/v1/sources/${source.id}/sync`).set(csrf).send({ full: true });
-    expect(r.body).toMatchObject({ ok: true, seen: 4, created: 4 });
+    expect(r.body).toMatchObject({ ok: true, seen: 5, created: 5 });
     expect((await projectBy('PRX10001')).lifecycle).toBe('imported');
     expect((await projectBy('PRX10003')).lifecycle).toBe('source_hold');
   });
   it('a second run changes nothing and makes no new versions', async () => {
     const r = await admin.post(`/api/v1/sources/${source.id}/sync`).set(csrf).send({ full: true });
-    expect(r.body).toMatchObject({ ok: true, created: 0, updated: 0, unchanged: 4 });
+    expect(r.body).toMatchObject({ ok: true, created: 0, updated: 0, unchanged: 5 });
     const [v] = await db<{ n: string }>('select count(*) n from project_versions');
-    expect(Number(v!.n)).toBe(4);
+    expect(Number(v!.n)).toBe(5);
   });
   it('a content change at the source becomes version 2; progress alone does not', async () => {
     const p = fixtureStore(source.id).find((x) => x.projectCode === 'PRX10002')!;
@@ -201,7 +201,7 @@ describe('lifecycle (gate: source pause stops dispatch)', () => {
     expect((await act(p.id, 'mark_ready')).body.lifecycle).toBe('ready');
     const early = await act(p.id, 'launch');
     expect(early.status).toBe(409);
-    expect(early.body.detail).toContain('mapped to MADP');
+    expect(early.body.detail).toContain('Audience chosen');
     await prepareAudience(admin, p.id);
     const l = await act(p.id, 'launch');
     expect(l.body).toMatchObject({ lifecycle: 'live', dispatchAllowed: true });
