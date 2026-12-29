@@ -31,6 +31,20 @@ export interface ProjectSummary {
   vendorCompletes?: number;
 }
 
+/** A client's projects added up, over every project it has and not only the ones listed. */
+export interface ClientSummary {
+  name: string | null;
+  counts: Partial<Record<Lifecycle, number>>;
+  toLaunch: number;
+  vendorTarget: number;
+  vendorCompletes: number;
+}
+export interface ProjectListing {
+  items: ProjectSummary[];
+  counts: Partial<Record<Lifecycle, number>>;
+  clients: ClientSummary[];
+}
+
 export interface Market {
   countryCode: string;
   language: string | null;

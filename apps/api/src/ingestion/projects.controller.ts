@@ -19,7 +19,7 @@ import {
   type Db,
   type Tx,
 } from '@s360/db';
-import { and, asc, count, desc, eq, ilike, inArray, or } from 'drizzle-orm';
+import { and, asc, count, desc, eq, ilike, inArray, isNotNull, ne, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { actorOf, AuditService } from '../audit/audit.service.js';
 import type { RequestContext } from '../common/context.js';
@@ -45,6 +45,13 @@ const CC = /^[A-Z]{2}$/;
 const range = (xs: (number | null)[]): [number, number] | null => {
   const n = xs.filter((x) => x != null);
   return n.length ? [Math.min(...n), Math.max(...n)] : null;
+};
+
+/** Projects per state. */
+const tally = (rows: { lifecycle: Lifecycle; n: number }[]) => {
+  const t: Partial<Record<Lifecycle, number>> = {};
+  for (const r of rows) t[r.lifecycle] = (t[r.lifecycle] ?? 0) + r.n;
+  return t;
 };
 
 type ProjectRow = typeof projects.$inferSelect;
@@ -74,10 +81,32 @@ export class ProjectsController {
         );
       // Counted before the state filter, so every state shows how many it holds for this search.
       const perState = await tx
-        .select({ lifecycle: projects.lifecycle, n: count() })
+        .select({
+          client: projects.clientName,
+          lifecycle: projects.lifecycle,
+          n: count(),
+          toLaunch: sql<number>`(count(*) filter (where ${projects.lifecycle} in ('imported', 'ready') and ${projects.sourceStatus} in ('LIVE', 'TEST')))::int`,
+        })
         .from(projects)
         .where(and(...filters))
-        .groupBy(projects.lifecycle);
+        .groupBy(projects.clientName, projects.lifecycle);
+      const perClient = await tx
+        .select({
+          client: projects.clientName,
+          target: sql<number>`coalesce(sum(${projectMarkets.vendorTarget}), 0)::int`,
+          completes: sql<number>`coalesce(sum(${projectMarkets.vendorCompletes}), 0)::int`,
+        })
+        .from(projects)
+        .leftJoin(
+          projectMarkets,
+          and(
+            eq(projectMarkets.projectId, projects.id),
+            isNotNull(projectMarkets.vendorLinkId),
+            ne(projectMarkets.sourceStatus, 'REMOVED'),
+          ),
+        )
+        .where(and(...filters))
+        .groupBy(projects.clientName);
       if (q.lifecycle) filters.push(eq(projects.lifecycle, q.lifecycle));
       const rows = await tx
         .select()
@@ -97,7 +126,20 @@ export class ProjectsController {
             )
         : [];
       return {
-        counts: Object.fromEntries(perState.map((s) => [s.lifecycle, s.n])),
+        counts: tally(perState),
+        // Counted in the database, not from the items below, which stop at 200.
+        clients: perClient
+          .map((c) => {
+            const states = perState.filter((s) => s.client === c.client);
+            return {
+              name: c.client,
+              counts: tally(states),
+              toLaunch: states.reduce((a, s) => a + s.toLaunch, 0),
+              vendorTarget: c.target,
+              vendorCompletes: c.completes,
+            };
+          })
+          .sort((a, b) => (a.name === null ? 1 : b.name === null ? -1 : a.name.localeCompare(b.name))),
         items: rows.map((p) => {
           const ms = markets.filter((m) => m.projectId === p.id && m.sourceStatus !== 'REMOVED');
           const mine = ms.filter((m) => m.vendorLinkId);

@@ -299,13 +299,30 @@ describe('project list', () => {
     }
     expect(sum((await admin.get('/api/v1/projects?q=PRX10002')).body.counts)).toBe(1);
   });
+
+  it('adds up each client from its own projects', async () => {
+    type Item = { clientName: string; lifecycle: string; vendorTarget: number; vendorCompletes: number };
+    const { items, clients } = (await admin.get('/api/v1/projects')).body as {
+      items: Item[];
+      clients: { name: string; counts: Record<string, number>; vendorTarget: number; vendorCompletes: number }[];
+    };
+    expect(clients.map((c) => c.name)).toEqual([...new Set(items.map((i) => i.clientName))].sort());
+    for (const c of clients) {
+      const own = items.filter((i) => i.clientName === c.name);
+      for (const [state, n] of Object.entries(c.counts))
+        expect(own.filter((i) => i.lifecycle === state)).toHaveLength(n);
+      expect(Object.values(c.counts).reduce((a, n) => a + n, 0)).toBe(own.length);
+      expect(c.vendorTarget).toBe(own.reduce((a, i) => a + i.vendorTarget, 0));
+      expect(c.vendorCompletes).toBe(own.reduce((a, i) => a + i.vendorCompletes, 0));
+    }
+  });
 });
 
 describe('tenant isolation', () => {
   it('another tenant sees none of these projects or events', async () => {
     const { agent } = await signIn(h, 'other', 'admin@other.example.invalid');
     expect((await agent.get('/api/v1/projects')).body.items).toHaveLength(0);
-    expect((await agent.get('/api/v1/projects')).body.counts).toEqual({});
+    expect((await agent.get('/api/v1/projects')).body).toMatchObject({ counts: {}, clients: [] });
     expect((await agent.get('/api/v1/sources/events')).body.items).toHaveLength(0);
     const d = await projectBy('PRX10002');
     expect((await agent.get(`/api/v1/projects/${d.id}`)).status).toBe(404);

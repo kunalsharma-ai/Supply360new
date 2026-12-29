@@ -1,28 +1,30 @@
 'use client';
 import type { Lifecycle } from '@s360/contracts';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { Search } from 'lucide-react';
+import { Building2, List, Search } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
 import { PageHeader } from '@/components/page-header';
-import { ProjectList, StateTiles } from '@/components/projects/project-list';
+import { ClientList, ProjectList, StateTiles } from '@/components/projects/project-list';
 import { useCan } from '@/components/session';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Empty, ErrorState, Loading, NoPermission } from '@/components/ui/states';
 import { api } from '@/lib/api';
-import type { ProjectSummary } from '@/lib/ingestion';
+import { cn } from '@/lib/cn';
+import type { ProjectListing } from '@/lib/ingestion';
 
 export default function ProjectsPage() {
   const canRead = useCan('projects.read');
   const canSources = useCan('integrations.read');
   const [lifecycle, setLifecycle] = useState<Lifecycle | ''>('');
   const [q, setQ] = useState('');
+  const [view, setView] = useState<'clients' | 'projects'>('clients');
   const params = new URLSearchParams({ ...(lifecycle ? { lifecycle } : {}), ...(q.trim() ? { q: q.trim() } : {}) });
   const list = useQuery({
     queryKey: ['projects', lifecycle, q.trim()],
-    queryFn: () => api<{ items: ProjectSummary[]; counts: Partial<Record<Lifecycle, number>> }>(`/projects?${params}`),
+    queryFn: () => api<ProjectListing>(`/projects?${params}`),
     placeholderData: keepPreviousData,
     enabled: canRead,
   });
@@ -32,7 +34,7 @@ export default function ProjectsPage() {
     <>
       <PageHeader
         title="Project Execution Centre"
-        description="Every client project from SampTrek: who it is for, what they need and how far it is. Open one to launch it."
+        description="Every client project from SampTrek: grouped by client, with what they need and how far it is."
         actions={
           canSources && (
             <Button asChild variant="secondary">
@@ -42,21 +44,48 @@ export default function ProjectsPage() {
         }
       />
       <StateTiles value={lifecycle} counts={list.data?.counts} onChange={setLifecycle} />
-      <div className="relative my-5 w-full max-w-md">
-        <Search
-          className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted"
-          aria-hidden
-        />
-        <Input
-          aria-label="Search projects"
-          placeholder="Search by name, code or client"
-          className="pl-9"
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-        />
+      <div className="my-5 flex flex-wrap items-center justify-between gap-3">
+        <div className="relative w-full max-w-md">
+          <Search
+            className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted"
+            aria-hidden
+          />
+          <Input
+            aria-label="Search projects"
+            placeholder="Search by name, code or client"
+            className="pl-9"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+          />
+        </div>
+        <div role="group" aria-label="View" className="flex gap-1 rounded-lg border border-border bg-surface p-1">
+          {(
+            [
+              ['clients', 'Client wise', Building2],
+              ['projects', 'All in one list', List],
+            ] as const
+          ).map(([v, label, Icon]) => (
+            <button
+              key={v}
+              type="button"
+              aria-pressed={view === v}
+              onClick={() => setView(v)}
+              className={cn(
+                'inline-flex h-8 items-center gap-2 rounded-md px-3 text-sm font-medium',
+                view === v ? 'bg-accent text-accent-contrast' : 'text-muted hover:bg-surface-2 hover:text-text',
+              )}
+            >
+              <Icon className="size-4" aria-hidden /> {label}
+            </button>
+          ))}
+        </div>
       </div>
       {list.data?.items.length ? (
-        <ProjectList items={list.data.items} />
+        view === 'clients' ? (
+          <ClientList data={list.data} searching={!!q.trim()} lifecycle={lifecycle} onLifecycle={setLifecycle} />
+        ) : (
+          <ProjectList items={list.data.items} />
+        )
       ) : (
         <Card>
           {list.isLoading ? (
