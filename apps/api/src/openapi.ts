@@ -103,7 +103,7 @@ export function buildOpenApi() {
           security: [],
         },
       },
-      '/projects': { get: op('Projects (?lifecycle, ?q)', 'projects.read') },
+      '/projects': { get: op('Projects (?lifecycle, ?q, ?client)', 'projects.read') },
       '/projects/{id}': {
         get: op('Project with markets, launch checks, allowed actions and redirect URLs', 'projects.read'),
       },

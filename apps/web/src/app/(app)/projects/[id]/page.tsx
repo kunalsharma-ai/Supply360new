@@ -32,6 +32,7 @@ import { ErrorState, Loading, NoPermission } from '@/components/ui/states';
 import { api } from '@/lib/api';
 import {
   ACTION_LABELS,
+  clientHref,
   countryName,
   fmtTime,
   lifecycleLabel,
@@ -124,8 +125,11 @@ export default function ProjectPage() {
 
   return (
     <>
-      <Link href="/projects" className="mb-3 inline-flex items-center gap-1 text-xs text-muted hover:text-text">
-        <ArrowLeft className="size-3.5" /> All projects
+      <Link
+        href={clientHref(d.clientName)}
+        className="mb-3 inline-flex items-center gap-1 text-xs text-muted hover:text-text"
+      >
+        <ArrowLeft className="size-3.5" /> All projects of {d.clientName ?? 'no named client'}
       </Link>
       <PageHeader
         eyebrow={

@@ -300,6 +300,19 @@ describe('project list', () => {
     expect(sum((await admin.get('/api/v1/projects?q=PRX10002')).body.counts)).toBe(1);
   });
 
+  it('lists one client on its own, by its exact name', async () => {
+    const all = (await admin.get('/api/v1/projects')).body;
+    const c = all.clients[0];
+    const r = (await admin.get('/api/v1/projects').query({ client: c.name })).body;
+    expect(r.clients).toEqual([c]);
+    expect(r.counts).toEqual(c.counts);
+    expect(r.items.map((i: { id: string }) => i.id)).toEqual(
+      all.items.filter((i: { clientName: string }) => i.clientName === c.name).map((i: { id: string }) => i.id),
+    );
+    expect((await admin.get('/api/v1/projects').query({ client: c.name.slice(0, -1) })).body.items).toEqual([]);
+    expect((await admin.get('/api/v1/projects').query({ client: '' })).body.items).toEqual([]);
+  });
+
   it('adds up each client from its own projects', async () => {
     type Item = { clientName: string; lifecycle: string; vendorTarget: number; vendorCompletes: number };
     const { items, clients } = (await admin.get('/api/v1/projects')).body as {
