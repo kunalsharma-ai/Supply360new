@@ -87,6 +87,8 @@ export interface Connection {
   enabled: boolean;
   webhookUrl: string;
   webhookEvents: string[];
+  callbackUrlTemplate: string;
+  hasCallbackSecret: boolean;
   pollCheckpoint: string | null;
   lastSyncAt: string | null;
   lastSyncResult: {
