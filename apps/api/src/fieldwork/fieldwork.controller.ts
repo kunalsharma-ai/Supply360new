@@ -203,6 +203,7 @@ export class FieldworkController {
   @RequirePermissions('integrations.read')
   async callbackInfo(@Ctx() ctx: RequestContext, @Param('id', ParseUUIDPipe) id: string) {
     const c = await this.connection(ctx, id);
+    if (c.kind !== 'samptrek') throw problem.badRequest('no_callback', 'SampCloud reports outcomes by webhook');
     return {
       callbackUrlTemplate: this.fw.callbackUrlTemplate(ctx.tenantSlug, c.id),
       hasCallbackSecret: !!c.callbackSecretSealed || c.mode === 'fixture',
@@ -329,8 +330,11 @@ export class FieldworkController {
 
   private async fixture(ctx: RequestContext, id: string) {
     const c = await this.connection(ctx, id);
-    if (c.mode !== 'fixture' || this.env.NODE_ENV === 'production')
-      throw problem.forbidden('fixture_only', 'Simulation works on FIXTURE connections outside production only');
+    if (c.kind !== 'samptrek' || c.mode !== 'fixture' || this.env.NODE_ENV === 'production')
+      throw problem.forbidden(
+        'fixture_only',
+        'Simulation works on SampTrek FIXTURE connections outside production only',
+      );
     return c;
   }
 }

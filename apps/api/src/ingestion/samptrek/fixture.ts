@@ -278,10 +278,11 @@ export class FixtureSampTrek implements ProjectSource {
   async getSessions(ref: string, vendorCode: string, since?: Date) {
     const p = await this.getProject(ref);
     if (!p) return null;
-    return [...fixtureSessions(this.connectionId).values()]
+    const sessions = [...fixtureSessions(this.connectionId).values()]
       .filter((x) => x.projectCode === p.projectCode && x.vendorCode === vendorCode)
       .filter((x) => !since || (x.outcomeAt && new Date(x.outcomeAt) >= since))
       .map(({ projectCode: _p, vendorCode: _v, ...s }) => ({ ...s }));
+    return { sessions, truncated: false };
   }
 }
 

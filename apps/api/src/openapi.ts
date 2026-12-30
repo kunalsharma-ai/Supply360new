@@ -79,12 +79,12 @@ export function buildOpenApi() {
       '/notifications': { get: op('Notifications for me and my tenant', 'notifications.read') },
       '/notifications/{id}/read': { post: op('Mark read', 'notifications.read') },
       '/sources': {
-        get: op('Project source connections (SampTrek)', 'integrations.read'),
+        get: op('Project source connections (SampTrek and SampCloud)', 'integrations.read'),
         post: op('Add a connection; returns the webhook secret once', 'integrations.manage', SourceConnectionCreate),
       },
       '/sources/{id}': {
         patch: op(
-          'Turn a connection on or off, or replace its SampTrek key ({"apiKey":"pjx_…"})',
+          'Turn a connection on or off, or replace its key ({"apiKey":"pjx_…"} for SampTrek, "zapx_…" for SampCloud)',
           'integrations.manage',
         ),
       },
@@ -99,6 +99,9 @@ export function buildOpenApi() {
       '/sources/events/{id}/retry': { post: op('Retry a failed inbox event', 'integrations.manage') },
       '/webhooks/samptrek/{tenant}/{connection}': {
         post: { ...op('SampTrek event webhook, verified by X-Projexa-Signature', 'HMAC signature'), security: [] },
+      },
+      '/webhooks/sampcloud/{tenant}/{connection}': {
+        post: { ...op('SampCloud event webhook, verified by X-Zapx-Signature', 'HMAC signature'), security: [] },
       },
       '/s2s/samptrek/{tenant}/{connection}': {
         get: {
@@ -245,7 +248,11 @@ export function buildOpenApi() {
       },
       '/sources/{id}/callback': { get: op('SampTrek S2S callback URL template for the vendor', 'integrations.read') },
       '/sources/{id}/callback-secret': {
-        put: op("Set SampTrek's vendor callback secret", 'integrations.manage', CallbackSecret),
+        put: op(
+          "Set SampTrek's vendor callback secret, or SampCloud's webhook secret",
+          'integrations.manage',
+          CallbackSecret,
+        ),
       },
       '/sources/{id}/webhook-secret': {
         put: op('Set the signing secret SampTrek drew for its webhook endpoint', 'integrations.manage', WebhookSecret),

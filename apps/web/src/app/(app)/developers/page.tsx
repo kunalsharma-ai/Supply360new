@@ -40,12 +40,16 @@ export default function DevelopersPage() {
         title="API and Webhook Management"
         description={
           <>
-            Every signed webhook SampTrek delivered, kept once per event id. Duplicates are counted, not reprocessed.
-            Signing secrets are on the{' '}
+            Every signed webhook SampTrek and SampCloud delivered, kept once per event id. Duplicates are counted, not
+            reprocessed. Signing secrets are on the{' '}
             <Link className="text-accent underline underline-offset-2" href="/integrations/samptrek">
-              SampTrek page
-            </Link>
-            .
+              SampTrek
+            </Link>{' '}
+            and{' '}
+            <Link className="text-accent underline underline-offset-2" href="/integrations/sampcloud">
+              SampCloud
+            </Link>{' '}
+            pages .
           </>
         }
       />

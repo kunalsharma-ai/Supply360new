@@ -155,7 +155,7 @@ export class AudienceService {
       .from(quotaCells)
       .where(and(eq(quotaCells.id, cellId), eq(quotaCells.projectId, projectId)));
     if (!cell) throw problem.notFound('No such quota cell');
-    if (cell.removed || !cell.isOpen) throw problem.conflict('cell_closed', 'This cell is closed at SampTrek');
+    if (cell.removed || !cell.isOpen) throw problem.conflict('cell_closed', 'This cell is closed at the source');
     if (!cell.criteria) throw problem.conflict('cell_unmapped', 'Map this cell to MADP criteria first');
     if (!cell.inviteCap) throw problem.conflict('no_cap', 'Set a cap for this cell in Allocation first');
     const conn = await this.activeOrThrow(tx);

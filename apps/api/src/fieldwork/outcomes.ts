@@ -4,7 +4,7 @@ import { OUTCOMES, type Outcome } from '@s360/contracts';
 /** Pure participation rules, unit-tested without a database. */
 
 export type EventKind = Outcome | 'started' | 'client_approved' | 'client_rejected';
-export type Source = 'samptrek_callback' | 'samptrek_sessions';
+export type Source = 'samptrek_callback' | 'samptrek_sessions' | 'sampcloud_webhook' | 'sampcloud_sessions';
 
 /** SampTrek status (callback `{status}` is lowercase, the sessions API is uppercase) to a participation event kind. */
 export function kindOf(status: string): EventKind | null {
@@ -38,7 +38,7 @@ export interface Change {
  * How one verified event changes an invitation's derived state. Events can arrive late, twice or out of order:
  * - a start never moves anything backwards and never comes from a click;
  * - the first final outcome sticks; a partial gives way to a final outcome;
- * - SampTrek's sessions API is the source of record, so at reconciliation it overrides a callback that disagreed,
+ * - the source's sessions API is the source of record, so at reconciliation it overrides a callback that disagreed,
  *   and the disagreement is flagged for a person; a disagreeing callback never overrides;
  * - a client decision only applies to a complete.
  */
@@ -69,7 +69,7 @@ export function derive(cur: Current, kind: EventKind, source: Source, at: Date):
     kind: 'conflicting_outcome',
     detail: { had: cur.outcome, hadFrom: cur.outcomeSource, got: kind, from: source },
   };
-  if (source === 'samptrek_sessions')
+  if (source === 'samptrek_sessions' || source === 'sampcloud_sessions')
     return { effect: 'conflict', patch: { ...outcome, approval: null, approvalAt: null }, flag };
   return { effect: 'conflict', patch: {}, flag };
 }

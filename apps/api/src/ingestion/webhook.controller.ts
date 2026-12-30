@@ -37,3 +37,29 @@ export class WebhookController {
     );
   }
 }
+
+/** SampCloud's webhooks: one address for the organization, signed with `X-Zapx-Signature`. Same answers as above. */
+@Controller('webhooks/sampcloud')
+export class SampCloudWebhookController {
+  constructor(private readonly ingestion: IngestionService) {}
+
+  @Post(':tenant/:connection')
+  @HttpCode(200)
+  @SignedInbound()
+  async receive(
+    @Param('tenant') tenant: string,
+    @Param('connection') connection: string,
+    @Req() req: RawBodyRequest<Request>,
+  ) {
+    if (!req.rawBody?.length) throw problem.badRequest('empty_body', 'Expected a JSON body');
+    if (!/^[a-z0-9-]{2,63}$/.test(tenant)) throw problem.notFound();
+    return this.ingestion.receive(
+      tenant,
+      connection,
+      { signature: req.get('x-zapx-signature'), delivery: req.get('x-zapx-delivery') },
+      req.rawBody,
+      req.correlationId,
+      'sampcloud',
+    );
+  }
+}

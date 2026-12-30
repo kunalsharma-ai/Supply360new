@@ -1,4 +1,10 @@
-import type { AllocationMode, AudienceCriteria, LaunchCheck } from '@s360/contracts';
+import {
+  SOURCE_NAMES,
+  type AllocationMode,
+  type AudienceCriteria,
+  type LaunchCheck,
+  type SourceKind,
+} from '@s360/contracts';
 import { auditLogs, projectMarkets, quotaCells, reservedRefs, type Tx } from '@s360/db';
 import { createHash } from 'node:crypto';
 import { and, count, eq, gt, inArray } from 'drizzle-orm';
@@ -23,6 +29,7 @@ export async function upsertCells(
   projectId: string,
   markets: NormalizedMarket[],
   quotas: StQuotas,
+  source: SourceKind = 'samptrek',
 ): Promise<{ cleared: string[] }> {
   const existing = await tx.select().from(quotaCells).where(eq(quotaCells.projectId, projectId));
   const desired = markets
@@ -92,11 +99,11 @@ export async function upsertCells(
     await tx.insert(auditLogs).values({
       tenantId,
       actorId: null,
-      actorEmail: 'system:samptrek',
+      actorEmail: `system:${source}`,
       action: 'quota.mapping_cleared',
       targetType: 'quota_cell',
       targetId: id,
-      reason: 'SampTrek changed the cell conditions',
+      reason: `${SOURCE_NAMES[source]} changed the cell conditions`,
       details: { projectId },
     });
   return { cleared };

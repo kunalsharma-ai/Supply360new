@@ -61,7 +61,7 @@ export function QuotasView({ projectId: id }: { projectId: string }) {
   };
   const open = q.data?.cells.filter((c) => c.isOpen && !c.removed) ?? [];
   const todo = open.filter((c) => !c.criteria || !c.inviteCap || !c.held);
-  // What SampTrek already says about each quota, so nobody has to pick it again.
+  // What the source already says about each quota, so nobody has to pick it again.
   const plan = usePlan(id, canCount && !!q.data?.source && open.some((c) => !c.criteria));
   const suggested = (cellId: string) => plan.data?.cells.find((c) => c.id === cellId && !c.chosen);
   const canQuick = canMap && canAllocate && canSelect && !!q.data?.source;
@@ -161,7 +161,7 @@ export function QuotasView({ projectId: id }: { projectId: string }) {
                             {describeConditions(c.conditions)}
                           </p>
                           {(c.removed || !c.isOpen) && (
-                            <Badge tone="neutral">{c.removed ? 'Removed at SampTrek' : 'Closed'}</Badge>
+                            <Badge tone="neutral">{c.removed ? 'Removed at the source' : 'Closed'}</Badge>
                           )}
                         </td>
                         <td className="max-w-xs px-3 py-3 text-xs">
@@ -357,7 +357,7 @@ function MapDialog({
       size="lg"
       onOpenChange={(o) => !o && onClose()}
       title={`Who should answer: ${cellLabel(cell)}`}
-      description={`Quota from SampTrek: ${describeConditions(cell.conditions)}. Only people in ${countryName(cell.countryCode)} are used.`}
+      description={`Quota: ${describeConditions(cell.conditions)}. Only people in ${countryName(cell.countryCode)} are used.`}
     >
       <div className="-mx-6 max-h-[68vh] space-y-5 overflow-y-auto border-y border-border px-6 py-5">
         {!cell.criteria && suggestion?.basis && (
@@ -365,7 +365,7 @@ function MapDialog({
             <IconTile icon={Sparkles} tint="from-violet-500 to-fuchsia-600" size="sm" />
             <div>
               <p className="font-semibold">Already selected for you</p>
-              <p className="text-xs text-muted">From SampTrek. {suggestion.basis}. Change anything you like.</p>
+              <p className="text-xs text-muted">From the brief. {suggestion.basis}. Change anything you like.</p>
               {suggestion.notes.map((n) => (
                 <p key={n} className="mt-1 flex items-start gap-1.5 text-xs text-muted">
                   <Info className="mt-px size-3.5 shrink-0" aria-hidden /> {n}

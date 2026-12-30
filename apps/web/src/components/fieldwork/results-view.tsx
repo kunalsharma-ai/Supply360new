@@ -22,7 +22,7 @@ function More({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-/** Everything measured about one project, from SampTrek's signed callbacks and its sessions API only. */
+/** Everything measured about one project, from the source's signed callbacks and its response list only. */
 export function ResultsView({ projectId: id }: { projectId: string }) {
   const q = useFieldwork(id);
   if (q.error) return <ErrorState error={q.error} />;
@@ -80,7 +80,7 @@ function CountriesCard({ fw }: { fw: Fieldwork }) {
     <Card>
       <CardHeader
         title="Countries"
-        description="Incidence is completes ÷ (completes + terminates). Expected values are SampTrek's. Sending stops by itself once a country has its completes."
+        description="Incidence is completes ÷ (completes + terminates). Expected values come from the project's brief. Sending stops by itself once a country has its completes."
       />
       <CardBody>
         <Table
@@ -156,11 +156,11 @@ function LoiCard({ id, fw }: { id: string; fw: Fieldwork }) {
       <Card>
         <CardHeader
           title="Survey length"
-          description="From the start and end times SampTrek reports. Completes without a reported start are left out, never guessed."
+          description="From the start and end times the survey platform reports. Completes without a reported start are left out, never guessed."
         />
         <CardBody>
           {fw.loi.n === 0 ? (
-            <Empty title="No measured completes yet">It appears after SampTrek reports start times.</Empty>
+            <Empty title="No measured completes yet">It appears once start times are reported.</Empty>
           ) : (
             <Table
               head={

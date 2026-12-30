@@ -1,6 +1,6 @@
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { SampleRequestsService } from '../marketplace/sample-requests.service.js';
-import type { Lifecycle } from '@s360/contracts';
+import { SOURCE_NAMES, supplyCode, type Lifecycle, type SourceKind } from '@s360/contracts';
 import {
   inboundEvents,
   projectMarkets,
@@ -12,17 +12,22 @@ import {
   type Db,
   type Tx,
 } from '@s360/db';
-import { and, eq, inArray, isNull, lt, notInArray, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNull, lt, ne, notInArray, sql } from 'drizzle-orm';
+import { z } from 'zod';
 import type { Actor } from '../audit/audit.service.js';
 import { AuditService } from '../audit/audit.service.js';
 import { problem } from '../common/problem.js';
 import { ENV, type Env } from '../config.js';
 import { sealerFor, Sealer } from '../crypto/sealer.js';
 import { DB } from '../db/db.module.js';
+import { TokenSigner } from '../execution/token.js';
 import { SourceError, type ProjectSource } from './adapter.js';
 import { applySourceStatus } from './lifecycle.js';
 import { contentHash, contentOf, normalize } from './normalize.js';
 import { topicOf } from './topic.js';
+import { FixtureSampCloud } from './sampcloud/fixture.js';
+import { LiveSampCloud } from './sampcloud/live.js';
+import { ScEnvelope, ScFinished, ScPublished, ScReviewed, ScStatusChanged, statusOf } from './sampcloud/types.js';
 import { FixtureSampTrek } from './samptrek/fixture.js';
 import { LiveSampTrek } from './samptrek/live.js';
 import {
@@ -33,20 +38,33 @@ import {
   type StQuotas,
 } from './samptrek/types.js';
 import { upsertCells } from '../audience/quotas.js';
-import { verifySampTrek } from './signature.js';
+import { verifySampCloud, verifySampTrek } from './signature.js';
 
 export type Connection = typeof sourceConnections.$inferSelect;
 type Via = 'poll' | 'backfill' | 'webhook' | 'manual';
 
 export const keyContext = (id: string) => `samptrek-key:${id}`;
 export const secretContext = (id: string) => `samptrek-whsec:${id}`;
+/** Seals the secret a source signs outcomes with: SampTrek's callbacks, and all of SampCloud's webhooks. */
+export const callbackContext = (id: string) => `samptrek-callback:${id}`;
 
-const systemActor = (tenantId: string, correlationId?: string): Actor => ({
-  tenantId,
+const systemActor = (conn: Pick<Connection, 'tenantId' | 'kind'>, correlationId?: string): Actor => ({
+  tenantId: conn.tenantId,
   userId: null,
-  email: 'system:samptrek',
+  email: `system:${conn.kind}`,
   correlationId: correlationId ?? null,
 });
+
+/** A respondent's outcome or review from a SampCloud webhook, as it waits in the inbox. */
+export const SourceOutcome = z.object({
+  project: z.object({ id: z.string() }),
+  session: z.string(),
+  /** The invitation, not the respondent's token: a token opens the survey, so it is never stored. */
+  invitationId: z.uuid(),
+  status: z.string(),
+  at: z.string(),
+});
+export type SourceOutcome = z.infer<typeof SourceOutcome>;
 
 export interface UpsertResult {
   projectId: string;
@@ -77,6 +95,9 @@ const MAX_ATTEMPTS = 5;
 export class IngestionService {
   private readonly log = new Logger('Ingestion');
   readonly sealer: Sealer;
+  private readonly signer: TokenSigner;
+  /** Set by FieldworkService, which owns participation and already depends on this service. */
+  onOutcome?: (conn: Connection, o: SourceOutcome) => Promise<string>;
 
   constructor(
     @Inject(DB) private readonly db: Db,
@@ -85,18 +106,17 @@ export class IngestionService {
     @Optional() private readonly sampleRequests?: SampleRequestsService,
   ) {
     this.sealer = sealerFor(env);
+    this.signer = new TokenSigner(env.PARTICIPATION_TOKEN_SECRET ?? env.SESSION_SECRET);
   }
 
   sourceFor(conn: Connection, timeoutMs?: number): ProjectSource {
-    if (conn.mode === 'fixture') return new FixtureSampTrek(conn.id);
+    const cloud = conn.kind === 'sampcloud';
+    if (conn.mode === 'fixture') return cloud ? new FixtureSampCloud(conn.vendorCode) : new FixtureSampTrek(conn.id);
     if (!conn.baseUrl || !conn.apiKeySealed) throw new SourceError('LIVE connection has no base URL or key', false);
-    return new LiveSampTrek(
-      conn.baseUrl,
-      this.sealer.open(conn.apiKeySealed, keyContext(conn.id)),
-      fetch,
-      timeoutMs,
-      conn.vendorCode,
-    );
+    const key = this.sealer.open(conn.apiKeySealed, keyContext(conn.id));
+    return cloud
+      ? new LiveSampCloud(conn.baseUrl, key, conn.vendorCode, fetch, timeoutMs)
+      : new LiveSampTrek(conn.baseUrl, key, fetch, timeoutMs, conn.vendorCode);
   }
 
   /**
@@ -113,7 +133,7 @@ export class IngestionService {
   ): Promise<UpsertResult> {
     const n = normalize(raw, conn.vendorCode);
     const hash = contentHash(n);
-    const actor = systemActor(conn.tenantId, correlationId);
+    const actor = systemActor(conn, correlationId);
     const fields = {
       projectCode: n.projectCode,
       name: topicOf({
@@ -157,8 +177,8 @@ export class IngestionService {
         snapshot: contentOf(n),
         via,
       });
-      await this.upsertMarkets(tx, conn.tenantId, inserted.id, n.markets);
-      if (quotas) await upsertCells(tx, conn.tenantId, inserted.id, n.markets, quotas);
+      await this.upsertMarkets(tx, conn, inserted.id, n.markets);
+      if (quotas) await upsertCells(tx, conn.tenantId, inserted.id, n.markets, quotas, conn.kind);
       await this.audit.write(tx, actor, {
         action: 'project.imported',
         targetType: 'project',
@@ -222,15 +242,15 @@ export class IngestionService {
         details: { projectCode: n.projectCode, version, via },
       });
     }
-    await this.upsertMarkets(tx, conn.tenantId, cur.id, n.markets);
+    await this.upsertMarkets(tx, conn, cur.id, n.markets);
     // Quotas that could not be fetched leave the cells as they were; the next sync tries again.
-    if (quotas) await upsertCells(tx, conn.tenantId, cur.id, n.markets, quotas);
+    if (quotas) await upsertCells(tx, conn.tenantId, cur.id, n.markets, quotas, conn.kind);
     if (to !== cur.lifecycle) {
       await this.audit.write(tx, actor, {
         action: 'project.lifecycle_changed',
         targetType: 'project',
         targetId: cur.id,
-        reason: `SampTrek status ${n.sourceStatus}`,
+        reason: `${SOURCE_NAMES[conn.kind]} status ${n.sourceStatus}`,
         details: { from: cur.lifecycle, to, by: 'source', sourceStatus: n.sourceStatus, via },
       });
     }
@@ -245,11 +265,15 @@ export class IngestionService {
 
   private async upsertMarkets(
     tx: Tx,
-    tenantId: string,
+    { tenantId, kind }: Connection,
     projectId: string,
     markets: ReturnType<typeof normalize>['markets'],
   ) {
-    const sameLink = sql`${projectMarkets.vendorLinkId} is not distinct from excluded.vendor_link_id`;
+    // SampCloud always sends the link when there is a usable one, so a link it stopped sending no longer works.
+    const sameLink =
+      kind === 'sampcloud'
+        ? sql`false`
+        : sql`${projectMarkets.vendorLinkId} is not distinct from excluded.vendor_link_id`;
     for (const m of markets) {
       await tx
         .insert(projectMarkets)
@@ -311,8 +335,34 @@ export class IngestionService {
       errors: [],
     };
     let newest = conn.pollCheckpoint;
+    const seen = new Set<string>();
+    const twice: string[] = [];
+    let notVendor = 0;
     try {
       const src = this.sourceFor(conn);
+      const take = async (id: string, label: string) => {
+        const detail = await src.getProject(id);
+        if (!detail) return false;
+        let quotas: StQuotas | null = null;
+        const wanted = await withTenant(this.db, conn.tenantId, (tx) => this.wanted(tx, conn, detail));
+        if (!wanted) {
+          notVendor++;
+          return true;
+        }
+        try {
+          quotas = await src.getQuotas(id);
+        } catch (e) {
+          r.errors.push(`${label} quotas: ${(e as Error).message}`);
+        }
+        const u = await withTenant(this.db, conn.tenantId, (tx) =>
+          this.upsert(tx, conn, detail, via, correlationId, quotas),
+        );
+        if (u.created) r.created++;
+        else if (u.newVersion || u.lifecycle.from !== u.lifecycle.to) r.updated++;
+        else r.unchanged++;
+        if (detail.alsoAtSampTrek === true && detail.isVendor === true) twice.push(await this.twiceNote(conn, detail));
+        return true;
+      };
       const since = full ? undefined : (conn.pollCheckpoint ?? undefined);
       let cursor: string | null = null;
       let pages = 0;
@@ -320,21 +370,9 @@ export class IngestionService {
         const page = await src.listProjects({ updatedSince: since, cursor });
         for (const item of page.data) {
           r.seen++;
+          seen.add(item.id);
           try {
-            const detail = await src.getProject(item.id);
-            if (!detail) continue;
-            let quotas: StQuotas | null = null;
-            try {
-              quotas = await src.getQuotas(item.id);
-            } catch (e) {
-              r.errors.push(`${item.projectCode} quotas: ${(e as Error).message}`);
-            }
-            const u = await withTenant(this.db, conn.tenantId, (tx) =>
-              this.upsert(tx, conn, detail, via, correlationId, quotas),
-            );
-            if (u.created) r.created++;
-            else if (u.newVersion || u.lifecycle.from !== u.lifecycle.to) r.updated++;
-            else r.unchanged++;
+            if (!(await take(item.id, item.projectCode))) continue;
             const at = new Date(item.updatedAt);
             if (!newest || at > newest) newest = at;
           } catch (e) {
@@ -343,10 +381,31 @@ export class IngestionService {
         }
         cursor = page.nextCursor;
       } while (cursor && ++pages < 1000);
+
+      // A SampCloud survey keeps its date when completes, quotas or a vendor's status change, and a deleted one is
+      // simply gone from the list. So every open project is read again each time.
+      if (conn.kind === 'sampcloud')
+        for (const p of await this.openProjects(conn)) {
+          if (seen.has(p.sourceProjectId)) continue;
+          r.seen++;
+          try {
+            if (!(await take(p.sourceProjectId, p.projectCode)) && (await this.holdMissing(conn, p.id, correlationId)))
+              r.updated++;
+          } catch (e) {
+            r.errors.push(`${p.projectCode}: ${(e as Error).message}`);
+          }
+        }
     } catch (e) {
       r.errors.push((e as Error).message);
     }
-    if (!r.errors.length && this.sampleRequests)
+    if (conn.kind === 'sampcloud') {
+      r.notes = [...twice];
+      if (notVendor)
+        r.notes.push(
+          `${notVendor} SampCloud ${notVendor === 1 ? 'survey was' : 'surveys were'} left out: ${conn.vendorCode} is not a vendor there. Add it on the survey's Vendors & redirects tab to bring a survey here.`,
+        );
+    }
+    if (!r.errors.length && this.sampleRequests && conn.kind === 'samptrek')
       try {
         const s = await this.sampleRequests.syncFrom(conn, this.sourceFor(conn));
         r.sampleRequests = s.seen;
@@ -362,6 +421,122 @@ export class IngestionService {
         .where(eq(sourceConnections.id, conn.id)),
     );
     return r;
+  }
+
+  /**
+   * SampCloud lists every survey of the organization. One becomes a project only when Supply360 itself is a vendor
+   * there. A survey sold through SampTrek has SampTrek as its vendor, so it arrives from SampTrek alone and never
+   * twice. A project that is already here stays, so a removed vendor shows on it.
+   */
+  private async wanted(tx: Tx, conn: Connection, p: StProject): Promise<boolean> {
+    if (conn.kind !== 'sampcloud' || p.isVendor === true) return true;
+    const known = await tx
+      .select({ id: projects.id })
+      .from(projects)
+      .where(and(eq(projects.source, conn.kind), eq(projects.sourceProjectId, p.id)));
+    return known.length > 0;
+  }
+
+  /** Both Supply360 and SampTrek are vendors of one survey: a person has to make sure it is not run twice. */
+  private async twiceNote(conn: Connection, p: StProject): Promise<string> {
+    const [same] = await withTenant(this.db, conn.tenantId, (tx) =>
+      tx
+        .select({ code: projects.projectCode })
+        .from(projects)
+        .where(
+          and(
+            eq(projects.source, 'samptrek'),
+            ne(projects.lifecycle, 'closed'),
+            sql`lower(${projects.sourceName}) = lower(${p.name})`,
+          ),
+        )
+        .limit(1),
+    );
+    return `${supplyCode(p.projectCode)} also has SampTrek as a vendor in SampCloud${
+      same ? `, and ${supplyCode(same.code)} from SampTrek has the same name` : ''
+    }. Launch only one of the two, or members could be invited twice.`;
+  }
+
+  private openProjects(conn: Connection) {
+    return withTenant(this.db, conn.tenantId, (tx) =>
+      tx
+        .select({ id: projects.id, sourceProjectId: projects.sourceProjectId, projectCode: projects.projectCode })
+        .from(projects)
+        .where(and(eq(projects.connectionId, conn.id), ne(projects.lifecycle, 'closed'))),
+    );
+  }
+
+  /**
+   * The survey was deleted, or the key may no longer see it. Sending stops, but the project is only put on hold:
+   * when the survey is back, the next sync brings it back as paused.
+   */
+  private holdMissing(conn: Connection, id: string, correlationId?: string): Promise<boolean> {
+    return withTenant(this.db, conn.tenantId, async (tx) => {
+      const [cur] = await tx.select().from(projects).where(eq(projects.id, id)).for('update').limit(1);
+      const to = cur && applySourceStatus(cur.lifecycle, 'HOLD');
+      if (!cur || !to || (to === cur.lifecycle && cur.sourceStatus === 'HOLD')) return false;
+      await tx
+        .update(projects)
+        .set({ sourceStatus: 'HOLD', lifecycle: to, updatedAt: new Date() })
+        .where(eq(projects.id, id));
+      await this.audit.write(tx, systemActor(conn, correlationId), {
+        action: 'project.lifecycle_changed',
+        targetType: 'project',
+        targetId: id,
+        reason: `${SOURCE_NAMES[conn.kind]} no longer shows this survey`,
+        details: { from: cur.lifecycle, to, by: 'source', sourceStatus: 'HOLD', via: 'missing' },
+      });
+      return true;
+    });
+  }
+
+  /**
+   * A SampCloud webhook as an inbox event. SampCloud sends the whole organization's events to one address, so what
+   * is not about Supply360's own respondents or a survey's status is dropped here and never stored.
+   */
+  private fromSampCloud(e: ScEnvelope, conn: Connection): StEnvelope | null {
+    const as = (event: string, data: Record<string, unknown>) => ({ id: e.id, event, createdAt: e.createdAt, data });
+    const outcome = (d: { surveyId: string; responseId: string; uid: string }, status: string, at: string) => {
+      const invitationId = this.signer.verify(d.uid);
+      return invitationId
+        ? as('session.outcome', {
+            project: { id: d.surveyId },
+            session: d.responseId,
+            invitationId,
+            status,
+            at,
+          } satisfies SourceOutcome)
+        : null;
+    };
+    switch (e.type) {
+      case 'survey.status_changed': {
+        const d = ScStatusChanged.parse(e.data);
+        return as('project.status_changed', {
+          project: { id: d.surveyId },
+          from: d.from ? statusOf(d.from) : null,
+          to: statusOf(d.to),
+        });
+      }
+      case 'survey.published': {
+        // Publishing again changes no status; the next poll reads the new quotas.
+        const d = ScPublished.parse(e.data);
+        return d.firstPublish
+          ? as('project.status_changed', { project: { id: d.surveyId }, from: 'DRAFT', to: 'LIVE' })
+          : null;
+      }
+      case 'response.finished': {
+        const d = ScFinished.parse(e.data);
+        return d.vendor?.toUpperCase() === conn.vendorCode.toUpperCase() ? outcome(d, d.status, d.finishedAt) : null;
+      }
+      case 'response.review_decided': {
+        const d = ScReviewed.parse(e.data);
+        return outcome(d, d.decision === 'accepted' ? 'client_approved' : 'client_rejected', e.createdAt);
+      }
+      case 'webhook.test':
+        return as('ping', {});
+      default:
+        return null;
+    }
   }
 
   /**
@@ -385,22 +560,29 @@ export class IngestionService {
     });
   }
 
-  /** Signed webhook from SampTrek: verify, record once in the inbox, then process. */
+  /** Signed webhook from SampTrek or SampCloud: verify, record once in the inbox, then process. */
   async receive(
     tenantSlug: string,
     connectionId: string,
     h: { timestamp?: string; signature?: string; delivery?: string },
     raw: Buffer,
     correlationId?: string,
+    kind: SourceKind = 'samptrek',
   ): Promise<{ status: 'processed' | 'ignored' | 'failed' | 'duplicate' }> {
     const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
     if (!UUID.test(connectionId)) throw problem.notFound();
     const [t] = await this.db.select().from(tenants).where(eq(tenants.slug, tenantSlug)).limit(1);
     if (!t || t.status !== 'active') throw problem.notFound();
     const conn = await this.connection(t.id, connectionId);
-    if (!conn || !conn.enabled) throw problem.notFound();
+    if (!conn || !conn.enabled || conn.kind !== kind) throw problem.notFound();
 
-    const v = verifySampTrek(this.sealer.open(conn.webhookSecretSealed, secretContext(conn.id)), h, raw);
+    const cloud = conn.kind === 'sampcloud';
+    // SampCloud draws the secret itself, so there is none until a person pastes it here.
+    const v = !cloud
+      ? verifySampTrek(this.sealer.open(conn.webhookSecretSealed, secretContext(conn.id)), h, raw)
+      : conn.callbackSecretSealed
+        ? verifySampCloud(this.sealer.open(conn.callbackSecretSealed, callbackContext(conn.id)), h.signature, raw)
+        : ({ ok: false, reason: 'the SampCloud signing secret is not pasted here yet' } as const);
     if (!v.ok) {
       await withTenant(this.db, t.id, (tx) =>
         tx
@@ -415,13 +597,16 @@ export class IngestionService {
       throw problem.unauthorized('signature_invalid', 'Webhook signature did not verify');
     }
 
-    let env: StEnvelope;
+    let env: StEnvelope | null;
     try {
-      env = StEnvelope.parse(JSON.parse(raw.toString('utf8')));
+      const body: unknown = JSON.parse(raw.toString('utf8'));
+      env = cloud ? this.fromSampCloud(ScEnvelope.parse(body), conn) : StEnvelope.parse(body);
     } catch {
-      throw problem.badRequest('invalid_envelope', 'Body is not a SampTrek webhook envelope');
+      throw problem.badRequest('invalid_envelope', `Body is not a ${SOURCE_NAMES[kind]} webhook envelope`);
     }
-    const payload = sanitize(env);
+    if (!env) return { status: 'ignored' };
+    const { id: eventId, event: eventType } = env;
+    const payload = cloud ? env : sanitize(env);
 
     const row = await withTenant(this.db, t.id, async (tx) => {
       const [ins] = await tx
@@ -430,8 +615,8 @@ export class IngestionService {
           tenantId: t.id,
           connectionId: conn.id,
           source: conn.kind,
-          eventId: env.id,
-          eventType: env.event,
+          eventId,
+          eventType,
           deliveryId: h.delivery?.slice(0, 200) ?? null,
           signedAt: v.signedAt,
           payload,
@@ -442,7 +627,7 @@ export class IngestionService {
         await tx
           .update(inboundEvents)
           .set({ duplicates: sql`${inboundEvents.duplicates} + 1` })
-          .where(and(eq(inboundEvents.source, conn.kind), eq(inboundEvents.eventId, env.id)));
+          .where(and(eq(inboundEvents.source, conn.kind), eq(inboundEvents.eventId, eventId)));
       }
       return ins ?? null;
     });
@@ -484,8 +669,12 @@ export class IngestionService {
           } catch (e) {
             fetchError = (e as Error).message;
           }
-          await withTenant(this.db, conn.tenantId, async (tx) => {
+          const taken = await withTenant(this.db, conn.tenantId, async (tx) => {
             if (detail) {
+              if (!(await this.wanted(tx, conn, detail))) {
+                await mark('ignored', 'Supply360 is not a vendor of this survey', tx);
+                return false;
+              }
               await this.upsert(tx, conn, detail, 'webhook', correlationId, quotas);
             } else {
               // Source unreachable or project not visible: apply the signed status itself, newest event wins.
@@ -501,22 +690,30 @@ export class IngestionService {
                 const to = applySourceStatus(cur.lifecycle, d.to);
                 await tx
                   .update(projects)
-                  .set({ sourceStatus: d.to, lifecycle: to, sourceUpdatedAt: at, updatedAt: new Date() })
+                  .set({
+                    sourceStatus: d.to,
+                    lifecycle: to,
+                    // SampCloud dates the survey just before the event, so the event's time would make every later
+                    // read of the survey look old.
+                    ...(conn.kind === 'sampcloud' ? {} : { sourceUpdatedAt: at }),
+                    updatedAt: new Date(),
+                  })
                   .where(eq(projects.id, cur.id));
                 if (to !== cur.lifecycle) {
-                  await this.audit.write(tx, systemActor(conn.tenantId, correlationId), {
+                  await this.audit.write(tx, systemActor(conn, correlationId), {
                     action: 'project.lifecycle_changed',
                     targetType: 'project',
                     targetId: cur.id,
-                    reason: `SampTrek status ${d.to}`,
+                    reason: `${SOURCE_NAMES[conn.kind]} status ${d.to}`,
                     details: { from: cur.lifecycle, to, by: 'source', sourceStatus: d.to, via: 'webhook-status-only' },
                   });
                 }
               }
             }
             await mark('processed', fetchError ? `Applied the signed status only: ${fetchError}` : null, tx);
+            return true;
           });
-          return 'processed';
+          return taken ? 'processed' : 'ignored';
         }
         case 'country.status_changed': {
           // One country held, paused, closed or live again at SampTrek: read the project again so its markets (and
@@ -547,7 +744,7 @@ export class IngestionService {
                 .where(and(eq(projectMarkets.projectId, cur.id), eq(projectMarkets.countryCode, d.country.countryCode)))
                 .returning({ id: projectMarkets.id });
               if (changed.length)
-                await this.audit.write(tx, systemActor(conn.tenantId, correlationId), {
+                await this.audit.write(tx, systemActor(conn, correlationId), {
                   action: 'project.market_status_changed',
                   targetType: 'project',
                   targetId: cur.id,
@@ -562,6 +759,12 @@ export class IngestionService {
             }
             await mark('processed', fetchError ? `Applied the signed status only: ${fetchError}` : null, tx);
           });
+          return 'processed';
+        }
+        case 'session.outcome': {
+          if (!this.onOutcome) throw new Error('participation is not ready yet');
+          const effect = await this.onOutcome(conn, SourceOutcome.parse(env.data));
+          await mark('processed', effect === 'applied' ? null : effect);
           return 'processed';
         }
         case 'ping':

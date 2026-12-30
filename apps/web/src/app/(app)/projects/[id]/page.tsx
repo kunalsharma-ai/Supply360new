@@ -20,7 +20,15 @@ import { Dialog } from '@/components/ui/dialog';
 import { Input, Label } from '@/components/ui/input';
 import { ErrorState, Loading, NoPermission } from '@/components/ui/states';
 import { api } from '@/lib/api';
-import { ACTION_LABELS, countryName, fmtTime, sourceTone, type Market, type ProjectDetail } from '@/lib/ingestion';
+import {
+  ACTION_LABELS,
+  countryName,
+  fmtTime,
+  sourceName,
+  sourceTone,
+  type Market,
+  type ProjectDetail,
+} from '@/lib/ingestion';
 
 const ICONS: Record<LifecycleAction, typeof Play> = {
   mark_ready: CheckCircle2,
@@ -212,10 +220,12 @@ export default function ProjectPage() {
                         {m.entryUrl ? (
                           <span className="inline-flex items-center gap-1 text-success" title={m.entryUrl}>
                             <CheckCircle2 className="size-3.5" />
-                            {m.entryFrom === 'samptrek' ? 'From SampTrek' : 'Added'}
+                            {m.entryFrom === 'person' ? 'Added' : `From ${sourceName(d)}`}
                           </span>
                         ) : m.isSupply360Vendor ? (
-                          <span className="text-muted">Paste it when you launch</span>
+                          <span className="text-muted">
+                            {d.source === 'sampcloud' ? 'Not sent by SampCloud yet' : 'Paste it when you launch'}
+                          </span>
                         ) : (
                           <span className="text-muted">—</span>
                         )}
@@ -253,35 +263,42 @@ export default function ProjectPage() {
 
         <details className="min-w-0 lg:col-span-3">
           <summary className="cursor-pointer rounded-md px-1 text-sm font-medium text-muted hover:text-text">
-            Technical details: launch checks, redirect URLs and versions
+            Technical details: launch checks{d.source === 'samptrek' ? ', redirect URLs' : ''} and versions
           </summary>
           <div className="mt-4 grid grid-cols-1 items-start gap-6 lg:grid-cols-3">
             <ChecksCard d={d} />
-            <Card className="lg:col-span-2">
-              <CardHeader
-                title="Redirect URLs for SampTrek"
-                description="Paste these into Supply360's vendor redirect settings in SampTrek. Arrivals are recorded as unverified until the signed callback confirms them (Phase 5)."
-              />
-              <ul className="divide-y divide-border">
-                {d.redirects.map((r) => (
-                  <li key={r.status} className="flex items-center gap-3 px-5 py-2.5">
-                    <span className="w-36 shrink-0 font-mono text-xs">{r.status}</span>
-                    <code className="min-w-0 flex-1 truncate font-mono text-xs text-muted" title={r.url}>
-                      {r.url}
-                    </code>
-                    <span className="w-16 shrink-0 text-right text-xs text-muted tabular-nums">{r.hits} hits</span>
-                    <Button size="icon" variant="ghost" aria-label={`Copy ${r.status} URL`} onClick={() => copy(r.url)}>
-                      <Copy />
-                    </Button>
-                  </li>
-                ))}
-              </ul>
-            </Card>
+            {d.source === 'samptrek' && (
+              <Card className="lg:col-span-2">
+                <CardHeader
+                  title="Redirect URLs for SampTrek"
+                  description="Paste these into Supply360's vendor redirect settings in SampTrek. Arrivals are recorded as unverified until the signed callback confirms them (Phase 5)."
+                />
+                <ul className="divide-y divide-border">
+                  {d.redirects.map((r) => (
+                    <li key={r.status} className="flex items-center gap-3 px-5 py-2.5">
+                      <span className="w-36 shrink-0 font-mono text-xs">{r.status}</span>
+                      <code className="min-w-0 flex-1 truncate font-mono text-xs text-muted" title={r.url}>
+                        {r.url}
+                      </code>
+                      <span className="w-16 shrink-0 text-right text-xs text-muted tabular-nums">{r.hits} hits</span>
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        aria-label={`Copy ${r.status} URL`}
+                        onClick={() => copy(r.url)}
+                      >
+                        <Copy />
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+              </Card>
+            )}
 
             <Card>
               <CardHeader
                 title="Versions"
-                description="A new version is kept each time the content changes at SampTrek."
+                description="A new version is kept each time the content changes at the source."
               />
               <CardBody className="pt-3">
                 {versions.data?.items.length ? (

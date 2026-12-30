@@ -1,5 +1,5 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import { OUTCOMES, type FlagReview } from '@s360/contracts';
+import { OUTCOMES, SOURCE_NAMES, type FlagReview } from '@s360/contracts';
 import {
   executionPolicies,
   invitations,
@@ -29,9 +29,13 @@ import { problem } from '../common/problem.js';
 import { ENV, type Env } from '../config.js';
 import { DB } from '../db/db.module.js';
 import { ExecutionService } from '../execution/execution.service.js';
-import { SourceError } from '../ingestion/adapter.js';
-import { IngestionService, type Connection } from '../ingestion/ingestion.service.js';
-import type { SourceSession } from '../ingestion/samptrek/types.js';
+import { SourceError, type SessionList } from '../ingestion/adapter.js';
+import {
+  callbackContext,
+  IngestionService,
+  type Connection,
+  type SourceOutcome,
+} from '../ingestion/ingestion.service.js';
 import {
   derive,
   incidence,
@@ -44,7 +48,7 @@ import {
 } from './outcomes.js';
 
 type Invitation = typeof invitations.$inferSelect;
-export const callbackContext = (id: string) => `samptrek-callback:${id}`;
+export { callbackContext };
 export const s2sPath = (tenantSlug: string, connectionId: string) =>
   `/api/v1/s2s/samptrek/${tenantSlug}/${connectionId}`;
 
@@ -103,7 +107,9 @@ export class FieldworkService {
     private readonly audience: AudienceService,
     private readonly exec: ExecutionService,
     private readonly audit: AuditService,
-  ) {}
+  ) {
+    this.ingestion.onOutcome = (conn, o) => this.sourceOutcome(conn, o);
+  }
 
   // ───────────────────────────── callback secret and URL ─────────────────────────────
 
@@ -268,7 +274,7 @@ export class FieldworkService {
     const [t] = await this.db.select().from(tenants).where(eq(tenants.slug, tenantSlug)).limit(1);
     if (t?.status !== 'active') throw problem.notFound();
     const conn = await this.ingestion.connection(t.id, connectionId);
-    if (!conn?.enabled) throw problem.notFound();
+    if (!conn?.enabled || conn.kind !== 'samptrek') throw problem.notFound();
     const secret = await this.callbackSecret(conn);
     const v = secret
       ? verifyCallback(secret, h, url, body)
@@ -303,6 +309,34 @@ export class FieldworkService {
     });
   }
 
+  /**
+   * An outcome or a quality review from SampCloud's signed webhook, already verified and matched to an invitation.
+   * Throws when it came too early, so the inbox tries it again.
+   */
+  private async sourceOutcome(conn: Connection, o: SourceOutcome): Promise<string> {
+    const decision = o.status === 'client_approved' || o.status === 'client_rejected' ? o.status : null;
+    const kind = decision ?? kindOf(o.status);
+    if (!kind || kind === 'started') return `ignored:unknown_status ${o.status}`;
+    return withTenant(this.db, conn.tenantId, async (tx) => {
+      const [inv] = await tx.select().from(invitations).where(eq(invitations.id, o.invitationId)).for('update');
+      if (!inv) return 'ignored:unknown_respondent';
+      const [p] = await tx
+        .select({ conn: projects.connectionId, ref: projects.sourceProjectId })
+        .from(projects)
+        .where(eq(projects.id, inv.projectId));
+      if (p?.conn !== conn.id || p.ref !== o.project.id) return 'ignored:other_project';
+      if (decision && !inv.outcome) throw new Error('the review arrived before the complete');
+      const r = await this.record(tx, inv, {
+        kind,
+        source: 'sampcloud_webhook',
+        occurredAt: new Date(o.at),
+        dedupeKey: `sc-${o.session}-${kind}`,
+        sessionRef: o.session,
+      });
+      return r.effect;
+    });
+  }
+
   // ───────────────────────────── reconciliation ─────────────────────────────
 
   /**
@@ -317,15 +351,17 @@ export class FieldworkService {
       return { p, conn: conn! };
     });
     const startedAt = new Date();
-    let sessions: SourceSession[] | null;
+    let list: SessionList | null;
     try {
-      sessions = await this.ingestion.sourceFor(conn).getSessions(p.sourceProjectId, conn.vendorCode);
+      list = await this.ingestion.sourceFor(conn).getSessions(p.sourceProjectId, conn.vendorCode);
     } catch (e) {
       const msg = e instanceof SourceError ? e.message : (e as Error).message;
       const run = await this.saveRun(tenantId, projectId, actor, startedAt, 'failed', { error: msg }, []);
       throw problem.badGateway('source_unavailable', `${msg} (run ${run.id})`);
     }
-    if (sessions === null) throw problem.notFound('SampTrek does not know this project');
+    if (list === null) throw problem.notFound(`${SOURCE_NAMES[conn.kind]} does not know this project`);
+    const { sessions, truncated } = list;
+    const source = `${conn.kind}_sessions` as const;
 
     const diffs: Record<string, unknown>[] = [];
     const tally = { sessions: sessions.length, matched: 0, applied: 0, duplicates: 0, conflicts: 0, unverified: 0 };
@@ -354,7 +390,7 @@ export class FieldworkService {
             results.push(
               await this.record(tx, inv, {
                 kind: 'started',
-                source: 'samptrek_sessions',
+                source,
                 occurredAt: started,
                 dedupeKey: `st-${s.id}-started`,
                 sessionRef: s.id,
@@ -368,7 +404,7 @@ export class FieldworkService {
               const at = s.outcomeAt ? new Date(s.outcomeAt) : startedAt;
               const r = await this.record(tx, inv, {
                 kind,
-                source: 'samptrek_sessions',
+                source,
                 occurredAt: at,
                 dedupeKey: `st-${s.id}-${kind}`,
                 sessionRef: s.id,
@@ -391,7 +427,7 @@ export class FieldworkService {
             results.push(
               await this.record(tx, inv, {
                 kind: decision,
-                source: 'samptrek_sessions',
+                source,
                 occurredAt: startedAt,
                 dedupeKey: `st-${s.id}-${decision}`,
                 sessionRef: s.id,
@@ -412,12 +448,14 @@ export class FieldworkService {
         .where(and(eq(invitations.projectId, projectId), isNotNull(invitations.outcome)))
         .limit(100_000),
     );
-    for (const m of missing)
+    // Without the whole list, an older outcome that is not in it proves nothing.
+    for (const m of truncated ? [] : missing)
       if (!seen.has(m.id)) diffs.push({ kind: 'missing_at_source', invitationId: m.id, had: m.outcome });
 
     const after = await withTenant(this.db, tenantId, (tx) => this.counts(tx, eq(invitations.projectId, projectId)));
     const summary = {
       ...tally,
+      ...(truncated ? { truncated } : {}),
       differences: diffs.length,
       supply360: after,
       source: {

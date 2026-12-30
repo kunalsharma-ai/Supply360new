@@ -514,7 +514,7 @@ export class ExecutionService {
         .from(quotaCells)
         .where(and(eq(quotaCells.id, body.cellId), eq(quotaCells.projectId, projectId)));
       if (!cell) throw problem.notFound('No such quota cell');
-      if (cell.removed || !cell.isOpen) throw problem.conflict('cell_closed', 'This cell is closed at SampTrek');
+      if (cell.removed || !cell.isOpen) throw problem.conflict('cell_closed', 'This cell is closed at the source');
       if (body.size > policy.batchSize)
         throw problem.badRequest('batch_too_large', `The policy allows at most ${policy.batchSize} in one batch`);
       const approves = ctx.permissions.includes('execution.approve');

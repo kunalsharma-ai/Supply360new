@@ -216,7 +216,7 @@ export function RouterView() {
     <>
       <PageHeader
         title="Survey Router"
-        description="Every participation link points here. The token in it is opaque and signed; people go to the entry link a person approved for their market, with the token as SampTrek's [UID]. Link scanners and mail gateways are counted apart and never as clicks."
+        description="Every participation link points here. The token in it is opaque and signed; people go to the entry link a person approved for their market, with the token as the survey's [UID]. Link scanners and mail gateways are counted apart and never as clicks."
       />
       <Card>
         <CardHeader

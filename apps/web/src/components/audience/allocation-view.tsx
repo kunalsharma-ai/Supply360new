@@ -52,7 +52,7 @@ export function AllocationView({ projectId: id }: { projectId: string }) {
     <Card id="limits">
       <CardHeader
         title="Limits per quota"
-        description={`Supply360's targets at SampTrek: ${q.data.markets.map((m) => `${m.countryCode} ${fmtN(m.vendorTarget)}`).join(' · ')}`}
+        description={`Supply360's targets: ${q.data.markets.map((m) => `${m.countryCode} ${fmtN(m.vendorTarget)}`).join(' · ')}`}
       />
       <CardBody className="space-y-5">
         <fieldset className="flex flex-wrap gap-2">
@@ -71,16 +71,15 @@ export function AllocationView({ projectId: id }: { projectId: string }) {
           ))}
         </fieldset>
         <p className="text-xs text-muted">
-          Quotas in the same SampTrek group share their market&apos;s target; different groups overlap by design.
-          Preferred and exclusive allocation across several suppliers need more than one supply source and arrive with
-          SampCloud.
+          Quotas in the same group share their market&apos;s target; different groups overlap by design. Preferred and
+          exclusive allocation across several suppliers are not built yet.
         </p>
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-border text-left text-xs text-muted">
                 <th className="py-2 pr-3 font-medium">Quota</th>
-                <th className="px-3 py-2 text-right font-medium">SampTrek target</th>
+                <th className="px-3 py-2 text-right font-medium">Target</th>
                 <th className="px-3 py-2 text-right font-medium">Supply360 completes</th>
                 <th className="px-3 py-2 text-right font-medium">Cap on people held</th>
                 <th className="py-2 pl-3 text-right font-medium">Held now</th>

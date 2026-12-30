@@ -23,7 +23,7 @@ production deploys wait for Kunal's explicit approval.
 | 1   | Global Command Centre        | 1 shell, 5 data         | —                                                 | Planned                     |
 | 2   | Super Admin                  | 1                       | —                                                 | Planned                     |
 | 3   | Samptrek Integration         | 2                       | SampTrek public API + webhooks ✅, vendor link 🔶 | Planned                     |
-| 4   | SampCloud Integration        | 2 (interface + fixture) | ⛔ repo not found                                 | Blocked                     |
+| 4   | SampCloud Integration        | 2                       | SampCode API, see runbooks/sampcloud.md           | Built, not yet run live     |
 | 5   | MADP Integration             | 3                       | MADP Supply360 API ✅ DEMO                        | Planned                     |
 | 6   | Project Execution Centre     | 2, 4                    | —                                                 | Planned                     |
 | 7   | Global Audience Finder       | 3                       | `counts`, `geo` ✅                                | Planned                     |

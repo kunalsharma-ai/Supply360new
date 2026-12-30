@@ -3,11 +3,13 @@ import {
   ago,
   groupCounts,
   groupOf,
+  lifecycleLabel,
   needsAttention,
   nextStep,
   sortProjects,
   stepOf,
   tallyNames,
+  updateText,
   type ProjectSummary,
 } from './ingestion';
 
@@ -17,6 +19,11 @@ describe('project list', () => {
     expect(nextStep({ lifecycle: 'imported', sourceStatus: 'DRAFT' })).toBe('open');
     expect(nextStep({ lifecycle: 'paused', sourceStatus: 'LIVE' })).toBe('resume');
     expect(nextStep({ lifecycle: 'live', sourceStatus: 'LIVE' })).toBe('open');
+  });
+  it('names the source a project came from', () => {
+    expect(lifecycleLabel('source_hold', 'sampcloud')).toBe('On hold by SampCloud');
+    expect(updateText({ kind: 'state', to: 'source_hold', source: 'samptrek' })).toBe('Put on hold by SampTrek');
+    expect(updateText({ kind: 'imported', to: null, source: 'sampcloud' })).toBe('New project from SampCloud');
   });
   it('puts every state in one of five groups', () => {
     expect(groupOf('ready').label).toBe('Not launched');

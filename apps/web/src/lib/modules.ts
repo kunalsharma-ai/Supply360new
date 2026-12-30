@@ -76,8 +76,9 @@ export const MODULES: ModuleDef[] = [
     group: 'Integrations',
     href: '/integrations/sampcloud',
     phase: 2,
+    ready: true,
     permission: 'integrations.read',
-    summary: 'Blocked: repository not yet available. Adapter interface and fixture only.',
+    summary: 'Surveys as projects by signed webhooks and polling, with their links, quotas and outcomes.',
   },
   {
     n: 5,

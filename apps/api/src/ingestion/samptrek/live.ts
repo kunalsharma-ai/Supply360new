@@ -1,4 +1,4 @@
-import { SourceError, type ProjectSource } from '../adapter.js';
+import { SourceError, type ProjectSource, type SessionList } from '../adapter.js';
 import {
   StListItem,
   StPage,
@@ -104,7 +104,7 @@ export class LiveSampTrek implements ProjectSource {
     return parsed.data;
   }
 
-  async getSessions(ref: string, vendorCode: string, since?: Date): Promise<SourceSession[] | null> {
+  async getSessions(ref: string, vendorCode: string, since?: Date): Promise<SessionList | null> {
     const out: SourceSession[] = [];
     let cursor: string | null = null;
     for (let page = 0; page < 500; page++) {
@@ -117,7 +117,7 @@ export class LiveSampTrek implements ProjectSource {
       if (!parsed.success) throw new SourceError('SampTrek sessions have an unexpected shape', false);
       for (const s of parsed.data.data) if (s.vendor?.code === vendorCode) out.push(toSourceSession(s));
       cursor = parsed.data.nextCursor;
-      if (!cursor) return out;
+      if (!cursor) return { sessions: out, truncated: false };
     }
     throw new SourceError('SampTrek sessions did not finish paging', true);
   }
