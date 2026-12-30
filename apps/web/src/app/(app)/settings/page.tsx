@@ -21,7 +21,7 @@ import { cn } from '@/lib/cn';
 const ZONES = typeof Intl.supportedValuesOf === 'function' ? Intl.supportedValuesOf('timeZone') : ['UTC'];
 
 const SETUP = [
-  { title: 'Connections', keys: ['samptrek', 'sampcloud', 'madp', 'sampintel'] },
+  { title: 'Connections', keys: ['samptrek', 'sampcode', 'madp', 'sampintel'] },
   { title: 'Links and API', keys: ['redirects', 'router', 'api'] },
   { title: 'People and safety', keys: ['users', 'security', 'audit', 'super-admin'] },
 ];

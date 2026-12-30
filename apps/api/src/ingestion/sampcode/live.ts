@@ -16,15 +16,15 @@ import type { ScSurvey } from './types.js';
 
 const TIMEOUT_MS = 10_000;
 const PAGE = 100;
-/** The most responses SampCloud returns in one answer. It has no next page. */
+/** The most responses SampCode returns in one answer. It has no next page. */
 const MAX_RESPONSES = 500;
 
 /**
- * LIVE mode: SampCloud's studio API with an organization key (`zapx_`, viewer role is enough). Read-only by design:
- * Supply360 only ever sends GET. Not yet exercised against a real SampCloud, because no key has been issued; the
+ * LIVE mode: SampCode's studio API with an organization key (`zapx_`, viewer role is enough). Read-only by design:
+ * Supply360 only ever sends GET. Not yet exercised against a real SampCode, because no key has been issued; the
  * tests run it against a local stub that serves SampCode's shapes.
  */
-export class LiveSampCloud implements ProjectSource {
+export class LiveSampCode implements ProjectSource {
   readonly mode = 'live' as const;
   private readonly base: string;
 
@@ -47,7 +47,7 @@ export class LiveSampCloud implements ProjectSource {
         signal: AbortSignal.timeout(this.timeoutMs),
       });
     } catch (e) {
-      throw new SourceError(`SampCloud unreachable: ${(e as Error).message}`, true);
+      throw new SourceError(`SampCode unreachable: ${(e as Error).message}`, true);
     }
     if (res.status === 404) return null;
     if (!res.ok) {
@@ -58,10 +58,10 @@ export class LiveSampCloud implements ProjectSource {
           : res.status === 403
             ? `key may not read ${what}`
             : `HTTP ${res.status} for ${what}`;
-      throw new SourceError(`SampCloud ${hint}`, retryable, res.status);
+      throw new SourceError(`SampCode ${hint}`, retryable, res.status);
     }
     const parsed = shape.safeParse(await res.json().catch(() => undefined));
-    if (!parsed.success) throw new SourceError(`SampCloud ${what} have an unexpected shape`, false);
+    if (!parsed.success) throw new SourceError(`SampCode ${what} have an unexpected shape`, false);
     return parsed.data;
   }
 
@@ -86,7 +86,7 @@ export class LiveSampCloud implements ProjectSource {
       ScSurveyPage,
       'surveys',
     );
-    if (!page) throw new SourceError('SampCloud has no survey list at this address', false, 404);
+    if (!page) throw new SourceError('SampCode has no survey list at this address', false, 404);
     return {
       data: page.items
         .filter((s) => !q.updatedSince || new Date(s.lastModified) >= q.updatedSince)

@@ -30,10 +30,10 @@ export function signSampTrek(secret: string, body: string, ts = Math.floor(Date.
 }
 
 /**
- * SampCloud webhook signature (SampCode docs/modules/webhooks.md): `X-Zapx-Signature: t=<unix seconds>,v1=<hex>`,
- * HMAC-SHA256 of `{t}.{raw body}` with the secret SampCloud showed when the webhook was added.
+ * SampCode webhook signature (SampCode docs/modules/webhooks.md): `X-Zapx-Signature: t=<unix seconds>,v1=<hex>`,
+ * HMAC-SHA256 of `{t}.{raw body}` with the secret SampCode showed when the webhook was added.
  */
-export function verifySampCloud(
+export function verifySampCode(
   secret: string,
   header: string | undefined,
   rawBody: Buffer,
@@ -48,7 +48,7 @@ export function verifySampCloud(
   return { ok: true, signedAt: new Date(Number(ts) * 1000) };
 }
 
-/** Used by tests to produce SampCloud-identical deliveries. */
-export const signSampCloud = (secret: string, body: string, ts = Math.floor(Date.now() / 1000)) => ({
+/** Used by tests to produce SampCode-identical deliveries. */
+export const signSampCode = (secret: string, body: string, ts = Math.floor(Date.now() / 1000)) => ({
   'x-zapx-signature': `t=${ts},v1=${createHmac('sha256', secret).update(`${ts}.${body}`).digest('hex')}`,
 });

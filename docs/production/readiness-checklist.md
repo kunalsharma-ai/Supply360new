@@ -26,6 +26,6 @@ through [../runbooks/deployment.md](../runbooks/deployment.md).
 | Accessibility | Manual screen reader pass (NVDA, VoiceOver) | Needs owner |
 | Integrations | SampTrek and MADP LIVE adapters behind approval; FIXTURE data clearly labelled | Done |
 | Integrations | MADP send-invitations endpoint | Blocked: MADP does not offer it yet, so live batches stop safely |
-| Integrations | SampCloud (SampCode) LIVE adapter and webhook, tested against a stub of its API | Done |
-| Integrations | SampCloud with a real key: set-up in [the runbook](../runbooks/sampcloud.md) | Needs owner |
+| Integrations | SampCode LIVE adapter and webhook, tested against a stub of its API | Done |
+| Integrations | SampCode with a real key: set-up in [the runbook](../runbooks/sampcode.md) | Needs owner |
 | Runbooks | Deployment, operations, incidents, key rotation, backup and restore | Done |

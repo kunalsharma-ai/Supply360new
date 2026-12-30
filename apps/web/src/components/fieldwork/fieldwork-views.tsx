@@ -104,7 +104,7 @@ export function LiveView() {
     <>
       <PageHeader
         title="Live Fieldwork Monitoring"
-        description="Progress from verified sources only: signed callbacks and response lists of SampTrek and SampCloud. Refreshes every 15 seconds."
+        description="Progress from verified sources only: signed callbacks and response lists of SampTrek and SampCode. Refreshes every 15 seconds."
       />
       <Card>
         <CardHeader title="All projects" description="Supply360's own completes against its vendor target." />

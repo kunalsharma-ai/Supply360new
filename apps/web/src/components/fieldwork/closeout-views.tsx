@@ -28,7 +28,7 @@ const flagDetail = (f: FlagRow) => {
   if (f.kind === 'speeder')
     return `${Math.round((Number(d.loiSeconds) / 60) * 10) / 10} min against ${String(d.expectedMinutes)} expected (rule: under ${String(d.thresholdPercent)}%)`;
   if (f.kind === 'conflicting_outcome')
-    return `Had ${String(d.had)} from ${String(d.hadFrom ?? '?').replace(/^samp(trek|cloud)_/, '')}, then ${String(d.got)} from ${String(d.from).replace(/^samp(trek|cloud)_/, '')}`;
+    return `Had ${String(d.had)} from ${String(d.hadFrom ?? '?').replace(/^samp(trek|code)_/, '')}, then ${String(d.got)} from ${String(d.from).replace(/^samp(trek|code)_/, '')}`;
   if (f.kind === 'source_security') return `The survey platform said ${String(d.outcome).replace('_', ' ')}`;
   if (f.kind === 'approval_without_complete')
     return `Client ${String(d.approval)} a session that was ${String(d.outcome ?? 'not finished')}`;
@@ -202,7 +202,7 @@ const DIFF_TEXT: Record<string, string> = {
   missing_at_source: 'Supply360 has an outcome the source does not list',
 };
 
-/** Compares Supply360 with SampTrek or SampCloud, the source of record. Live projects are compared on a schedule too. */
+/** Compares Supply360 with SampTrek or SampCode, the source of record. Live projects are compared on a schedule too. */
 export function Reconciliation({ id }: { id: string }) {
   const code = useFieldwork(id).data?.project.projectCode;
   const qc = useQueryClient();

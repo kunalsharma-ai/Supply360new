@@ -25,9 +25,9 @@ import { SourceError, type ProjectSource } from './adapter.js';
 import { applySourceStatus } from './lifecycle.js';
 import { contentHash, contentOf, normalize } from './normalize.js';
 import { topicOf } from './topic.js';
-import { FixtureSampCloud } from './sampcloud/fixture.js';
-import { LiveSampCloud } from './sampcloud/live.js';
-import { ScEnvelope, ScFinished, ScPublished, ScReviewed, ScStatusChanged, statusOf } from './sampcloud/types.js';
+import { FixtureSampCode } from './sampcode/fixture.js';
+import { LiveSampCode } from './sampcode/live.js';
+import { ScEnvelope, ScFinished, ScPublished, ScReviewed, ScStatusChanged, statusOf } from './sampcode/types.js';
 import { FixtureSampTrek } from './samptrek/fixture.js';
 import { LiveSampTrek } from './samptrek/live.js';
 import {
@@ -38,14 +38,14 @@ import {
   type StQuotas,
 } from './samptrek/types.js';
 import { upsertCells } from '../audience/quotas.js';
-import { verifySampCloud, verifySampTrek } from './signature.js';
+import { verifySampCode, verifySampTrek } from './signature.js';
 
 export type Connection = typeof sourceConnections.$inferSelect;
 type Via = 'poll' | 'backfill' | 'webhook' | 'manual';
 
 export const keyContext = (id: string) => `samptrek-key:${id}`;
 export const secretContext = (id: string) => `samptrek-whsec:${id}`;
-/** Seals the secret a source signs outcomes with: SampTrek's callbacks, and all of SampCloud's webhooks. */
+/** Seals the secret a source signs outcomes with: SampTrek's callbacks, and all of SampCode's webhooks. */
 export const callbackContext = (id: string) => `samptrek-callback:${id}`;
 
 const systemActor = (conn: Pick<Connection, 'tenantId' | 'kind'>, correlationId?: string): Actor => ({
@@ -55,7 +55,7 @@ const systemActor = (conn: Pick<Connection, 'tenantId' | 'kind'>, correlationId?
   correlationId: correlationId ?? null,
 });
 
-/** A respondent's outcome or review from a SampCloud webhook, as it waits in the inbox. */
+/** A respondent's outcome or review from a SampCode webhook, as it waits in the inbox. */
 export const SourceOutcome = z.object({
   project: z.object({ id: z.string() }),
   session: z.string(),
@@ -110,12 +110,12 @@ export class IngestionService {
   }
 
   sourceFor(conn: Connection, timeoutMs?: number): ProjectSource {
-    const cloud = conn.kind === 'sampcloud';
-    if (conn.mode === 'fixture') return cloud ? new FixtureSampCloud(conn.vendorCode) : new FixtureSampTrek(conn.id);
+    const sampCode = conn.kind === 'sampcode';
+    if (conn.mode === 'fixture') return sampCode ? new FixtureSampCode(conn.vendorCode) : new FixtureSampTrek(conn.id);
     if (!conn.baseUrl || !conn.apiKeySealed) throw new SourceError('LIVE connection has no base URL or key', false);
     const key = this.sealer.open(conn.apiKeySealed, keyContext(conn.id));
-    return cloud
-      ? new LiveSampCloud(conn.baseUrl, key, conn.vendorCode, fetch, timeoutMs)
+    return sampCode
+      ? new LiveSampCode(conn.baseUrl, key, conn.vendorCode, fetch, timeoutMs)
       : new LiveSampTrek(conn.baseUrl, key, fetch, timeoutMs, conn.vendorCode);
   }
 
@@ -269,9 +269,9 @@ export class IngestionService {
     projectId: string,
     markets: ReturnType<typeof normalize>['markets'],
   ) {
-    // SampCloud always sends the link when there is a usable one, so a link it stopped sending no longer works.
+    // SampCode always sends the link when there is a usable one, so a link it stopped sending no longer works.
     const sameLink =
-      kind === 'sampcloud'
+      kind === 'sampcode'
         ? sql`false`
         : sql`${projectMarkets.vendorLinkId} is not distinct from excluded.vendor_link_id`;
     for (const m of markets) {
@@ -382,9 +382,9 @@ export class IngestionService {
         cursor = page.nextCursor;
       } while (cursor && ++pages < 1000);
 
-      // A SampCloud survey keeps its date when completes, quotas or a vendor's status change, and a deleted one is
+      // A SampCode survey keeps its date when completes, quotas or a vendor's status change, and a deleted one is
       // simply gone from the list. So every open project is read again each time.
-      if (conn.kind === 'sampcloud')
+      if (conn.kind === 'sampcode')
         for (const p of await this.openProjects(conn)) {
           if (seen.has(p.sourceProjectId)) continue;
           r.seen++;
@@ -398,11 +398,11 @@ export class IngestionService {
     } catch (e) {
       r.errors.push((e as Error).message);
     }
-    if (conn.kind === 'sampcloud') {
+    if (conn.kind === 'sampcode') {
       r.notes = [...twice];
       if (notVendor)
         r.notes.push(
-          `${notVendor} SampCloud ${notVendor === 1 ? 'survey was' : 'surveys were'} left out: ${conn.vendorCode} is not a vendor there. Add it on the survey's Vendors & redirects tab to bring a survey here.`,
+          `${notVendor} SampCode ${notVendor === 1 ? 'survey was' : 'surveys were'} left out: ${conn.vendorCode} is not a vendor there. Add it on the survey's Vendors & redirects tab to bring a survey here.`,
         );
     }
     if (!r.errors.length && this.sampleRequests && conn.kind === 'samptrek')
@@ -424,12 +424,12 @@ export class IngestionService {
   }
 
   /**
-   * SampCloud lists every survey of the organization. One becomes a project only when Supply360 itself is a vendor
+   * SampCode lists every survey of the organization. One becomes a project only when Supply360 itself is a vendor
    * there. A survey sold through SampTrek has SampTrek as its vendor, so it arrives from SampTrek alone and never
    * twice. A project that is already here stays, so a removed vendor shows on it.
    */
   private async wanted(tx: Tx, conn: Connection, p: StProject): Promise<boolean> {
-    if (conn.kind !== 'sampcloud' || p.isVendor === true) return true;
+    if (conn.kind !== 'sampcode' || p.isVendor === true) return true;
     const known = await tx
       .select({ id: projects.id })
       .from(projects)
@@ -452,7 +452,7 @@ export class IngestionService {
         )
         .limit(1),
     );
-    return `${supplyCode(p.projectCode)} also has SampTrek as a vendor in SampCloud${
+    return `${supplyCode(p.projectCode)} also has SampTrek as a vendor in SampCode${
       same ? `, and ${supplyCode(same.code)} from SampTrek has the same name` : ''
     }. Launch only one of the two, or members could be invited twice.`;
   }
@@ -491,10 +491,10 @@ export class IngestionService {
   }
 
   /**
-   * A SampCloud webhook as an inbox event. SampCloud sends the whole organization's events to one address, so what
+   * A SampCode webhook as an inbox event. SampCode sends the whole organization's events to one address, so what
    * is not about Supply360's own respondents or a survey's status is dropped here and never stored.
    */
-  private fromSampCloud(e: ScEnvelope, conn: Connection): StEnvelope | null {
+  private fromSampCode(e: ScEnvelope, conn: Connection): StEnvelope | null {
     const as = (event: string, data: Record<string, unknown>) => ({ id: e.id, event, createdAt: e.createdAt, data });
     const outcome = (d: { surveyId: string; responseId: string; uid: string }, status: string, at: string) => {
       const invitationId = this.signer.verify(d.uid);
@@ -560,7 +560,7 @@ export class IngestionService {
     });
   }
 
-  /** Signed webhook from SampTrek or SampCloud: verify, record once in the inbox, then process. */
+  /** Signed webhook from SampTrek or SampCode: verify, record once in the inbox, then process. */
   async receive(
     tenantSlug: string,
     connectionId: string,
@@ -576,13 +576,13 @@ export class IngestionService {
     const conn = await this.connection(t.id, connectionId);
     if (!conn || !conn.enabled || conn.kind !== kind) throw problem.notFound();
 
-    const cloud = conn.kind === 'sampcloud';
-    // SampCloud draws the secret itself, so there is none until a person pastes it here.
-    const v = !cloud
+    const sampCode = conn.kind === 'sampcode';
+    // SampCode draws the secret itself, so there is none until a person pastes it here.
+    const v = !sampCode
       ? verifySampTrek(this.sealer.open(conn.webhookSecretSealed, secretContext(conn.id)), h, raw)
       : conn.callbackSecretSealed
-        ? verifySampCloud(this.sealer.open(conn.callbackSecretSealed, callbackContext(conn.id)), h.signature, raw)
-        : ({ ok: false, reason: 'the SampCloud signing secret is not pasted here yet' } as const);
+        ? verifySampCode(this.sealer.open(conn.callbackSecretSealed, callbackContext(conn.id)), h.signature, raw)
+        : ({ ok: false, reason: 'the SampCode signing secret is not pasted here yet' } as const);
     if (!v.ok) {
       await withTenant(this.db, t.id, (tx) =>
         tx
@@ -600,13 +600,13 @@ export class IngestionService {
     let env: StEnvelope | null;
     try {
       const body: unknown = JSON.parse(raw.toString('utf8'));
-      env = cloud ? this.fromSampCloud(ScEnvelope.parse(body), conn) : StEnvelope.parse(body);
+      env = sampCode ? this.fromSampCode(ScEnvelope.parse(body), conn) : StEnvelope.parse(body);
     } catch {
       throw problem.badRequest('invalid_envelope', `Body is not a ${SOURCE_NAMES[kind]} webhook envelope`);
     }
     if (!env) return { status: 'ignored' };
     const { id: eventId, event: eventType } = env;
-    const payload = cloud ? env : sanitize(env);
+    const payload = sampCode ? env : sanitize(env);
 
     const row = await withTenant(this.db, t.id, async (tx) => {
       const [ins] = await tx
@@ -693,9 +693,9 @@ export class IngestionService {
                   .set({
                     sourceStatus: d.to,
                     lifecycle: to,
-                    // SampCloud dates the survey just before the event, so the event's time would make every later
+                    // SampCode dates the survey just before the event, so the event's time would make every later
                     // read of the survey look old.
-                    ...(conn.kind === 'sampcloud' ? {} : { sourceUpdatedAt: at }),
+                    ...(conn.kind === 'sampcode' ? {} : { sourceUpdatedAt: at }),
                     updatedAt: new Date(),
                   })
                   .where(eq(projects.id, cur.id));

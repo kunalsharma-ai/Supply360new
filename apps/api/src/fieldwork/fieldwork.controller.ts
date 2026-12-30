@@ -203,7 +203,7 @@ export class FieldworkController {
   @RequirePermissions('integrations.read')
   async callbackInfo(@Ctx() ctx: RequestContext, @Param('id', ParseUUIDPipe) id: string) {
     const c = await this.connection(ctx, id);
-    if (c.kind !== 'samptrek') throw problem.badRequest('no_callback', 'SampCloud reports outcomes by webhook');
+    if (c.kind !== 'samptrek') throw problem.badRequest('no_callback', 'SampCode reports outcomes by webhook');
     return {
       callbackUrlTemplate: this.fw.callbackUrlTemplate(ctx.tenantSlug, c.id),
       hasCallbackSecret: !!c.callbackSecretSealed || c.mode === 'fixture',

@@ -90,12 +90,12 @@ export interface Connection {
   enabled: boolean;
   webhookUrl: string;
   webhookEvents: string[];
-  /** SampTrek only: SampCloud reports outcomes through its webhook. */
+  /** SampTrek only: SampCode reports outcomes through its webhook. */
   callbackUrlTemplate: string | null;
   hasCallbackSecret: boolean;
-  /** False until SampCloud's signing secret is pasted. */
+  /** False until SampCode's signing secret is pasted. */
   hasWebhookSecret: boolean;
-  /** SampCloud only: where it sends people when they finish, the same for every survey. */
+  /** SampCode only: where it sends people when they finish, the same for every survey. */
   endLinks: { status: OutcomeStatus; url: string }[];
   pollCheckpoint: string | null;
   lastSyncAt: string | null;
@@ -142,7 +142,7 @@ export const lifecycleTone = (l: Lifecycle) =>
   )[l];
 export const lifecycleLabel = (l: Lifecycle, source: SourceKind) =>
   l === 'source_hold' ? `On hold by ${SOURCE_NAMES[source]}` : LIFECYCLE_LABELS[l];
-/** "SampTrek" or "SampCloud": where the project came from. */
+/** "SampTrek" or "SampCode": where the project came from. */
 export const sourceName = (p: { source: SourceKind }) => SOURCE_NAMES[p.source];
 export const sourceTone = (s: string): 'success' | 'danger' | 'accent' | 'neutral' =>
   s === 'LIVE' ? 'success' : s === 'HOLD' ? 'danger' : s === 'TEST' ? 'accent' : 'neutral';

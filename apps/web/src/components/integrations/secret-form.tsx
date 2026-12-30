@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input, Label } from '@/components/ui/input';
 
-/** Pastes a secret SampTrek or SampCloud drew. Stored sealed; the field empties once saved and the secret is never shown again. */
+/** Pastes a secret SampTrek or SampCode drew. Stored sealed; the field empties once saved and the secret is never shown again. */
 export function SecretForm({
   id,
   label,

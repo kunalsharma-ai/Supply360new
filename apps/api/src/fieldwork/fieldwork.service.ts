@@ -310,7 +310,7 @@ export class FieldworkService {
   }
 
   /**
-   * An outcome or a quality review from SampCloud's signed webhook, already verified and matched to an invitation.
+   * An outcome or a quality review from SampCode's signed webhook, already verified and matched to an invitation.
    * Throws when it came too early, so the inbox tries it again.
    */
   private async sourceOutcome(conn: Connection, o: SourceOutcome): Promise<string> {
@@ -328,7 +328,7 @@ export class FieldworkService {
       if (decision && !inv.outcome) throw new Error('the review arrived before the complete');
       const r = await this.record(tx, inv, {
         kind,
-        source: 'sampcloud_webhook',
+        source: 'sampcode_webhook',
         occurredAt: new Date(o.at),
         dedupeKey: `sc-${o.session}-${kind}`,
         sessionRef: o.session,
@@ -994,7 +994,7 @@ export class FieldworkService {
         .innerJoin(projects, eq(projects.id, rewardEvents.projectId))
         .innerJoin(invitations, eq(invitations.id, rewardEvents.invitationId))
         .where(only)
-        .orderBy(desc(rewardEvents.createdAt))
+        .orderBy(desc(rewardEvents.createdAt), desc(rewardEvents.id))
         .limit(500);
       const totals = await tx
         .select({ status: rewardEvents.status, n: count() })

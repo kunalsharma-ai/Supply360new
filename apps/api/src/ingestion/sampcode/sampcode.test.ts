@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { signSampCloud, verifySampCloud } from '../signature.js';
+import { signSampCode, verifySampCode } from '../signature.js';
 import { entryLinkOf, toProject, toQuotas, toSession, variablesOf, type ScLinks, type ScSurvey } from './types.js';
 
 const survey: ScSurvey = {
@@ -118,11 +118,11 @@ describe('a response as a session', () => {
 describe('the webhook signature', () => {
   const body = '{"id":"1"}';
   it('verifies the raw body within five minutes', () => {
-    const h = signSampCloud('whsec_x', body)['x-zapx-signature'];
-    expect(verifySampCloud('whsec_x', h, Buffer.from(body)).ok).toBe(true);
-    expect(verifySampCloud('whsec_y', h, Buffer.from(body)).ok).toBe(false);
-    expect(verifySampCloud('whsec_x', h, Buffer.from(`${body} `)).ok).toBe(false);
-    expect(verifySampCloud('whsec_x', undefined, Buffer.from(body)).ok).toBe(false);
-    expect(verifySampCloud('whsec_x', h, Buffer.from(body), Date.now() + 400_000).ok).toBe(false);
+    const h = signSampCode('whsec_x', body)['x-zapx-signature'];
+    expect(verifySampCode('whsec_x', h, Buffer.from(body)).ok).toBe(true);
+    expect(verifySampCode('whsec_y', h, Buffer.from(body)).ok).toBe(false);
+    expect(verifySampCode('whsec_x', h, Buffer.from(`${body} `)).ok).toBe(false);
+    expect(verifySampCode('whsec_x', undefined, Buffer.from(body)).ok).toBe(false);
+    expect(verifySampCode('whsec_x', h, Buffer.from(body), Date.now() + 400_000).ok).toBe(false);
   });
 });

@@ -78,7 +78,7 @@ export function audienceOf(b: Brief): { categories: AudienceCategory[]; basis: s
   const health = healthFrom(group);
   if (health) return { categories: [health], basis: `Target group: ${group}` };
   const from = b.source ?? 'SampTrek';
-  // SampCloud's HEALTHCARE is professionals, patients or caregivers: the survey's name can say which.
+  // SampCode's HEALTHCARE is professionals, patients or caregivers: the survey's name can say which.
   if (b.category?.trim().toLowerCase() === 'healthcare') {
     const one = healthFrom(b.projectName);
     return one

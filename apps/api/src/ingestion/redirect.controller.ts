@@ -15,11 +15,11 @@ export const redirectPath = (tenantSlug: string, projectId: string, slug: string
   `/api/v1/r/${tenantSlug}/${projectId}/${slug}?uid={respondent_uid}`;
 
 /**
- * SampCloud keeps a vendor's end links on its Companies page, once for all surveys, so these name no project: the
- * respondent's own reference leads to it. SampCloud fills [UID].
+ * SampCode keeps a vendor's end links on its Companies page, once for all surveys, so these name no project: the
+ * respondent's own reference leads to it. SampCode fills [UID].
  */
-export const sampCloudRedirectPath = (tenantSlug: string, slug: string) =>
-  `/api/v1/r/${tenantSlug}/sampcloud/${slug}?uid=[UID]`;
+export const sampCodeRedirectPath = (tenantSlug: string, slug: string) =>
+  `/api/v1/r/${tenantSlug}/sampcode/${slug}?uid=[UID]`;
 
 /**
  * Where SampTrek sends respondents at the end of a survey (its vendor redirect URLs, one per outcome status).
@@ -50,7 +50,7 @@ export class RedirectController {
     const done = `${this.env.WEB_ORIGIN}/done/${outcome ? outcomeSlug(outcome) : 'finished'}`;
     res.setHeader('cache-control', 'no-store');
     res.setHeader('referrer-policy', 'no-referrer');
-    const invitation = projectId === 'sampcloud' && uid ? this.signer.verify(uid) : null;
+    const invitation = /^sampc(ode|loud)$/.test(projectId) && uid ? this.signer.verify(uid) : null;
     if (outcome && (invitation || UUID.test(projectId)) && /^[a-z0-9-]{2,63}$/.test(tenant)) {
       const [t] = await this.db.select().from(tenants).where(eq(tenants.slug, tenant)).limit(1);
       if (t?.status === 'active') {
@@ -60,7 +60,7 @@ export class RedirectController {
                 .select({ id: projects.id })
                 .from(invitations)
                 .innerJoin(projects, eq(projects.id, invitations.projectId))
-                .where(and(eq(invitations.id, invitation), eq(projects.source, 'sampcloud')))
+                .where(and(eq(invitations.id, invitation), eq(projects.source, 'sampcode')))
             : await tx.select({ id: projects.id }).from(projects).where(eq(projects.id, projectId)).limit(1);
           if (p) {
             await tx.insert(redirectHits).values({

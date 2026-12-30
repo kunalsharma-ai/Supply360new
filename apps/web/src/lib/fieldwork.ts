@@ -103,7 +103,7 @@ export interface EventRow {
   invitationId: string;
   countryCode: string;
   kind: string;
-  source: 'samptrek_callback' | 'samptrek_sessions' | 'sampcloud_webhook' | 'sampcloud_sessions' | 'router';
+  source: 'samptrek_callback' | 'samptrek_sessions' | 'sampcode_webhook' | 'sampcode_sessions' | 'router';
   effect: string;
   sessionRef: string | null;
   occurredAt: string;
@@ -172,8 +172,8 @@ export interface Dropout {
 export const SOURCE_LABEL: Record<string, string> = {
   samptrek_callback: 'SampTrek S2S',
   samptrek_sessions: 'SampTrek sessions',
-  sampcloud_webhook: 'SampCloud webhook',
-  sampcloud_sessions: 'SampCloud responses',
+  sampcode_webhook: 'SampCode webhook',
+  sampcode_sessions: 'SampCode responses',
   router: 'Supply360 router',
 };
 

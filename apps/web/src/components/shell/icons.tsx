@@ -40,7 +40,7 @@ const MAP: Record<string, (p: LucideProps) => React.ReactNode> = {
   'command-centre': LayoutDashboard,
   'super-admin': Crown,
   samptrek: Network,
-  sampcloud: Cloud,
+  sampcode: Cloud,
   madp: Database,
   execution: Gauge,
   'audience-finder': Globe2,
