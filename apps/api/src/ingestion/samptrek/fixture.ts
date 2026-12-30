@@ -1,6 +1,6 @@
 import type { SourceSession } from './types.js';
 import type { ProjectSource } from '../adapter.js';
-import { StProject, StQuotas, StSampleRequest, type StClient, type StListItem } from './types.js';
+import { StProject, StQuotas, StSampleRequest, type StListItem } from './types.js';
 
 /**
  * FIXTURE mode: labelled sample projects shaped exactly like SampTrek's public API, used until a live key is
@@ -239,18 +239,6 @@ export function fixtureStore(connectionId: string): StProject[] {
   return s;
 }
 
-const svg = (body: string) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">${body}</svg>`;
-/** Made-up marks for the FIXTURE clients. */
-const LOGOS: Record<string, string> = {
-  'FIXTURE Client A': svg(
-    '<circle cx="24" cy="32" r="16" fill="#0f766e"/><circle cx="40" cy="32" r="16" fill="#f59e0b" fill-opacity=".85"/>',
-  ),
-  'FIXTURE Client B': svg('<path d="M10 50 32 12l22 38H42L32 32 22 50z" fill="#1d4ed8"/>'),
-  'FIXTURE Client D': svg(
-    '<rect x="26" y="10" width="12" height="44" rx="4" fill="#dc2626"/><rect x="10" y="26" width="44" height="12" rx="4" fill="#dc2626"/>',
-  ),
-};
-
 export class FixtureSampTrek implements ProjectSource {
   readonly mode = 'fixture' as const;
   constructor(private readonly connectionId: string) {}
@@ -279,20 +267,6 @@ export class FixtureSampTrek implements ProjectSource {
   async getQuotas(ref: string) {
     const p = await this.getProject(ref);
     return p ? fixtureQuotas(p, fixtureCells(this.connectionId)) : null;
-  }
-
-  async listClients(): Promise<StClient[]> {
-    const names = [...new Set(fixtureStore(this.connectionId).flatMap((p) => (p.client ? [p.client.name] : [])))];
-    // Client C has no logo, so the page also shows what that looks like.
-    return names.map((name) => ({
-      id: name,
-      name,
-      logo: LOGOS[name] ? { hash: `fixture-${name.at(-1)}-1` } : null,
-    }));
-  }
-
-  async getClientLogo(id: string) {
-    return LOGOS[id] ? Buffer.from(LOGOS[id]) : null;
   }
 
   async listSampleRequests(q: { updatedSince?: Date }) {

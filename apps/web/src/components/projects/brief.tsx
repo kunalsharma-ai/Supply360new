@@ -1,23 +1,11 @@
 'use client';
-import {
-  CheckCircle2,
-  CircleDashed,
-  Clock,
-  MapPin,
-  PieChart,
-  Rocket,
-  Send,
-  Target,
-  Users,
-  XCircle,
-} from 'lucide-react';
+import { CheckCircle2, CircleDashed, Clock, MapPin, PieChart, Target, Users, XCircle } from 'lucide-react';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { ProgressRing } from '@/components/fun/progress-ring';
 import { Button } from '@/components/ui/button';
 import { Card, CardBody, CardHeader } from '@/components/ui/card';
 import { countryName, fmtDate, fmtRange, plain, rangeOf, type ProjectDetail } from '@/lib/ingestion';
-import { ClientLogo } from './parts';
 
 function Fact({ icon: Icon, label, children }: { icon: typeof Users; label: string; children: ReactNode }) {
   return (
@@ -33,7 +21,7 @@ function Fact({ icon: Icon, label, children }: { icon: typeof Users; label: stri
   );
 }
 
-/** The client and what they asked for, in one look. Everything here comes from SampTrek. */
+/** What the project needs, in one look. Everything here comes from SampTrek. */
 export function BriefCard({ d }: { d: ProjectDetail }) {
   const mine = d.markets.filter((m) => m.isSupply360Vendor);
   const ms = mine.length ? mine : d.markets;
@@ -41,18 +29,10 @@ export function BriefCard({ d }: { d: ProjectDetail }) {
   const target = mine.reduce((a, m) => a + (m.vendorTarget ?? 0), 0);
   const done = mine.reduce((a, m) => a + (m.vendorCompletes ?? 0), 0);
   return (
-    <Card data-testid="client-brief">
+    <Card data-testid="brief">
       <CardBody>
         <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="flex min-w-0 items-center gap-4">
-            <ClientLogo name={d.clientName} logo={d.clientLogo} />
-            <div className="min-w-0">
-              <p className="text-xs text-muted">Client</p>
-              <h2 className="text-xl font-semibold tracking-tight break-words">
-                {d.clientName ?? 'Not set in SampTrek'}
-              </h2>
-            </div>
-          </div>
+          <h2 className="text-base font-semibold">What is needed</h2>
           <div className="flex items-center gap-3">
             <ProgressRing id="brief-ring" value={target ? done / target : 0}>
               {target ? Math.round((done / target) * 100) : 0}%
@@ -65,7 +45,7 @@ export function BriefCard({ d }: { d: ProjectDetail }) {
           </div>
         </div>
         <dl className="mt-5 grid gap-4 border-t border-border pt-5 sm:grid-cols-2">
-          <Fact icon={Users} label="Who they need">
+          <Fact icon={Users} label="Who is needed">
             {groups.length ? groups.join(', ') : plain(d.category)}
             {groups.length > 0 && d.category && (
               <span className="block text-xs font-normal text-muted">{plain(d.category)}</span>
@@ -95,46 +75,11 @@ export function BriefCard({ d }: { d: ProjectDetail }) {
   );
 }
 
-/** One card, one next step: launch, or what to do after it. */
-export function NextStepCard({ d, onLaunch }: { d: ProjectDetail; onLaunch: () => void }) {
+/** What Launch looks at. Reference only: the next step above says what to do. */
+export function ChecksCard({ d }: { d: ProjectDetail }) {
   const l = d.launch;
   return (
     <Card>
-      {l ? (
-        <CardBody>
-          <h2 className="text-base font-semibold">{l.possible ? 'Ready to launch' : 'Not ready to launch yet'}</h2>
-          {l.possible ? (
-            <p className="mt-1 text-sm text-muted">
-              {l.missingLinks.length
-                ? `Paste the survey link for ${l.missingLinks.map(countryName).join(' and ')}, check the audience and go.`
-                : 'Everything the client sent is here. Check the audience and go.'}
-            </p>
-          ) : (
-            <ul className="mt-2 space-y-1.5 text-sm">
-              {l.blockers.map((b) => (
-                <li key={b} className="flex items-start gap-2">
-                  <XCircle className="mt-0.5 size-4 shrink-0 text-danger" aria-hidden /> {b}
-                </li>
-              ))}
-            </ul>
-          )}
-          <Button variant="primary" size="lg" className="mt-4 w-full" disabled={!l.possible} onClick={onLaunch}>
-            <Rocket /> Launch
-          </Button>
-        </CardBody>
-      ) : (
-        d.lifecycle === 'live' && (
-          <CardBody>
-            <h2 className="text-base font-semibold">Live. Next: invite people</h2>
-            <p className="mt-1 text-sm text-muted">Nobody is contacted until you send a batch of invitations.</p>
-            <Button asChild variant="primary" size="lg" className="mt-4 w-full">
-              <Link href={`/invitations?project=${d.id}`}>
-                <Send /> Send invitations
-              </Link>
-            </Button>
-          </CardBody>
-        )
-      )}
       <CardHeader
         title="Launch checks"
         action={

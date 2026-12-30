@@ -663,9 +663,11 @@ describe('points and the survey name for members', () => {
     )[0];
 
   it('go to MADP with every hand-off; what a person was offered never changes', async () => {
-    // Not set: the hand-off is what it was before.
+    // Not set: members get the name made from the topic, and no points.
     expect(
-      stub.calls.every((c) => !('name' in c.body.survey) && c.body.deliveries.every((d) => !('points' in d))),
+      stub.calls.every(
+        (c) => c.body.survey.name === 'Your grocery shopping' && c.body.deliveries.every((d) => !('points' in d)),
+      ),
     ).toBe(true);
     expect((await policy({ memberTitle: 'Your morning coffee', memberPoints: 150 })).body.policy).toMatchObject({
       memberTitle: 'Your morning coffee',

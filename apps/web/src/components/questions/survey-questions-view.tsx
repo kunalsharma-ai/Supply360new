@@ -1,4 +1,5 @@
 'use client';
+import { supplyCode } from '@s360/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { MessageCircleQuestion, Send, UserCheck } from 'lucide-react';
 import Link from 'next/link';
@@ -131,7 +132,8 @@ function QuestionCard({ x }: { x: Question }) {
               <p className="mt-1 text-xs text-muted">
                 {x.project ? (
                   <Link className="underline" href={`/projects/${x.project.id}`}>
-                    {x.project.projectCode} · {x.project.name}
+                    {x.project.projectCode ? `${supplyCode(x.project.projectCode)} · ` : ''}
+                    {x.project.name}
                   </Link>
                 ) : (
                   'Project not known here'

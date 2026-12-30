@@ -1,5 +1,5 @@
 'use client';
-import { REPORT_FORMATS, REPORT_KINDS, REPORT_LABELS, type ReportKind } from '@s360/contracts';
+import { REPORT_FORMATS, REPORT_KINDS, REPORT_LABELS, type ReportKind, supplyCode } from '@s360/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Download, FileDown } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
@@ -109,7 +109,7 @@ export default function ReportsPage() {
                     {!NEEDS_PROJECT.includes(kind) && <option value="">All projects</option>}
                     {(projects.data?.items ?? []).map((p) => (
                       <option key={p.id} value={p.id}>
-                        {p.projectCode} · {p.name}
+                        {supplyCode(p.projectCode)} · {p.name}
                       </option>
                     ))}
                   </Select>

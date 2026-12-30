@@ -138,11 +138,11 @@ describe('what it refuses', () => {
 });
 
 describe('the project list', () => {
-  it('shows what the client asked for, and finds projects by client', async () => {
-    const r = await admin.get('/api/v1/projects?q=client d');
+  it('shows what is needed, under the topic and not the client', async () => {
+    const r = await admin.get('/api/v1/projects?q=PRX10005-S360');
     expect(r.body.items).toHaveLength(1);
     expect(r.body.items[0]).toMatchObject({
-      clientName: 'FIXTURE Client D',
+      name: 'Health and medicine',
       targetGroups: ['Pharmacist'],
       loiMinutes: [5, 5],
       irPercent: [50, 50],

@@ -2,7 +2,6 @@ import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { SampleRequestsService } from '../marketplace/sample-requests.service.js';
 import type { Lifecycle } from '@s360/contracts';
 import {
-  clientLogos,
   inboundEvents,
   projectMarkets,
   projects,
@@ -13,17 +12,17 @@ import {
   type Db,
   type Tx,
 } from '@s360/db';
-import { and, eq, inArray, lt, notInArray, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNull, lt, notInArray, sql } from 'drizzle-orm';
 import type { Actor } from '../audit/audit.service.js';
 import { AuditService } from '../audit/audit.service.js';
 import { problem } from '../common/problem.js';
 import { ENV, type Env } from '../config.js';
 import { sealerFor, Sealer } from '../crypto/sealer.js';
 import { DB } from '../db/db.module.js';
-import { imageType } from '../clients/image.js';
 import { SourceError, type ProjectSource } from './adapter.js';
 import { applySourceStatus } from './lifecycle.js';
 import { contentHash, contentOf, normalize } from './normalize.js';
+import { topicOf } from './topic.js';
 import { FixtureSampTrek } from './samptrek/fixture.js';
 import { LiveSampTrek } from './samptrek/live.js';
 import {
@@ -117,7 +116,13 @@ export class IngestionService {
     const actor = systemActor(conn.tenantId, correlationId);
     const fields = {
       projectCode: n.projectCode,
-      name: n.name,
+      name: topicOf({
+        name: n.name,
+        clientName: n.clientName,
+        category: n.category,
+        targetGroups: n.markets.map((m) => m.targetGroup),
+      }),
+      sourceName: n.name,
       clientName: n.clientName,
       projectManagerName: n.projectManagerName,
       projectType: n.projectType,
@@ -341,7 +346,6 @@ export class IngestionService {
     } catch (e) {
       r.errors.push((e as Error).message);
     }
-    if (!r.errors.length) await this.syncLogos(conn);
     if (!r.errors.length && this.sampleRequests)
       try {
         const s = await this.sampleRequests.syncFrom(conn, this.sourceFor(conn));
@@ -361,49 +365,24 @@ export class IngestionService {
   }
 
   /**
-   * Copies client logos that are new or changed at SampTrek and drops the ones removed there. A logo is decoration:
-   * when it cannot be fetched the page shows initials, the sync still counts as good, and the next one tries again.
+   * Projects imported before topics existed still carry SampTrek's name. Each gets its topic once; closed projects
+   * never sync again, so waiting for the next sync is not enough.
    */
-  private async syncLogos(conn: Connection): Promise<void> {
-    try {
-      const src = this.sourceFor(conn);
-      const clients = await src.listClients?.();
-      if (!clients?.length) return;
-      const { used, have } = await withTenant(this.db, conn.tenantId, async (tx) => ({
-        used: new Set((await tx.selectDistinct({ n: projects.clientName }).from(projects)).map((x) => x.n)),
-        have: new Map(
-          (await tx.select({ n: clientLogos.clientName, hash: clientLogos.hash }).from(clientLogos)).map((x) => [
-            x.n,
-            x.hash,
-          ]),
-        ),
-      }));
-      // Two SampTrek clients can share a name; the one with a logo speaks for it.
-      const byName = new Map<string, (typeof clients)[number]>();
-      for (const c of clients) if (!byName.get(c.name)?.logo) byName.set(c.name, c);
-      for (const c of byName.values()) {
-        if (!used.has(c.name) || (c.logo?.hash ?? undefined) === have.get(c.name)) continue;
-        const bytes = c.logo ? await src.getClientLogo?.(c.id) : null;
-        const contentType = bytes && imageType(bytes);
-        if (c.logo && (!bytes || !contentType)) {
-          this.log.warn(`Logo of a SampTrek client was skipped: ${bytes ? 'not a safe picture' : 'not found'}`);
-          continue;
-        }
-        await withTenant(this.db, conn.tenantId, async (tx) => {
-          if (!c.logo || !bytes || !contentType) {
-            await tx.delete(clientLogos).where(eq(clientLogos.clientName, c.name));
-            return;
-          }
-          const value = { contentType, data: bytes.toString('base64'), hash: c.logo.hash, updatedAt: new Date() };
-          await tx
-            .insert(clientLogos)
-            .values({ tenantId: conn.tenantId, clientName: c.name, ...value })
-            .onConflictDoUpdate({ target: [clientLogos.tenantId, clientLogos.clientName], set: value });
-        });
+  async nameByTopic(tenantId: string): Promise<number> {
+    return withTenant(this.db, tenantId, async (tx) => {
+      const old = await tx.select().from(projects).where(isNull(projects.sourceName)).for('update');
+      for (const p of old) {
+        const ms = await tx
+          .select({ g: projectMarkets.targetGroup })
+          .from(projectMarkets)
+          .where(eq(projectMarkets.projectId, p.id));
+        await tx
+          .update(projects)
+          .set({ name: topicOf({ ...p, targetGroups: ms.map((m) => m.g) }), sourceName: p.name })
+          .where(and(eq(projects.id, p.id), isNull(projects.sourceName)));
       }
-    } catch (e) {
-      this.log.warn(`Client logos were not synced: ${(e as Error).message}`);
-    }
+      return old.length;
+    });
   }
 
   /** Signed webhook from SampTrek: verify, record once in the inbox, then process. */

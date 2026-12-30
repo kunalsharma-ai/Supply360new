@@ -1,19 +1,19 @@
 import {
   LIFECYCLE_LABELS,
-  type ClientUpdate,
+  type ProjectUpdate,
   type EntryLinkSource,
   type LaunchCheck,
   type LaunchReadiness,
   type Lifecycle,
   type LifecycleAction,
   type OutcomeStatus,
+  type SampleRequestState,
 } from '@s360/contracts';
 
 export interface ProjectSummary {
   id: string;
   projectCode: string;
   name: string;
-  clientName: string | null;
   projectManagerName: string | null;
   category: string | null;
   projectType: string | null;
@@ -32,22 +32,11 @@ export interface ProjectSummary {
   vendorCompletes?: number;
 }
 
-/** A client's projects added up, over every project it has and not only the ones listed. */
-export interface ClientSummary {
-  name: string | null;
-  counts: Partial<Record<Lifecycle, number>>;
-  toLaunch: number;
-  vendorTarget: number;
-  vendorCompletes: number;
-  /** The nearest end date still ahead, over projects that are not closed. */
-  nextEndAt: string | null;
-  /** Hash of the logo SampTrek has for this client; null when it has none. */
-  logo: string | null;
-}
 export interface ProjectListing {
   items: ProjectSummary[];
   counts: Partial<Record<Lifecycle, number>>;
-  clients: ClientSummary[];
+  /** Over every project that matches, not only the ones listed. */
+  totals: { vendorTarget: number; vendorCompletes: number; nextEndAt: string | null };
 }
 
 export interface Market {
@@ -70,7 +59,6 @@ export interface Market {
 }
 
 export interface ProjectDetail extends Omit<ProjectSummary, 'markets'> {
-  clientLogo: string | null;
   /** What MADP last confirmed about the survey members were invited to; null before the first LIVE invitation. */
   members: {
     wanted: 'open' | 'hold' | 'closed';
@@ -192,29 +180,13 @@ export const plain = (s: string | null) => {
   return /^[A-Z0-9 ]{1,4}$/.test(t) || /B2[BC]/.test(t) ? s : t[0]!.toUpperCase() + t.slice(1).toLowerCase();
 };
 
-/** What a person would do next with the project. Launch needs SampTrek to be LIVE or TEST. */
+/** What a person would do next with the project. Launch needs SampTrek to be LIVE. */
 export const nextStep = (p: Pick<ProjectSummary, 'lifecycle' | 'sourceStatus'>): 'launch' | 'resume' | 'open' =>
-  (p.lifecycle === 'imported' || p.lifecycle === 'ready') && (p.sourceStatus === 'LIVE' || p.sourceStatus === 'TEST')
+  (p.lifecycle === 'imported' || p.lifecycle === 'ready') && p.sourceStatus === 'LIVE'
     ? 'launch'
     : p.lifecycle === 'paused'
       ? 'resume'
       : 'open';
-
-export const clientInitials = (name: string | null) => {
-  const w = (name ?? '').trim().split(/\s+/).filter(Boolean);
-  return !w.length ? '?' : (w.length > 1 ? w[0]![0]! + w.at(-1)![0]! : w[0]!.slice(0, 2)).toUpperCase();
-};
-const CLIENT_TINTS = [
-  'from-violet-600 to-fuchsia-700',
-  'from-sky-600 to-indigo-700',
-  'from-emerald-600 to-teal-700',
-  'from-orange-600 to-red-700',
-  'from-pink-600 to-rose-700',
-  'from-blue-600 to-cyan-700',
-];
-/** The same client always gets the same colour. */
-export const clientTint = (name: string | null) =>
-  CLIENT_TINTS[[...(name ?? '')].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % CLIENT_TINTS.length]!;
 
 /** The five states people think in. "Not launched" covers a project from its arrival until its launch. */
 export const GROUPS = [
@@ -237,13 +209,8 @@ export const groupCounts = (c: Counts): Record<Group | '', number> => {
   return out;
 };
 
-/** The page of one client, optionally on one group. A project without a client has a page too, with no name. */
-export const clientHref = (name: string | null, group: Group | '' = '') => {
-  const q = new URLSearchParams({ ...(name ? { name } : {}), ...(group ? { state: group } : {}) }).toString();
-  return `/projects/clients${q ? `?${q}` : ''}`;
-};
-export const logoHref = (name: string | null, hash: string | null | undefined) =>
-  name && hash ? `/api/v1/clients/logo?${new URLSearchParams({ name, v: hash })}` : null;
+/** The Project Execution Centre, on one group of projects or on all of them. */
+export const centreHref = (group: Group | '') => (group ? `/projects?state=${group}` : '/projects');
 
 const DAY = 86_400_000;
 export interface Attention {
@@ -299,7 +266,7 @@ const UPDATE_STATE: Record<Lifecycle, string> = {
   source_hold: 'Put on hold by SampTrek',
   closed: 'Closed',
 };
-export const updateText = (u: Pick<ClientUpdate, 'kind' | 'to'>) =>
+export const updateText = (u: Pick<ProjectUpdate, 'kind' | 'to'>) =>
   u.kind === 'state'
     ? u.to
       ? UPDATE_STATE[u.to]
@@ -330,3 +297,16 @@ export const tallyNames = (perProject: string[][]): [string, number][] => {
   for (const names of perProject) for (const x of new Set(names)) if (x !== '—') n.set(x, (n.get(x) ?? 0) + 1);
   return [...n].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
 };
+
+/** Where the project is: 1 audience, 2 launch, 3 invitations, 4 closed. Step 0 is done once the project is here. */
+export function stepOf(
+  d: Pick<ProjectDetail, 'lifecycle' | 'launch'> & { checks: Pick<LaunchCheck, 'key' | 'ok'>[] },
+  requests: { state: SampleRequestState }[],
+) {
+  if (d.lifecycle === 'closed') return 4;
+  // A new batch on a live project does not go back a step: it shows above the plan.
+  if (!d.launch) return 3;
+  // An audience a person chose for every quota is enough, even when the request can't be matched.
+  if (d.checks.some((c) => c.key === 'quota_map' && c.ok)) return 2;
+  return requests.some((r) => r.state === 'needs_matching' || r.state === 'needs_vendor') ? 1 : 2;
+}

@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { AudienceCriteria, REPORT_LABELS, type CopilotDecision } from '@s360/contracts';
+import { supplyCode, AudienceCriteria, REPORT_LABELS, type CopilotDecision } from '@s360/contracts';
 import { copilotInteractions, projects, quotaCells, reminderJobs, withTenant, type Db } from '@s360/db';
 import { and, asc, count, desc, eq, min } from 'drizzle-orm';
 import { actorOf, AuditService } from '../audit/audit.service.js';
@@ -240,7 +240,7 @@ export class CopilotService {
           const f = await this.intelligence.forProject(ctx, await this.projectId(ctx, q.projectCode));
           const need = f.invitationsNeeded;
           return {
-            text: `${f.project.projectCode} is ${(f.riskLabel ?? f.risk).toLowerCase()}: ${f.complete} of ${f.target ?? '—'} completes, ${f.pace.perDay} a day against ${f.pace.neededPerDay ?? '—'} needed. ${need ? `About ${need.value.toLocaleString('en')} more invitations (${need.low.toLocaleString('en')} to ${need.high.toLocaleString('en')}).` : ''}${f.assumptionsUsed.length ? ` Uses assumptions: ${f.assumptionsUsed.join('; ')}.` : ''}`,
+            text: `${supplyCode(f.project.projectCode)} is ${(f.riskLabel ?? f.risk).toLowerCase()}: ${f.complete} of ${f.target ?? '—'} completes, ${f.pace.perDay} a day against ${f.pace.neededPerDay ?? '—'} needed. ${need ? `About ${need.value.toLocaleString('en')} more invitations (${need.low.toLocaleString('en')} to ${need.high.toLocaleString('en')}).` : ''}${f.assumptionsUsed.length ? ` Uses assumptions: ${f.assumptionsUsed.join('; ')}.` : ''}`,
             data: f,
           };
         }
@@ -248,7 +248,7 @@ export class CopilotService {
         const risky = pf.items.filter((r) => r.risk === 'off_track' || r.risk === 'at_risk');
         return {
           text: risky.length
-            ? `${risky.length} project${risky.length === 1 ? ' is' : 's are'} at risk or off track: ${risky.map((r) => `${r.projectCode} (${r.riskLabel})`).join(', ')}.`
+            ? `${risky.length} project${risky.length === 1 ? ' is' : 's are'} at risk or off track: ${risky.map((r) => `${supplyCode(r.projectCode)} (${r.riskLabel})`).join(', ')}.`
             : `No active project is at risk right now (${pf.items.length} checked).`,
           data: pf,
         };
@@ -315,8 +315,8 @@ export class CopilotService {
         );
         return {
           text: rows.length
-            ? `Pending reminders for ${q.projectCode}: ${rows.map((r) => `${r.n} for reminder ${r.attempt}, first due ${r.next?.toISOString().slice(0, 16).replace('T', ' ')} UTC`).join('; ')}. Each one rechecks consent and the emergency stop before it goes; a click cancels it.`
-            : `No reminders are pending for ${q.projectCode}.`,
+            ? `Pending reminders for ${supplyCode(q.projectCode!)}: ${rows.map((r) => `${r.n} for reminder ${r.attempt}, first due ${r.next?.toISOString().slice(0, 16).replace('T', ' ')} UTC`).join('; ')}. Each one rechecks consent and the emergency stop before it goes; a click cancels it.`
+            : `No reminders are pending for ${supplyCode(q.projectCode!)}.`,
           data: rows.map((r) => ({ attempt: r.attempt, pending: r.n, firstDue: r.next?.toISOString() ?? null })),
         };
       }

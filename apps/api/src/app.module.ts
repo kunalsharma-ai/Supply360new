@@ -53,9 +53,10 @@ import { AlertsService } from './alerts/alerts.service.js';
 import { SetupService } from './setup/setup.service.js';
 import { SampleRequestsController } from './marketplace/sample-requests.controller.js';
 import { SampleRequestsService } from './marketplace/sample-requests.service.js';
-import { ClientsController } from './clients/clients.controller.js';
 import { QuickController } from './quick/quick.controller.js';
 import { QuickService } from './quick/quick.service.js';
+import { SendingController } from './sending/sending.controller.js';
+import { SendingService } from './sending/sending.service.js';
 
 @Module({})
 export class AppModule {
@@ -78,6 +79,7 @@ export class AppModule {
         CopilotAiService,
         SetupService,
         QuickService,
+        SendingService,
         AlertsService,
         { provide: ENV, useValue: env },
         AuditService,
@@ -108,7 +110,7 @@ export class AppModule {
         CopilotController,
         SetupController,
         QuickController,
-        ClientsController,
+        SendingController,
         AlertsController,
         HealthController,
         MetricsController,

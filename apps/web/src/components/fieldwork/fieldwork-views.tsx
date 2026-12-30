@@ -1,5 +1,5 @@
 'use client';
-import { OUTCOME_LABELS, OUTCOMES } from '@s360/contracts';
+import { OUTCOME_LABELS, OUTCOMES, supplyCode } from '@s360/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useState, type ReactNode } from 'react';
@@ -160,7 +160,7 @@ export function LiveView() {
                 <tr key={r.id}>
                   <Td>
                     <button className="text-left hover:underline" onClick={() => select(r.id)}>
-                      <span className="font-mono text-xs">{r.projectCode}</span>
+                      <span className="font-mono text-xs">{supplyCode(r.projectCode)}</span>
                       <span className="block text-xs text-muted">{r.name}</span>
                     </button>
                   </Td>

@@ -1,4 +1,5 @@
 'use client';
+import { supplyCode } from '@s360/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { Copy, ShieldCheck } from 'lucide-react';
 import Link from 'next/link';
@@ -67,7 +68,7 @@ export default function RedirectsPage() {
                 <Select id="project" value={id} onChange={(e) => setPick(e.target.value)}>
                   {list.data.items.map((p) => (
                     <option key={p.id} value={p.id}>
-                      {p.projectCode} · {p.name}
+                      {supplyCode(p.projectCode)} · {p.name}
                     </option>
                   ))}
                 </Select>
@@ -94,7 +95,7 @@ export default function RedirectsPage() {
               </ul>
               <p className="border-t border-border px-5 py-3 text-xs text-muted">
                 <Link href={`/projects/${id}`} className="text-accent hover:underline">
-                  Open {d.data.projectCode}
+                  Open {supplyCode(d.data.projectCode)}
                 </Link>
               </p>
             </>

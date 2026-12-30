@@ -1,5 +1,5 @@
 'use client';
-import type { LifecycleAction } from '@s360/contracts';
+import { type LifecycleAction, supplyCode } from '@s360/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowLeft,
@@ -17,7 +17,9 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useState, type FormEvent } from 'react';
 import { toast } from 'sonner';
-import { BriefCard, NextStepCard } from '@/components/projects/brief';
+import { RequestCard, useSampleRequests } from '@/components/marketplace/sample-requests-view';
+import { BriefCard, ChecksCard } from '@/components/projects/brief';
+import { FlowCard } from '@/components/projects/flow';
 import { errMsg, QuickDialog } from '@/components/quick/quick-dialog';
 import { PageHeader } from '@/components/page-header';
 import { CopySetupDialog, SaveTemplateDialog } from '@/components/setup/copy-setup';
@@ -32,7 +34,6 @@ import { ErrorState, Loading, NoPermission } from '@/components/ui/states';
 import { api } from '@/lib/api';
 import {
   ACTION_LABELS,
-  clientHref,
   countryName,
   fmtTime,
   lifecycleLabel,
@@ -85,7 +86,11 @@ export default function ProjectPage() {
     queryFn: () => api<{ items: { version: number; via: string; receivedAt: string }[] }>(`/projects/${id}/versions`),
     enabled: canRead,
   });
-  const refresh = () => qc.invalidateQueries({ queryKey: ['project', id] });
+  const requests = useSampleRequests(canRead, id);
+  const refresh = () => {
+    for (const k of ['sample-requests', 'execution', 'projects']) void qc.invalidateQueries({ queryKey: [k] });
+    return qc.invalidateQueries({ queryKey: ['project', id] });
+  };
 
   const move = useMutation({
     mutationFn: (b: { action: LifecycleAction; reason: string }) =>
@@ -125,11 +130,8 @@ export default function ProjectPage() {
 
   return (
     <>
-      <Link
-        href={clientHref(d.clientName)}
-        className="mb-3 inline-flex items-center gap-1 text-xs text-muted hover:text-text"
-      >
-        <ArrowLeft className="size-3.5" /> All projects of {d.clientName ?? 'no named client'}
+      <Link href="/projects" className="mb-3 inline-flex items-center gap-1 text-xs text-muted hover:text-text">
+        <ArrowLeft className="size-3.5" /> All projects
       </Link>
       <PageHeader
         eyebrow={
@@ -147,23 +149,28 @@ export default function ProjectPage() {
         title={d.name}
         description={
           <>
-            <span className="font-mono">{d.projectCode}</span>
-            {d.clientName && <> · for {d.clientName}</>}
+            <span className="font-mono">{supplyCode(d.projectCode)}</span> · {d.projectCode} in SampTrek
           </>
         }
+      />
+
+      <FlowCard
+        d={d}
+        onLaunch={() => setLaunching(true)}
+        onResume={d.actions.some((a) => a.action === 'resume' && a.allowed) ? () => setActing('resume') : undefined}
       />
 
       <div role="toolbar" aria-label="Project actions" className="mb-6 flex flex-wrap gap-2">
         {d.actions
           // Only what can be done now. Getting ready is part of Launch, which has its own card below.
           .filter((a) => a.action !== 'mark_ready' && a.action !== 'launch')
-          .filter((a) => (a.action === 'resume' ? d.lifecycle === 'paused' : a.allowed))
+          .filter((a) => a.action !== 'resume' && a.allowed)
           .map((a) => {
             const Icon = ICONS[a.action];
             return (
               <Button
                 key={a.action}
-                variant={a.action === 'close' ? 'danger' : a.action === 'resume' ? 'primary' : 'secondary'}
+                variant={a.action === 'close' ? 'danger' : 'secondary'}
                 size="sm"
                 disabled={!a.allowed}
                 title={a.reason ?? undefined}
@@ -199,18 +206,11 @@ export default function ProjectPage() {
               : 'Telling MADP about the last change; this takes about a minute.'}
         </p>
       )}
-      {d.lifecycle === 'source_hold' && (
-        <p role="status" className="mb-6 rounded-lg border border-danger/30 bg-danger/10 px-4 py-3 text-sm text-danger">
-          SampTrek has put this project on hold, so Supply360 has stopped it. When SampTrek resumes it, the project
-          comes back as Paused and a person resumes it here.
-        </p>
-      )}
-
       <div className="grid items-start gap-6 lg:grid-cols-3">
-        <div className="space-y-6 lg:col-span-2">
+        <div className="min-w-0 space-y-6 lg:col-span-2">
           <BriefCard d={d} />
           <Card>
-            <CardHeader title="Countries" description="What the client needs in each country, and Supply360's share." />
+            <CardHeader title="Countries" description="What is needed in each country, and Supply360's share." />
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead>
@@ -273,16 +273,30 @@ export default function ProjectPage() {
           </Card>
         </div>
 
-        <div className="space-y-6">
-          <NextStepCard d={d} onLaunch={() => setLaunching(true)} />
+        <div className="min-w-0 space-y-6">
           <SyntheticQaCard projectId={id} />
         </div>
 
-        <details className="lg:col-span-3">
+        {(requests.data?.data.length ?? 0) > 0 && (
+          <details className="min-w-0 lg:col-span-3">
+            <summary className="cursor-pointer rounded-md px-1 text-sm font-medium text-muted hover:text-text">
+              Sample request from SampTrek&apos;s Marketplace: {requests.data!.data.map((r) => r.code).join(', ')}
+            </summary>
+            <div className="mt-4 space-y-4">
+              {requests.data!.data.map((r) => (
+                // Read only here: the next step above has the button.
+                <RequestCard key={r.id} r={r} canApply={false} />
+              ))}
+            </div>
+          </details>
+        )}
+
+        <details className="min-w-0 lg:col-span-3">
           <summary className="cursor-pointer rounded-md px-1 text-sm font-medium text-muted hover:text-text">
-            Technical details: redirect URLs and versions
+            Technical details: launch checks, redirect URLs and versions
           </summary>
-          <div className="mt-4 grid items-start gap-6 lg:grid-cols-3">
+          <div className="mt-4 grid grid-cols-1 items-start gap-6 lg:grid-cols-3">
+            <ChecksCard d={d} />
             <Card className="lg:col-span-2">
               <CardHeader
                 title="Redirect URLs for SampTrek"
@@ -348,7 +362,7 @@ export default function ProjectPage() {
       <Dialog
         open={!!acting}
         onOpenChange={(o) => !o && setActing(null)}
-        title={acting ? `${ACTION_LABELS[acting]} ${d.projectCode}` : ''}
+        title={acting ? `${ACTION_LABELS[acting]} ${supplyCode(d.projectCode)}` : ''}
         description="Every change is written to the audit log with your reason."
       >
         <form onSubmit={onAct} className="space-y-4">

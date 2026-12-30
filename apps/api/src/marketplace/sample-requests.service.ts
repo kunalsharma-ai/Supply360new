@@ -5,6 +5,8 @@ import {
   SAMPLE_REQUEST_STATES,
   type AttributeMatchPut,
   type AudienceCriteria,
+  type QuickResult,
+  type QuickSetupRequest,
   type SampleRequestState,
 } from '@s360/contracts';
 import {
@@ -21,15 +23,15 @@ import {
   type Db,
   type Tx,
 } from '@s360/db';
-import { and, desc, eq, gt, isNull } from 'drizzle-orm';
-import { AuditService, type Actor } from '../audit/audit.service.js';
+import { and, asc, desc, eq, gt, isNull } from 'drizzle-orm';
+import { actorOf, AuditService, type Actor } from '../audit/audit.service.js';
 import { AudienceService } from '../audience/audience.service.js';
 import type { MdAttributes } from '../audience/madp/types.js';
 import { allocate, suggestedCap } from '../audience/quotas.js';
 import { problem } from '../common/problem.js';
 import type { RequestContext } from '../common/context.js';
 import { QUICK_LAUNCH_PERMISSIONS } from '../ingestion/launch.js';
-import { QuickService } from '../quick/quick.service.js';
+import { QuickService, type OrderPreview } from '../quick/quick.service.js';
 import { DB } from '../db/db.module.js';
 import { SourceError, type ProjectSource } from '../ingestion/adapter.js';
 import { createHash } from 'node:crypto';
@@ -89,7 +91,8 @@ const system = (tenantId: string): Actor => ({
   email: 'system:marketplace',
   correlationId: null,
 });
-const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+/** Postgres returns jsonb keys in its own order, so plain JSON.stringify would call an unchanged audience different. */
+const same = (a: unknown, b: unknown) => stableJson(a ?? null) === stableJson(b ?? null);
 
 /**
  * SampTrek Marketplace sample requests: read on every SampTrek sync, matched to MADP attributes, and applied to the
@@ -479,9 +482,14 @@ export class SampleRequestsService {
     };
   }
 
-  async list(tenantId: string) {
+  /** Every request, or only those of one project. */
+  async list(tenantId: string, projectId?: string) {
     return withTenant(this.db, tenantId, async (tx) => {
-      const rows = await tx.select().from(sampleRequests).orderBy(desc(sampleRequests.sourceUpdatedAt));
+      const rows = await tx
+        .select()
+        .from(sampleRequests)
+        .where(projectId ? eq(sampleRequests.projectId, projectId) : undefined)
+        .orderBy(desc(sampleRequests.sourceUpdatedAt));
       const matches = await this.matchesOf(tx);
       return {
         settings: await this.settingsOf(tx),
@@ -533,7 +541,9 @@ export class SampleRequestsService {
   // ─── Applying to the project ───
 
   /** A person presses Apply (or Apply batch N). Applies every released wave not applied yet. */
-  async apply(tenantId: string, actor: Actor, id: string) {
+  async apply(ctx: RequestContext, id: string) {
+    const { tenantId } = ctx;
+    const actor = actorOf(ctx);
     const out = await withTenant(this.db, tenantId, async (tx) => {
       const [r] = await tx.select().from(sampleRequests).where(eq(sampleRequests.id, id)).for('update');
       if (!r) throw problem.notFound('No such sample request');
@@ -542,25 +552,27 @@ export class SampleRequestsService {
         throw problem.conflict('not_ready', blockers[0] ?? SAMPLE_REQUEST_STATES[state]);
       const err = await this.applyRow(tx, actor, r);
       if (err) throw problem.conflict('cannot_apply', err);
-      return r.id;
+      return r;
     });
-    return this.get(tenantId, out);
+    await this.holdForLive(ctx, out.projectId!);
+    return this.get(tenantId, out.id);
   }
 
   /**
    * Puts the request on the project's open quota cells in its markets: the audience criteria (on a SampTrek quota
    * cell a person mapped, the request's filters are added to the cell's own), and a Supply360 target of the
    * completes released so far, split across the cells. Raises each cell's cap on people held to at least the
-   * suggested one. Returns a reason when it cannot go ahead; changes nothing then.
+   * suggested one. Returns a reason when it cannot go ahead. Reads only; applyRow writes it.
    */
-  private async applyRow(tx: Tx, actor: Actor, r: Row): Promise<string | null> {
+  private async workOut(tx: Tx, r: Row, userId: string | null) {
     const matches = await this.matchesOf(tx);
     const base = criteriaOf(
       r.audience as { key: string; segment: string },
       r.attributes as RequestAttribute[],
       matches,
     );
-    if ((base.attributes?.length ?? 0) > 10) return 'MADP takes at most 10 attribute filters; remove some at SampTrek.';
+    if ((base.attributes?.length ?? 0) > 10)
+      return { err: 'MADP takes at most 10 attribute filters; remove some at SampTrek.' };
     const conn = await this.audience.activeOrThrow(tx);
     await this.audience.validate(conn, { ...base, countries: [] } as AudienceCriteria);
     const plan = r.plan as Wave[];
@@ -578,7 +590,7 @@ export class SampleRequestsService {
       id: string;
       criteria: unknown;
       allocationTarget: number;
-      inviteCap: number | null;
+      inviteCap: number;
       mappedBy: string | null;
     }[] = [];
     for (const m of markets) {
@@ -589,7 +601,7 @@ export class SampleRequestsService {
           .from(quotaCells)
           .where(and(eq(quotaCells.projectId, r.projectId!), eq(quotaCells.countryCode, m.countryCode)))
       ).filter((c) => !c.removed && c.isOpen);
-      if (!cells.length) return `No open quota cells in ${m.countryCode} yet: run a SampTrek sync.`;
+      if (!cells.length) return { err: `No open quota cells in ${m.countryCode} yet: run a SampTrek sync.` };
       const parts = allocate('proportional', cells, () => target[m.countryCode] ?? 0);
       for (const c of cells) {
         const own = c.criteria as (AudienceCriteria & { panels: string[] }) | null;
@@ -603,7 +615,7 @@ export class SampleRequestsService {
           for (const mk of mks) {
             const m = matches.get(`${mk.panel}/${mk.key}`);
             const vals = [...new Set(mk.values.flatMap((v) => m?.values[v] ?? []))];
-            if (!m || !vals.length) return `Match “${mk.key}” with a MADP attribute first.`;
+            if (!m || !vals.length) return { err: `Match “${mk.key}” with a MADP attribute first.` };
             attributes = [...attributes.filter((a) => a.key !== m.madpKey), { key: m.madpKey, values: vals }];
           }
           criteria = { ...base, attributes };
@@ -620,7 +632,9 @@ export class SampleRequestsService {
             .where(and(eq(reservedRefs.cellId, c.id), gt(reservedRefs.expiresAt, new Date())))
             .limit(1);
           if (held)
-            return `People are held in ${m.countryCode} ${c.name} under another audience. Release them on the Quotas page first.`;
+            return {
+              err: `People are held in ${m.countryCode} ${c.name} under another audience. Release them on the Quotas page first.`,
+            };
         }
         const allocationTarget = parts.get(c.id) ?? 0;
         const cap = suggestedCap(allocationTarget, pm?.irPercent ?? m.ir ?? null);
@@ -629,10 +643,18 @@ export class SampleRequestsService {
           criteria,
           allocationTarget,
           inviteCap: Math.max(c.inviteCap ?? 0, cap),
-          mappedBy: c.mappedBy ?? actor.userId,
+          mappedBy: c.mappedBy ?? userId,
         });
       }
     }
+    return { err: null, updates, target, base };
+  }
+
+  /** Puts a request on the project. Returns a reason when it cannot go ahead; changes nothing then. */
+  private async applyRow(tx: Tx, actor: Actor, r: Row): Promise<string | null> {
+    const w = await this.workOut(tx, r, actor.userId);
+    if (w.err !== null) return w.err;
+    const { updates, target, base } = w;
     const now = new Date();
     for (const u of updates)
       await tx
@@ -660,7 +682,104 @@ export class SampleRequestsService {
     return null;
   }
 
+  // ─── Launching from the project ───
+
+  /**
+   * The open requests of a project that still have to go on it, oldest first. One that waits for matching or a vendor
+   * link stops the launch, because the project would go live with the wrong people; not when a person has already
+   * chosen the audience of every quota.
+   */
+  private async waiting(tx: Tx, projectId: string) {
+    const rows = await tx
+      .select()
+      .from(sampleRequests)
+      .where(and(eq(sampleRequests.projectId, projectId), eq(sampleRequests.sourceStatus, 'OPEN')))
+      .orderBy(asc(sampleRequests.receivedAt));
+    if (!rows.length) return { apply: [], blockers: [] };
+    const matches = await this.matchesOf(tx);
+    const mine = (await this.markets(tx, projectId)).filter((m) => m.vendorLinkId).map((m) => m.countryCode);
+    const bare = (await tx.select().from(quotaCells).where(eq(quotaCells.projectId, projectId))).some(
+      (c) => !c.criteria && !c.removed && c.isOpen && mine.includes(c.countryCode),
+    );
+    const apply: Row[] = [];
+    const blockers: string[] = [];
+    for (const r of rows) {
+      const s = await this.stateOf(tx, r, matches);
+      if (s.state === 'ready' || s.state === 'new_batch') apply.push(r);
+      else if (bare && (s.state === 'needs_matching' || s.state === 'needs_vendor')) blockers.push(...s.blockers);
+    }
+    return { apply, blockers };
+  }
+
+  /** What the requests would put on the project, for the Launch window. Changes nothing. */
+  async preview(tenantId: string, projectId: string): Promise<OrderPreview> {
+    return withTenant(this.db, tenantId, async (tx) => {
+      const out: OrderPreview = { codes: [], blockers: [], cells: new Map() };
+      // Without MADP the launch window says so itself.
+      if (!(await this.audience.active(tx))) return out;
+      const { apply, blockers } = await this.waiting(tx, projectId);
+      out.blockers.push(...blockers);
+      for (const r of apply) {
+        const w = await this.workOut(tx, r, null);
+        if (w.err !== null) {
+          out.blockers.push(w.err);
+          continue;
+        }
+        out.codes.push(r.code);
+        for (const u of w.updates)
+          out.cells.set(u.id, {
+            code: r.code,
+            criteria: u.criteria as AudienceCriteria,
+            allocation: u.allocationTarget,
+            inviteCap: u.inviteCap,
+          });
+      }
+      return out;
+    });
+  }
+
+  /** One-click set-up or launch: the project's Marketplace requests go on it first, then QuickService does the rest. */
+  async setUp(ctx: RequestContext, projectId: string, body: QuickSetupRequest): Promise<QuickResult> {
+    await this.quick.precheck(ctx, projectId, body);
+    await withTenant(this.db, ctx.tenantId, async (tx) => {
+      const { apply, blockers } = await this.waiting(tx, projectId);
+      if (blockers.length) throw problem.conflict('sample_request', blockers.join(' '));
+      for (const r of apply) {
+        const err = await this.applyRow(tx, actorOf(ctx), r);
+        if (err) throw problem.conflict('cannot_apply', err);
+      }
+    });
+    return this.quick.run(ctx, projectId, body);
+  }
+
+  /** A batch applied to a project that is already live needs more people held; launching held only the first ones. */
+  private async holdForLive(ctx: RequestContext, projectId: string) {
+    const [p] = await withTenant(this.db, ctx.tenantId, (tx) =>
+      tx.select().from(projects).where(eq(projects.id, projectId)),
+    );
+    if (p?.lifecycle !== 'live') return;
+    const { problems } = await this.quick.holdMore(ctx, projectId);
+    for (const x of problems) this.log.warn(`${p.projectCode} ${x.cell}: ${x.detail}`);
+  }
+
   // ─── Automatic steps ───
+
+  /** The person behind an Automatic step: nobody. It has only the rights a launch needs. */
+  private async automatic(tenantId: string): Promise<RequestContext> {
+    const [t] = await this.db.select().from(tenants).where(eq(tenants.id, tenantId));
+    return {
+      tenantId,
+      tenantSlug: t?.slug ?? '',
+      tenantName: t?.name ?? '',
+      userId: null as unknown as string,
+      email: 'system:marketplace',
+      name: 'Automatic',
+      roles: [],
+      permissions: [...QUICK_LAUNCH_PERMISSIONS],
+      sessionId: 'automatic',
+      correlationId: `marketplace-${Date.now()}`,
+    };
+  }
 
   /**
    * Launch set to Automatic: every applied request whose project is not launched yet goes through the same one-click
@@ -680,19 +799,7 @@ export class SampleRequestsService {
       return out;
     });
     if (!todo.length) return;
-    const [t] = await this.db.select().from(tenants).where(eq(tenants.id, tenantId));
-    const ctx: RequestContext = {
-      tenantId,
-      tenantSlug: t?.slug ?? '',
-      tenantName: t?.name ?? '',
-      userId: null as unknown as string,
-      email: 'system:marketplace',
-      name: 'Automatic',
-      roles: [],
-      permissions: [...QUICK_LAUNCH_PERMISSIONS],
-      sessionId: 'automatic',
-      correlationId: `marketplace-${Date.now()}`,
-    };
+    const ctx = await this.automatic(tenantId);
     for (const x of todo) {
       let why: string | null = null;
       try {
@@ -711,6 +818,7 @@ export class SampleRequestsService {
   /** Runs the steps set to Automatic: same-name matches, then applying ready requests and released batches. */
   async runAutomatic(tenantId: string) {
     try {
+      const applied: string[] = [];
       await withTenant(this.db, tenantId, async (tx) => {
         const s = await this.settingsOf(tx);
         const rows = await tx.select().from(sampleRequests).where(eq(sampleRequests.sourceStatus, 'OPEN'));
@@ -758,8 +866,13 @@ export class SampleRequestsService {
             err = (e as Error).message;
           }
           if (err) await tx.update(sampleRequests).set({ blocked: err }).where(eq(sampleRequests.id, r.id));
+          else applied.push(r.projectId!);
         }
       });
+      if (applied.length) {
+        const ctx = await this.automatic(tenantId);
+        for (const p of new Set(applied)) await this.holdForLive(ctx, p);
+      }
       await this.launchAutomatic(tenantId);
     } catch (e) {
       this.log.warn(`Automatic sample request steps failed: ${(e as Error).message}`);

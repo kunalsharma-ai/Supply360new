@@ -12,7 +12,7 @@ export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle:
   const path = usePathname();
   const { permissions } = useSession();
   const active = moduleForPath(path);
-  const visible = MODULES.filter((m) => permissions.includes(m.permission));
+  const visible = MODULES.filter((m) => !m.hidden && permissions.includes(m.permission));
   return (
     <aside
       aria-label="Main navigation"

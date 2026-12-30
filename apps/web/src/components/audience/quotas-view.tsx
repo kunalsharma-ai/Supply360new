@@ -1,5 +1,5 @@
 'use client';
-import type { AudienceCriteria, CellMapping, QuickPlanCell } from '@s360/contracts';
+import { type AudienceCriteria, type CellMapping, type QuickPlanCell, supplyCode } from '@s360/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Calculator, CircleCheck, CircleDashed, Info, Sparkles, UserPlus, Users } from 'lucide-react';
 import Link from 'next/link';
@@ -149,7 +149,10 @@ export function QuotasView() {
             </CardBody>
           </Card>
           <Card>
-            <CardHeader title={`${data.projectCode} · ${data.name}`} description="One row per quota from SampTrek." />
+            <CardHeader
+              title={`${supplyCode(data.projectCode)} · ${data.name}`}
+              description="One row per quota from SampTrek."
+            />
             {!data.cells.length ? (
               <Empty title="No quota cells">
                 Supply360 is not a vendor in any market of this project, or the sync has not run.

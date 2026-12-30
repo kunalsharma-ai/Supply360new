@@ -1,5 +1,5 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import type { AlertCategory, AlertSettingsUpdate, AlertSeverity } from '@s360/contracts';
+import { supplyCode, type AlertCategory, type AlertSettingsUpdate, type AlertSeverity } from '@s360/contracts';
 import {
   alertDeliveries,
   alertMarks,
@@ -218,7 +218,7 @@ export class AlertsService {
     if (!live.length) return 0;
     let raised = 0;
     const ids = live.map((p) => p.id);
-    const code = new Map(live.map((p) => [p.id, p.projectCode]));
+    const code = new Map(live.map((p) => [p.id, supplyCode(p.projectCode)]));
 
     const cells = await tx
       .select()
@@ -418,7 +418,7 @@ export class AlertsService {
           .orderBy(desc(deliveryPredictions.createdAt))
           .limit(1);
         const ir = incidence(o?.complete ?? 0, o?.terminate ?? 0);
-        const line = `${p.projectCode} · ${p.name}: ${done}/${target} completes, ${o?.sent ?? 0} invited and ${o?.complete ?? 0} completes in 24 h, IR ${ir ?? '—'}%, ${risk ? risk.risk.replaceAll('_', ' ') : 'no forecast yet'}, ${p.lifecycle}`;
+        const line = `${supplyCode(p.projectCode)} · ${p.name}: ${done}/${target} completes, ${o?.sent ?? 0} invited and ${o?.complete ?? 0} completes in 24 h, IR ${ir ?? '—'}%, ${risk ? risk.risk.replaceAll('_', ' ') : 'no forecast yet'}, ${p.lifecycle}`;
         rows.push(`• ${line}`);
         html.push(`<li>${esc(line)}</li>`);
       }

@@ -1,5 +1,6 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import {
+  supplyCode,
   COUNTRY_TIMEZONES,
   type BatchCreate,
   type BatchDecision,
@@ -51,6 +52,7 @@ import type { LiveMadp } from '../audience/madp/live.js';
 import { AudienceError, type AudienceSource } from '../audience/madp/source.js';
 import { dispatchAllowed, marketDispatchAllowed, memberState } from '../ingestion/lifecycle.js';
 import { batchParts, inQuietHours, isScanner, localParts, quietEndsAt, timesFor } from './policy.js';
+import { memberTitleOf, revealing } from '../ingestion/topic.js';
 import { TokenSigner } from './token.js';
 import { activeShare, behindSchedule, completionRate, planWave, type WavePlan } from '../autopilot/pacing.js';
 
@@ -145,7 +147,7 @@ export class ExecutionService {
       : new LiveMadpDelivery(this.audience.sourceFor(c) as LiveMadp);
   }
 
-  /** What MADP shows the member: the name a person wrote for members, length and closing date. Never the client. */
+  /** What MADP shows the member: the name confirmed for members (else one made from the topic), length and closing date. Never the client. */
   async surveyInfo(tx: Tx, p: Project, countryCode: string): Promise<SurveyInfo> {
     const [m] = await tx
       .select({ loi: projectMarkets.loiMinutes })
@@ -153,7 +155,7 @@ export class ExecutionService {
       .where(and(eq(projectMarkets.projectId, p.id), eq(projectMarkets.countryCode, countryCode)));
     return {
       projectRef: projectRef(p.id),
-      name: (await this.policyOf(tx, p.id))?.memberTitle ?? null,
+      name: (await this.policyOf(tx, p.id))?.memberTitle ?? memberTitleOf(p.name),
       loiMinutes: m?.loi ?? null,
       closesAt: p.fieldEndAt?.toISOString() ?? null,
     };
@@ -327,7 +329,8 @@ export class ExecutionService {
     return { ...plan, rate, target: prog.target, completes: prog.completes };
   }
 
-  private async available(tx: Tx, cell: Cell, policy: Policy, now: Date) {
+  /** People held for a cell who can be invited now. */
+  async available(tx: Tx, cell: Cell, policy: { allowedPanels: unknown }, now: Date) {
     const [{ n } = { n: 0 }] = await tx
       .select({ n: count() })
       .from(reservedRefs)
@@ -404,7 +407,9 @@ export class ExecutionService {
     if (body.mode === 'auto' && !ctx.permissions.includes('execution.approve'))
       throw problem.forbidden('approval_required', 'Turning on automatic mode needs the execution.approve permission');
     {
-      await this.lockProject(tx, projectId);
+      const p = await this.lockProject(tx, projectId);
+      const why = body.memberTitle ? revealing(body.memberTitle, p) : null;
+      if (why) throw problem.badRequest('revealing_name', why);
       const prev = await this.policyOf(tx, projectId);
       const values = {
         mode: body.mode,
@@ -1350,7 +1355,7 @@ export class ExecutionService {
               'execution.approval_needed',
               'info',
               'An invitation batch waits for approval',
-              `${p.projectCode} ${cell.countryCode} ${cell.name}: ${size} invitations proposed.`,
+              `${supplyCode(p.projectCode)} ${cell.countryCode} ${cell.name}: ${size} invitations proposed.`,
               `/automation?project=${p.id}`,
             );
           room -= size;

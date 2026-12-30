@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { toast } from 'sonner';
 import { ProjectPicker, useProjectParam } from '@/components/audience/project-picker';
 import { PageHeader } from '@/components/page-header';
+import { SendingPlan } from '@/components/sending/sending-plan';
 import { useCan } from '@/components/session';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -137,17 +138,13 @@ export function InvitationsView() {
           )}
           {!d.policy ? (
             <Card>
-              <Empty
-                title="No execution policy"
-                action={
-                  <Button asChild variant="primary">
-                    <Link href={`/automation?project=${d.projectId}`}>Set the mode and limits</Link>
-                  </Button>
-                }
-              >
-                Nothing can be sent until someone sets the batch size, daily maximum, quiet hours and reminders for this
-                project.
-              </Empty>
+              <CardHeader
+                title="Invite people"
+                description="Check the plan, then start. Nothing is sent before that."
+              />
+              <CardBody>
+                <SendingPlan projectId={d.projectId} />
+              </CardBody>
             </Card>
           ) : (
             canDispatch && (

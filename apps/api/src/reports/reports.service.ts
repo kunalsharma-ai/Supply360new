@@ -1,5 +1,5 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import { REPORT_LABELS, type ReportKind, type ReportRequest } from '@s360/contracts';
+import { REPORT_LABELS, type ReportKind, type ReportRequest, supplyCode } from '@s360/contracts';
 import {
   audienceSelections,
   auditLogs,
@@ -156,6 +156,8 @@ export class ReportsService {
     try {
       const f = claimed.filters as { projectId: string | null; from: string | null; to: string | null };
       const table = await this.build(tenantId, claimed.kind as ReportKind, f, ctx);
+      const at = table.columns.indexOf('project');
+      if (at >= 0) for (const r of table.rows) if (typeof r[at] === 'string') r[at] = supplyCode(r[at]);
       const code = f.projectId
         ? await withTenant(
             this.db,
@@ -166,7 +168,7 @@ export class ReportsService {
         : null;
       const stamp = new Date().toISOString().slice(0, 10);
       const prefix = claimed.kind === 'synthetic_qa' ? 'SYNTHETIC-QA-' : '';
-      const fileName = `${prefix}${claimed.kind}${code ? `-${code}` : ''}-${stamp}.${claimed.format}`;
+      const fileName = `${prefix}${claimed.kind}${code ? `-${supplyCode(code)}` : ''}-${stamp}.${claimed.format}`;
       const content =
         claimed.format === 'csv'
           ? Buffer.from(toCsv(table, claimed.timezone), 'utf8')

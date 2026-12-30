@@ -58,14 +58,6 @@ export const StProject = z.looseObject({
 });
 export type StProject = z.infer<typeof StProject>;
 
-/** `GET /clients` (scope projects:read): the clients that have projects, with a hash for each logo. */
-export const StClient = z.looseObject({
-  id: z.string().min(1),
-  name: z.string().min(1),
-  logo: z.looseObject({ hash: z.string().min(1).max(200) }).nullable(),
-});
-export type StClient = z.infer<typeof StClient>;
-
 /** Webhook envelope: `{ id, event, createdAt, data }`, signed with X-Projexa-* headers. */
 export const StEnvelope = z.object({
   id: z.string().min(1).max(200),

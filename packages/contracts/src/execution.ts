@@ -10,10 +10,102 @@ import { PanelCode } from './audience.js';
 export const ExecutionMode = z.enum(['manual', 'semi_auto', 'auto']);
 export type ExecutionMode = z.infer<typeof ExecutionMode>;
 export const MODE_LABELS: Record<ExecutionMode, string> = {
-  manual: 'Manual',
-  semi_auto: 'Semi-automatic',
-  auto: 'Automatic',
+  manual: 'Manual: I send each batch',
+  semi_auto: 'Semi-automatic: I approve each batch',
+  auto: 'Automatic: Supply360 sends',
 };
+
+/**
+ * The sending plan of a launched project: Supply360 works out how many to invite, in how many daily batches, and a
+ * person confirms it with the survey name and points. It writes the same execution policy as Mode and limits.
+ */
+export const SendingPlanStart = z.object({
+  way: ExecutionMode,
+  /** Spread the invitations over this many days, one batch a day. */
+  days: z.number().int().min(1).max(30),
+  /** The survey name members see. Never the client or a health topic. */
+  memberTitle: z.string().trim().min(2).max(160),
+  memberPoints: z.number().int().min(0).max(100_000),
+  /** The time zone the daily maximum is counted in. Quiet hours follow each country's own local time. */
+  timezone: z
+    .string()
+    .min(1)
+    .max(64)
+    .refine((tz) => {
+      try {
+        new Intl.DateTimeFormat('en', { timeZone: tz });
+        return true;
+      } catch {
+        return false;
+      }
+    }, 'Unknown time zone'),
+  /** Raise the limit on people held where the plan needs more than it allows. */
+  raiseLimits: z.boolean().default(false),
+});
+export type SendingPlanStart = z.infer<typeof SendingPlanStart>;
+export const SendingNextBatch = z.object({ raiseLimits: z.boolean().default(false) });
+export type SendingNextBatch = z.infer<typeof SendingNextBatch>;
+
+export interface SendingPlanCell {
+  id: string;
+  countryCode: string;
+  name: string;
+  isMarketCell: boolean;
+  target: number;
+  completes: number;
+  sent: number;
+  /** Invitations still needed to reach the target. */
+  need: number;
+  /** Invitations in the next batch. */
+  next: number;
+  /** People held who can be invited now. */
+  ready: number;
+  /** People to hold first, so the next batch is full. */
+  toHold: number;
+  /** The limit on people held stops `toHold` until it is raised to this. Null when the limit is enough. */
+  raiseLimitTo: number | null;
+}
+export interface SendingPlanView {
+  /** Why nothing can be sent now, in words. Null when it can. */
+  stopped: string | null;
+  way: ExecutionMode | null;
+  /** Automation stopped and waits for a person to save the plan again. */
+  needsReview: string | null;
+  /** The confirmed survey name, or one Supply360 made from the topic. */
+  memberTitle: string;
+  memberPoints: number | null;
+  loiMinutes: number | null;
+  days: number;
+  daysLeft: number | null;
+  /** Invitations still needed, and in the next batch, over all countries. */
+  need: number;
+  next: number;
+  target: number;
+  completes: number;
+  sent: number;
+  /** Completes expected from 100 invitations. */
+  per100: number;
+  /** True while that comes from assumptions and the client's brief, not from this project's own results. */
+  estimated: boolean;
+  dailyMax: number;
+  limits: {
+    quietStartHour: number;
+    quietEndHour: number;
+    quietHoursBy: 'project' | 'country';
+    timezone: string | null;
+    reminderOffsetsHours: number[];
+    linkValidDays: number;
+    allowedPanels: string[];
+  };
+  cells: SendingPlanCell[];
+}
+export interface SendingResult {
+  held: number;
+  sent: number;
+  refused: number;
+  /** Batches that wait or were stopped, and people who could not be held, with the reason. */
+  notes: { cell: string; detail: string }[];
+}
 
 const hour = z.number().int().min(0).max(23);
 

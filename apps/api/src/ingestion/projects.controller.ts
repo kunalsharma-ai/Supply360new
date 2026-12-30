@@ -1,5 +1,6 @@
 import { Body, Controller, Get, HttpCode, Inject, Param, ParseUUIDPipe, Post, Put, Query } from '@nestjs/common';
 import {
+  samptrekCode,
   EntryLinkApproval,
   Lifecycle,
   LifecycleRequest,
@@ -7,9 +8,10 @@ import {
   outcomeSlug,
   type LaunchCheck,
   type LifecycleAction,
+  type ProjectUpdate,
 } from '@s360/contracts';
 import {
-  clientLogos,
+  auditLogs,
   madpProjectStates,
   projectMarkets,
   projects,
@@ -20,7 +22,7 @@ import {
   type Db,
   type Tx,
 } from '@s360/db';
-import { and, asc, count, desc, eq, ilike, inArray, isNotNull, isNull, ne, or, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, ilike, inArray, isNotNull, ne, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { actorOf, AuditService } from '../audit/audit.service.js';
 import type { RequestContext } from '../common/context.js';
@@ -44,8 +46,6 @@ const ListQuery = z.object({
     .pipe(z.array(Lifecycle).min(1).max(6))
     .optional(),
   q: z.string().trim().max(80).optional(),
-  /** One client, by its exact name in SampTrek; empty for the projects that name no client. */
-  client: z.string().max(500).optional(),
 });
 const CC = /^[A-Z]{2}$/;
 
@@ -65,6 +65,15 @@ const tally = (rows: { lifecycle: Lifecycle; n: number }[]) => {
 type ProjectRow = typeof projects.$inferSelect;
 type MarketRow = typeof projectMarkets.$inferSelect;
 
+/** The audit actions worth showing as news about a project, and what each one is called there. */
+const KINDS: Record<string, ProjectUpdate['kind']> = {
+  'project.imported': 'imported',
+  'project.version_created': 'changed',
+  'project.lifecycle_changed': 'state',
+  'project.entry_link_approved': 'link',
+  'invitations.batch_created': 'batch',
+};
+
 @Controller('projects')
 export class ProjectsController {
   constructor(
@@ -79,32 +88,26 @@ export class ProjectsController {
   async list(@Ctx() ctx: RequestContext, @Query(new ZodPipe(ListQuery)) q: z.infer<typeof ListQuery>) {
     return withTenant(this.db, ctx.tenantId, async (tx) => {
       const filters = [eq(projects.tenantId, ctx.tenantId)];
-      if (q.client !== undefined)
-        filters.push(q.client ? eq(projects.clientName, q.client) : isNull(projects.clientName));
       if (q.q)
         filters.push(
           or(
             ilike(projects.name, `%${q.q}%`),
-            ilike(projects.projectCode, `%${q.q}%`),
-            ilike(projects.clientName, `%${q.q}%`),
+            ilike(projects.projectCode, `%${samptrekCode(q.q)}%`),
+            // Finds a project by the name it has at SampTrek, without showing that name.
+            ilike(projects.sourceName, `%${q.q}%`),
           )!,
         );
       // Counted before the state filter, so every state shows how many it holds for this search.
       const perState = await tx
-        .select({
-          client: projects.clientName,
-          lifecycle: projects.lifecycle,
-          n: count(),
-          toLaunch: sql<number>`(count(*) filter (where ${projects.lifecycle} in ('imported', 'ready') and ${projects.sourceStatus} in ('LIVE', 'TEST')))::int`,
-        })
+        .select({ lifecycle: projects.lifecycle, n: count() })
         .from(projects)
         .where(and(...filters))
-        .groupBy(projects.clientName, projects.lifecycle);
-      const perClient = await tx
+        .groupBy(projects.lifecycle);
+      const [totals] = await tx
         .select({
-          client: projects.clientName,
-          target: sql<number>`coalesce(sum(${projectMarkets.vendorTarget}), 0)::int`,
-          completes: sql<number>`coalesce(sum(${projectMarkets.vendorCompletes}), 0)::int`,
+          vendorTarget: sql<number>`coalesce(sum(${projectMarkets.vendorTarget}), 0)::int`,
+          vendorCompletes: sql<number>`coalesce(sum(${projectMarkets.vendorCompletes}), 0)::int`,
+          /** The nearest end date still ahead, over projects that are not closed. */
           nextEndAt: sql<
             string | null
           >`to_char(min(${projects.fieldEndAt}) filter (where ${projects.fieldEndAt} >= now() and ${projects.lifecycle} <> 'closed') at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`,
@@ -118,9 +121,7 @@ export class ProjectsController {
             ne(projectMarkets.sourceStatus, 'REMOVED'),
           ),
         )
-        .where(and(...filters))
-        .groupBy(projects.clientName);
-      const logos = await tx.select({ name: clientLogos.clientName, hash: clientLogos.hash }).from(clientLogos);
+        .where(and(...filters));
       if (q.lifecycle) filters.push(inArray(projects.lifecycle, q.lifecycle));
       const rows = await tx
         .select()
@@ -142,20 +143,7 @@ export class ProjectsController {
       return {
         counts: tally(perState),
         // Counted in the database, not from the items below, which stop at 200.
-        clients: perClient
-          .map((c) => {
-            const states = perState.filter((s) => s.client === c.client);
-            return {
-              name: c.client,
-              counts: tally(states),
-              toLaunch: states.reduce((a, s) => a + s.toLaunch, 0),
-              vendorTarget: c.target,
-              vendorCompletes: c.completes,
-              nextEndAt: c.nextEndAt,
-              logo: logos.find((l) => l.name === c.client)?.hash ?? null,
-            };
-          })
-          .sort((a, b) => (a.name === null ? 1 : b.name === null ? -1 : a.name.localeCompare(b.name))),
+        totals: totals!,
         items: rows.map((p) => {
           const ms = markets.filter((m) => m.projectId === p.id && m.sourceStatus !== 'REMOVED');
           const mine = ms.filter((m) => m.vendorLinkId);
@@ -176,6 +164,57 @@ export class ProjectsController {
     });
   }
 
+  /** The latest news on all projects. It says a person did it, never who: that stays in the audit log. */
+  @Get('updates')
+  @RequirePermissions('projects.read')
+  updates(@Ctx() ctx: RequestContext): Promise<{ items: ProjectUpdate[] }> {
+    return withTenant(this.db, ctx.tenantId, async (tx) => {
+      const rows = await tx
+        .select({
+          id: auditLogs.id,
+          at: auditLogs.at,
+          action: auditLogs.action,
+          to: sql<string | null>`${auditLogs.details}->>'to'`,
+          actorId: auditLogs.actorId,
+          projectId: projects.id,
+          projectCode: projects.projectCode,
+          projectName: projects.name,
+        })
+        .from(auditLogs)
+        .innerJoin(
+          projects,
+          or(
+            and(eq(auditLogs.targetType, 'project'), eq(auditLogs.targetId, sql`${projects.id}::text`)),
+            and(
+              eq(auditLogs.targetType, 'invitation_batch'),
+              eq(sql`${auditLogs.details}->>'projectId'`, sql`${projects.id}::text`),
+            ),
+          ),
+        )
+        .where(
+          and(
+            inArray(auditLogs.action, Object.keys(KINDS)),
+            // Launching passes through "ready" on its way to live; one line is enough.
+            sql`${auditLogs.details}->>'to' is distinct from 'ready'`,
+          ),
+        )
+        .orderBy(desc(auditLogs.at), desc(auditLogs.id))
+        .limit(12);
+      return {
+        items: rows.map((r) => ({
+          id: r.id,
+          at: r.at.toISOString(),
+          kind: KINDS[r.action]!,
+          projectId: r.projectId,
+          projectCode: r.projectCode,
+          projectName: r.projectName,
+          to: Lifecycle.safeParse(r.to).data ?? null,
+          byPerson: !!r.actorId,
+        })),
+      };
+    });
+  }
+
   private summary(p: ProjectRow) {
     return {
       id: p.id,
@@ -184,7 +223,6 @@ export class ProjectsController {
       projectCode: p.projectCode,
       qaMode: p.qaMode,
       name: p.name,
-      clientName: p.clientName,
       projectManagerName: p.projectManagerName,
       projectType: p.projectType,
       category: p.category,
@@ -277,11 +315,7 @@ export class ProjectsController {
         .from(sourceConnections)
         .where(eq(sourceConnections.id, p.connectionId));
       const [m] = await tx.select().from(madpProjectStates).where(eq(madpProjectStates.projectId, id));
-      const [logo] = p.clientName
-        ? await tx.select({ hash: clientLogos.hash }).from(clientLogos).where(eq(clientLogos.clientName, p.clientName))
-        : [];
       return {
-        clientLogo: logo?.hash ?? null,
         ...this.detail(ctx, p, ms, hits, c?.mode ?? 'fixture', audience, !!(await this.audience.active(tx))),
         // Null until members were invited through a LIVE MADP.
         members: m
@@ -314,7 +348,6 @@ export class ProjectsController {
           via: v.via,
           receivedAt: v.receivedAt.toISOString(),
           contentHash: v.contentHash,
-          snapshot: v.snapshot,
         })),
       };
     });

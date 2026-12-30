@@ -119,7 +119,7 @@ describe('alert conditions and sending', () => {
     expect(r.raised).toBe(1);
     const mails = sent.slice(before);
     expect(mails).toHaveLength(1);
-    expect(mails[0]!.subject).toBe('[Supply360] PRX10001: US Female is full');
+    expect(mails[0]!.subject).toBe('[Supply360] PRX10001-S360: US Female is full');
     expect(mails[0]!.text).toContain(`/quotas?project=${ids.PRX10001}`);
     expect((await run()).body).toMatchObject({ raised: 0, sent: 0 });
     expect(sent.length).toBe(before + 1);
@@ -141,7 +141,7 @@ describe('alert conditions and sending', () => {
       );
     const before = sent.length;
     expect((await run()).body.raised).toBe(1);
-    expect(sent.slice(before)[0]!.subject).toMatch(/PRX10001: IR 10% against \d+% expected/);
+    expect(sent.slice(before)[0]!.subject).toMatch(/PRX10001-S360: IR 10% against \d+% expected/);
     expect((await run()).body.raised).toBe(0);
   });
 
@@ -153,7 +153,7 @@ describe('alert conditions and sending', () => {
     expect((await run()).body).toMatchObject({ raised: 1, sent: 0 });
     expect(sent.length).toBe(before);
     const n = (await admin.get('/api/v1/notifications')).body.items;
-    expect(n.some((x: { title: string }) => x.title === 'PRX10001: US Male is full')).toBe(true);
+    expect(n.some((x: { title: string }) => x.title === 'PRX10001-S360: US Male is full')).toBe(true);
     await save();
   });
 

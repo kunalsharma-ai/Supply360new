@@ -42,8 +42,8 @@ export const outcomeFromSlug = (slug: string): OutcomeStatus | null => {
 export const Lifecycle = z.enum(['imported', 'ready', 'live', 'paused', 'source_hold', 'closed']);
 export type Lifecycle = z.infer<typeof Lifecycle>;
 
-/** One thing that happened to a client's project, newest first in the list. */
-export interface ClientUpdate {
+/** One thing that happened to a project, newest first in the list. */
+export interface ProjectUpdate {
   id: string;
   at: string;
   kind: 'imported' | 'changed' | 'state' | 'link' | 'batch';
@@ -180,6 +180,10 @@ export interface QuickPlanCell {
 }
 export interface QuickPlan {
   source: { name: string; mode: 'fixture' | 'live' };
+  /** The SampTrek Marketplace orders whose audience Launch puts on the project first. */
+  marketplace: string[];
+  /** What a Marketplace order still waits for. Launch is refused until it is done. */
+  blockers: string[];
   cells: QuickPlanCell[];
 }
 export interface QuickResult {
@@ -189,3 +193,10 @@ export interface QuickResult {
   /** Cells where people could not be held, with the reason. The project is not launched then. */
   problems: { cell: string; detail: string }[];
 }
+
+/** Added to SampTrek's project code, so one project has the same number in both tools and nobody mixes them up. */
+export const CODE_SUFFIX = '-S360';
+/** How Supply360 shows a project's code: PRX10020 in SampTrek is PRX10020-S360 here. */
+export const supplyCode = (code: string) => (code.toUpperCase().endsWith(CODE_SUFFIX) ? code : `${code}${CODE_SUFFIX}`);
+/** SampTrek's own code from what a person typed or pasted, with the suffix or without it. */
+export const samptrekCode = (text: string) => text.replace(/-s360\b/gi, '');

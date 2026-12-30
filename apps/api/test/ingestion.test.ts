@@ -3,6 +3,7 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { IngestionService } from '../src/ingestion/ingestion.service.js';
 import { fixtureProjects, fixtureStore } from '../src/ingestion/samptrek/fixture.js';
 import { signSampTrek } from '../src/ingestion/signature.js';
 import { prepareAudience } from './audience-setup.js';
@@ -330,17 +331,34 @@ describe('project list', () => {
     expect(sum((await admin.get('/api/v1/projects?q=PRX10002')).body.counts)).toBe(1);
   });
 
-  it('lists one client on its own, by its exact name', async () => {
-    const all = (await admin.get('/api/v1/projects')).body;
-    const c = all.clients[0];
-    const r = (await admin.get('/api/v1/projects').query({ client: c.name })).body;
-    expect(r.clients).toEqual([c]);
-    expect(r.counts).toEqual(c.counts);
-    expect(r.items.map((i: { id: string }) => i.id)).toEqual(
-      all.items.filter((i: { clientName: string }) => i.clientName === c.name).map((i: { id: string }) => i.id),
+  it('finds a project by the code with the suffix and by its SampTrek name, and shows only the topic', async () => {
+    for (const q of ['PRX10001', 'prx10001-s360', 'shopper tracker Q1']) {
+      const { items } = (await admin.get('/api/v1/projects').query({ q })).body;
+      expect(items).toHaveLength(1);
+      expect(items[0]).toMatchObject({ projectCode: 'PRX10001', name: 'Grocery shopping' });
+    }
+  });
+
+  it('never gives out the client or the SampTrek project name', async () => {
+    const { items } = (await admin.get('/api/v1/projects')).body as { items: { id: string }[] };
+    const pages = ['/api/v1/projects', '/api/v1/projects/updates'].concat(
+      items.flatMap((i) => [`/api/v1/projects/${i.id}`, `/api/v1/projects/${i.id}/versions`]),
     );
-    expect((await admin.get('/api/v1/projects').query({ client: c.name.slice(0, -1) })).body.items).toEqual([]);
-    expect((await admin.get('/api/v1/projects').query({ client: '' })).body.items).toEqual([]);
+    for (const p of pages) {
+      const r = await admin.get(p);
+      expect(r.status, p).toBe(200);
+      expect(JSON.stringify(r.body), p).not.toMatch(/FIXTURE Client|clientName|sourceName|shopper tracker/);
+    }
+  });
+
+  it('gives projects imported before topics existed their topic once', async () => {
+    await db("update projects set name = source_name, source_name = null where project_code = 'PRX10001'");
+    const svc = h.app.get(IngestionService);
+    const [t] = await db<{ id: string }>("select id from tenants where slug = 'acme'");
+    expect(await svc.nameByTopic(t!.id)).toBe(1);
+    expect(await svc.nameByTopic(t!.id)).toBe(0);
+    const [p] = await db("select name, source_name from projects where project_code = 'PRX10001'");
+    expect(p).toEqual({ name: 'Grocery shopping', source_name: 'FIXTURE · Grocery shopper tracker Q1' });
   });
 
   it('takes several states at once and refuses an unknown one', async () => {
@@ -350,56 +368,21 @@ describe('project list', () => {
     expect((await admin.get('/api/v1/projects?lifecycle=imported,nope')).status).toBe(400);
   });
 
-  it('adds up each client from its own projects', async () => {
-    type Item = { clientName: string; lifecycle: string; vendorTarget: number; vendorCompletes: number };
-    const { items, clients } = (await admin.get('/api/v1/projects')).body as {
-      items: Item[];
-      clients: { name: string; counts: Record<string, number>; vendorTarget: number; vendorCompletes: number }[];
+  it('adds up completes over every project', async () => {
+    const { items, totals } = (await admin.get('/api/v1/projects')).body as {
+      items: { vendorTarget: number; vendorCompletes: number }[];
+      totals: { vendorTarget: number; vendorCompletes: number };
     };
-    expect(clients.map((c) => c.name)).toEqual([...new Set(items.map((i) => i.clientName))].sort());
-    for (const c of clients) {
-      const own = items.filter((i) => i.clientName === c.name);
-      for (const [state, n] of Object.entries(c.counts))
-        expect(own.filter((i) => i.lifecycle === state)).toHaveLength(n);
-      expect(Object.values(c.counts).reduce((a, n) => a + n, 0)).toBe(own.length);
-      expect(c.vendorTarget).toBe(own.reduce((a, i) => a + i.vendorTarget, 0));
-      expect(c.vendorCompletes).toBe(own.reduce((a, i) => a + i.vendorCompletes, 0));
-    }
+    expect(totals.vendorTarget).toBe(items.reduce((a, i) => a + i.vendorTarget, 0));
+    expect(totals.vendorCompletes).toBe(items.reduce((a, i) => a + i.vendorCompletes, 0));
   });
-});
 
-describe('client page', () => {
-  const sync = () => admin.post(`/api/v1/sources/${source.id}/sync`).set(csrf).send({});
-  const logoOf = async (name: string) =>
-    (await admin.get('/api/v1/projects')).body.clients.find((c: { name: string }) => c.name === name)?.logo;
-
-  it('has the logo from SampTrek, served as a picture that cannot run anything', async () => {
-    expect(await logoOf('FIXTURE Client A')).toBe('fixture-A-1');
-    expect(await logoOf('FIXTURE Client C')).toBeNull();
-    const r = await admin.get('/api/v1/clients/logo').query({ name: 'FIXTURE Client A' });
-    expect(r.status).toBe(200);
-    expect(r.headers['content-type']).toContain('image/svg+xml');
-    expect(r.headers['content-security-policy']).toContain('sandbox');
-    expect(r.headers['x-content-type-options']).toBe('nosniff');
-    expect((await admin.get('/api/v1/clients/logo').query({ name: 'FIXTURE Client C' })).status).toBe(404);
-  });
-  it('gets a logo again when it is missing, and drops one that SampTrek no longer has', async () => {
-    await db("delete from client_logos where client_name = 'FIXTURE Client A'");
-    await db(
-      "insert into client_logos (tenant_id, client_name, content_type, data, hash) select id, 'FIXTURE Client C', 'image/png', '', 'old' from tenants where slug = 'acme'",
-    );
-    expect((await sync()).body.ok).toBe(true);
-    expect(await logoOf('FIXTURE Client A')).toBe('fixture-A-1');
-    expect(await logoOf('FIXTURE Client C')).toBeNull();
-  });
-  it('lists the news of its own projects, newest first, and never who did it', async () => {
-    const r = await admin.get('/api/v1/clients/updates').query({ name: 'FIXTURE Client A' });
-    const own = (await admin.get('/api/v1/projects').query({ client: 'FIXTURE Client A' })).body.items;
-    const items = r.body.items as { at: string; projectId: string; kind: string; to: string | null }[];
+  it('lists the news of the projects, newest first, and never who did it', async () => {
+    const r = await admin.get('/api/v1/projects/updates');
+    const items = r.body.items as { at: string; to: string | null }[];
     expect(items.length).toBeGreaterThan(0);
     expect(items.length).toBeLessThanOrEqual(12);
-    const ids = own.map((p: { id: string }) => p.id);
-    expect(items.every((i) => ids.includes(i.projectId) && i.to !== 'ready')).toBe(true);
+    expect(items.every((i) => i.to !== 'ready')).toBe(true);
     expect(items.map((i) => i.at)).toEqual(
       items
         .map((i) => i.at)
@@ -407,7 +390,6 @@ describe('client page', () => {
         .reverse(),
     );
     expect(JSON.stringify(r.body)).not.toContain('@');
-    expect((await admin.get('/api/v1/clients/updates').query({ name: 'nobody' })).body.items).toEqual([]);
   });
 });
 
@@ -415,11 +397,9 @@ describe('tenant isolation', () => {
   it('another tenant sees none of these projects or events', async () => {
     const { agent } = await signIn(h, 'other', 'admin@other.example.invalid');
     expect((await agent.get('/api/v1/projects')).body.items).toHaveLength(0);
-    expect((await agent.get('/api/v1/projects')).body).toMatchObject({ counts: {}, clients: [] });
+    expect((await agent.get('/api/v1/projects')).body).toMatchObject({ counts: {}, totals: { vendorTarget: 0 } });
     expect((await agent.get('/api/v1/sources/events')).body.items).toHaveLength(0);
-    const name = 'FIXTURE Client A';
-    expect((await agent.get('/api/v1/clients/logo').query({ name })).status).toBe(404);
-    expect((await agent.get('/api/v1/clients/updates').query({ name })).body.items).toEqual([]);
+    expect((await agent.get('/api/v1/projects/updates')).body.items).toEqual([]);
     const d = await projectBy('PRX10002');
     expect((await agent.get(`/api/v1/projects/${d.id}`)).status).toBe(404);
   });
@@ -462,7 +442,6 @@ describe('LIVE connection over HTTP', () => {
   let up = true;
   /** How the stub's SampTrek answers sample requests for the first key: an old SampTrek (404) or no scope (403). */
   let marketplace: 'old' | 'no-scope' = 'old';
-  const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(24)]);
   beforeAll(async () => {
     const p = fixtureProjects()[0]!;
     Object.assign(p, {
@@ -498,17 +477,6 @@ describe('LIVE connection over HTTP', () => {
           }),
         );
       }
-      if (req.url?.startsWith('/api/v1/public/clients?'))
-        return res.end(
-          JSON.stringify({
-            data: [
-              { id: 'c1', name: 'Stub Client', code: 'STB', logo: { hash: 'h1' } },
-              { id: 'c2', name: 'Stub Client', code: 'STC', logo: null },
-            ],
-            nextCursor: null,
-          }),
-        );
-      if (req.url === '/api/v1/public/clients/c1/logo') return res.end(png);
       if (req.url?.split('?')[0] === '/api/v1/public/projects/live-1') return res.end(JSON.stringify(p));
       res.statusCode = 404;
       res.end('{}');
@@ -534,10 +502,7 @@ describe('LIVE connection over HTTP', () => {
     expect(JSON.stringify(c.body)).not.toContain('kkkk');
     const s = await admin.post(`/api/v1/sources/${c.body.id}/sync`).set(csrf).send({ full: true });
     expect(s.body).toMatchObject({ ok: true, created: 1 });
-    expect(await projectBy('PRX30001')).toMatchObject({ sourceMode: 'live', clientLogo: 'h1' });
-    const logo = await admin.get('/api/v1/clients/logo').query({ name: 'Stub Client' });
-    expect(logo.headers['content-type']).toBe('image/png');
-    expect(logo.body).toEqual(png);
+    expect(await projectBy('PRX30001')).toMatchObject({ sourceMode: 'live' });
 
     up = false;
     const down = await admin.post(`/api/v1/sources/${c.body.id}/sync`).set(csrf).send({});

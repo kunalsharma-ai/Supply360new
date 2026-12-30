@@ -1,4 +1,4 @@
-import type { AudienceCategory, Permission, ReportKind } from '@s360/contracts';
+import { samptrekCode, type AudienceCategory, type Permission, type ReportKind } from '@s360/contracts';
 
 /**
  * Module 24: the Copilot turns a request into one typed, validated query. This version is deterministic rules, recorded
@@ -113,7 +113,7 @@ export function parse(prompt: string, projectCodes: string[] = []): Parsed {
   const p = prompt.trim();
   for (const [re, why] of REFUSE) if (re.test(p)) return { intent: 'refused', rationale: why };
   const codes = new Map(projectCodes.map((c) => [c.toUpperCase(), c]));
-  const codeMatch = p
+  const codeMatch = samptrekCode(p)
     .match(/\b([A-Z]{2,6}-?\d{2,})\b/gi)
     ?.map((x) => x.toUpperCase())
     .find((x) => codes.has(x));
