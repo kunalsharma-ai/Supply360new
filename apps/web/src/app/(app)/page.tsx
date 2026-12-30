@@ -212,7 +212,7 @@ function Hero({ name, children }: { name: string; children: ReactNode }) {
   );
 }
 
-const LAUNCH = ['audience-finder', 'invitations', 'live', 'quality', 'copilot', 'reports'];
+const LAUNCH = ['execution', 'audience-finder', 'live', 'quality', 'copilot', 'reports'];
 
 function QuickLaunch({ permissions }: { permissions: readonly string[] }) {
   const mods = MODULES.filter((m) => LAUNCH.includes(m.key) && m.ready && permissions.includes(m.permission));

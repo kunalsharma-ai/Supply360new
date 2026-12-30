@@ -158,7 +158,7 @@ function ProjectDetail({ id }: { id: string }) {
             {fmtN(f.recommendation.size)}
           </p>
           <p className="text-muted">{f.recommendation.why}</p>
-          <Link className="text-accent underline" href={`/invitations?project=${f.project.id}`}>
+          <Link className="text-accent underline" href={`/projects/${f.project.id}`}>
             Open invitations
           </Link>
         </CardBody>

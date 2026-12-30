@@ -649,7 +649,7 @@ export class ExecutionService {
         'warning',
         'An invitation batch was stopped',
         `${REASON_TEXT[reason] ?? reason}${detail ? ` (${detail})` : ''}. Nothing more is sent from it.`,
-        `/invitations?project=${b.projectId}`,
+        `/projects/${b.projectId}`,
       );
       if (b.origin === 'system') await this.escalate(t, b.projectId, reason);
     };

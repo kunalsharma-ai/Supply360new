@@ -103,7 +103,7 @@ const RESULTS: { key: Result; label: string; tone: string; Icon: typeof Mail; hi
   {
     key: 'dropout',
     label: 'Drop-out',
-    tone: 'bg-orange-500/10 text-orange-600 border-orange-500/30',
+    tone: 'bg-orange-500/10 text-[color-mix(in_oklab,var(--color-orange-600)_60%,var(--color-text))] border-orange-500/30',
     Icon: DoorOpen,
     hint: 'Opened the survey and left without finishing (no result 2 hours after opening)',
   },
@@ -242,11 +242,13 @@ export function InvitedPeople({ projectId }: { projectId: string }) {
       return n;
     });
 
+  // Before the first batch there is nobody to show, and the sending plan says what to do.
+  if (!q.error && !d?.countries.length) return null;
   return (
     <Card>
       <CardHeader
         title="Invited people"
-        description="Everyone the survey went to, by country. Reminders go by themselves until a person opens the survey; Send reminder sends one now. Each person has a member code that MADP shows too, so you can find them there. Names and e-mails stay in MADP."
+        description="Reminders go by themselves until a person opens the survey; Send reminder sends one now. Find a person in MADP by the same member code."
       />
       <CardBody className="space-y-4">
         {q.error ? (
@@ -468,7 +470,7 @@ function CountryTile(p: { code?: string; title: string; c: Counts; active: boole
           : 'border-border bg-surface-2/60',
       )}
     >
-      <span className="flex items-center gap-2 text-sm font-semibold">
+      <span className="flex flex-wrap items-center gap-x-2 text-sm font-semibold">
         {p.code ? <Flag code={p.code} className="h-4 w-6" /> : <Sparkles className="size-4 text-accent" aria-hidden />}
         {p.title}
         <span className="ml-auto text-[11px] font-medium text-success">{pct}% complete</span>
@@ -487,7 +489,7 @@ function CountryTile(p: { code?: string; title: string; c: Counts; active: boole
           <span key={k} className={bg} style={{ width: `${c.invited ? (c[k] / c.invited) * 100 : 0}%` }} />
         ))}
       </span>
-      <span className="mt-1.5 flex justify-between text-[11px] text-muted">
+      <span className="mt-1.5 flex flex-wrap justify-between gap-x-2 text-[11px] text-muted">
         <span>{fmtN(c.invited)} sent</span>
         <span className="text-success">{fmtN(c.complete)} complete</span>
         <span className="text-warning">{fmtN(c.waiting)} not opened</span>
@@ -513,7 +515,7 @@ function PanelStrip(p: { panels: ({ panel: string } & Counts)[]; active: string;
             className={cn(
               'inline-flex items-center gap-2 rounded-full border py-1 pr-3 pl-1 text-xs transition',
               p.active === k ? 'border-accent bg-accent/10 shadow-glow' : 'border-border bg-surface hover:bg-surface-2',
-              k && !c.invited && 'opacity-60',
+              k && !c.invited && 'border-dashed',
             )}
           >
             {k ? (

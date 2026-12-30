@@ -16,7 +16,7 @@ import { api } from '@/lib/api';
 import { ESCALATION_TEXT, when, type Overview, type Policy } from '@/lib/execution';
 import { AutopilotCard } from './autopilot-card';
 import { BatchesTable } from './batches-table';
-import { SendState, useProjectExecution } from './invitations-view';
+import { SendState, useProjectExecution } from './send-state';
 import { errMsg, useBatchActions } from './use-batch-actions';
 
 const MODE_HELP: Record<ExecutionMode, string> = {

@@ -13,6 +13,7 @@ import { CheckCircle2, PencilLine, Send, TriangleAlert } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
 import { toast } from 'sonner';
+import { NewBatch } from '@/components/execution/new-batch';
 import { BatchesTable } from '@/components/execution/batches-table';
 import { errMsg, useBatchActions } from '@/components/execution/use-batch-actions';
 import { useCan } from '@/components/session';
@@ -262,6 +263,7 @@ function PlanForm({
           type="submit"
           variant="primary"
           size="lg"
+          className="h-auto min-h-11 max-w-full py-2 whitespace-normal"
           disabled={start.isPending || !!v.stopped || !v.need || !can[way] || !okDays || plan.isPlaceholderData}
         >
           <Send />
@@ -313,6 +315,7 @@ function Running({
     onError: (e) => toast.error(errMsg(e)),
   });
   const open = (x.data?.batches ?? []).filter((b) => ['proposed', 'approved', 'blocked'].includes(b.status));
+  const done = (x.data?.batches ?? []).filter((b) => !open.includes(b));
   const cell = (id: string) => {
     const c = x.data?.cells.find((k) => k.id === id);
     return c ? { countryCode: c.countryCode, cellName: c.name } : {};
@@ -342,12 +345,23 @@ function Running({
           <span className="text-muted">Members see “{v.memberTitle}”.</span>
         </span>
       </p>
+      {v.memberPoints === null && (
+        <p role="status" className="rounded-lg border border-warning/30 bg-warning/10 px-4 py-3 text-sm text-warning">
+          Points are not set, so people get only the mail and no points. Set them in Change the plan.
+        </p>
+      )}
       {v.way === 'manual' && v.need > 0 && !queued && <RaiseLimits v={v} on={raise} set={setRaise} />}
       {open.length > 0 && <BatchesTable rows={open.map((b) => ({ ...b, ...cell(b.cellId) }))} actions={actions} />}
       <CellTable v={v} />
       <div className="flex flex-wrap gap-2">
         {v.way === 'manual' && v.need > 0 && !queued && canSend && (
-          <Button variant="primary" size="lg" disabled={next.isPending || !!v.stopped} onClick={() => next.mutate()}>
+          <Button
+            variant="primary"
+            size="lg"
+            className="h-auto min-h-11 max-w-full py-2 whitespace-normal"
+            disabled={next.isPending || !!v.stopped}
+            onClick={() => next.mutate()}
+          >
             <Send /> {next.isPending ? 'Sending' : `Send the next batch to ${people(v.next)}`}
           </Button>
         )}
@@ -356,10 +370,47 @@ function Running({
             <PencilLine /> Change the plan
           </Button>
         )}
-        <Button asChild size="lg">
-          <Link href={`/invitations?project=${projectId}`}>See invited people</Link>
-        </Button>
       </div>
+      {x.data && (done.length > 0 || canSend) && (
+        <details className="border-t border-border pt-4">
+          <summary className="cursor-pointer rounded-md text-sm font-medium text-accent">
+            Earlier batches and other ways to invite
+          </summary>
+          <div className="mt-4 space-y-5">
+            {canSend && x.data.policy && (
+              <section aria-labelledby="own-batch">
+                <h3 id="own-batch" className="mb-2 text-sm font-semibold">
+                  Send a separate batch
+                </h3>
+                <NewBatch d={x.data} policy={x.data.policy} />
+              </section>
+            )}
+            {canSend && (
+              <section aria-labelledby="again" className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h3 id="again" className="text-sm font-semibold">
+                    Invite people again
+                  </h3>
+                  <p className="text-sm text-muted">
+                    People from earlier projects, or those who left this one halfway.
+                  </p>
+                </div>
+                <Button asChild>
+                  <Link href={`/invitations/recontact?project=${projectId}`}>Recontact and reinvite</Link>
+                </Button>
+              </section>
+            )}
+            {done.length > 0 && (
+              <section aria-labelledby="earlier">
+                <h3 id="earlier" className="mb-2 text-sm font-semibold">
+                  Earlier batches
+                </h3>
+                <BatchesTable rows={done.map((b) => ({ ...b, ...cell(b.cellId) }))} />
+              </section>
+            )}
+          </div>
+        </details>
+      )}
       {dialog}
     </div>
   );
@@ -383,7 +434,8 @@ export function SendingPlan({ projectId }: { projectId: string }) {
     setResult(r);
     setEditing(false);
     toast.success(r.sent ? `Sent to ${people(r.sent)}` : 'Plan saved');
-    for (const k of ['execution', 'project', 'projects', 'quotas']) void qc.invalidateQueries({ queryKey: [k] });
+    for (const k of ['execution', 'invited', 'project', 'projects', 'quotas'])
+      void qc.invalidateQueries({ queryKey: [k] });
   };
   const form = canPlan && (editing || !v.way || !!v.needsReview);
   return (

@@ -17,6 +17,7 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useState, type FormEvent } from 'react';
 import { toast } from 'sonner';
+import { InvitedPeople } from '@/components/execution/invited-people';
 import { RequestCard, useSampleRequests } from '@/components/marketplace/sample-requests-view';
 import { BriefCard, ChecksCard } from '@/components/projects/brief';
 import { FlowCard } from '@/components/projects/flow';
@@ -205,6 +206,11 @@ export default function ProjectPage() {
               ? `MADP has not taken the last change yet (${d.members.error}). Supply360 keeps trying.`
               : 'Telling MADP about the last change; this takes about a minute.'}
         </p>
+      )}
+      {!d.launch && (
+        <div className="mb-6 empty:hidden">
+          <InvitedPeople projectId={id} />
+        </div>
       )}
       <div className="grid items-start gap-6 lg:grid-cols-3">
         <div className="min-w-0 space-y-6 lg:col-span-2">
