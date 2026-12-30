@@ -193,7 +193,7 @@ export function QuickDialog({
         <div className="mt-5 flex flex-wrap items-center justify-end gap-2">
           {launch && (
             <Button asChild variant="ghost" className="mr-auto">
-              <Link href={`/quotas?project=${projectId}`}>Change the audience</Link>
+              <Link href={`/projects/${projectId}/audience`}>Change the audience</Link>
             </Button>
           )}
           <Button variant="ghost" type="button" onClick={onClose}>

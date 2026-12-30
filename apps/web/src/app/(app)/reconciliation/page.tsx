@@ -1,10 +1,6 @@
-import { Suspense } from 'react';
-import { ReconciliationView } from '@/components/fieldwork/closeout-views';
+import { toProject } from '@/lib/to-project';
 
-export default function Page() {
-  return (
-    <Suspense>
-      <ReconciliationView />
-    </Suspense>
-  );
+/** Part of the project's page now; old links and alerts still lead there. */
+export default async function Page({ searchParams }: { searchParams: Promise<{ project?: string | string[] }> }) {
+  toProject((await searchParams).project, 'quality');
 }

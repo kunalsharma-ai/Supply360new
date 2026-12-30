@@ -4,7 +4,6 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
-import { ProjectPicker, useProjectParam } from '@/components/audience/project-picker';
 import { errMsg } from '@/components/execution/use-batch-actions';
 import { PageHeader } from '@/components/page-header';
 import { useCan } from '@/components/session';
@@ -28,37 +27,12 @@ import {
   type LiveRow,
 } from '@/lib/fieldwork';
 
-export function useFieldwork(id: string | null) {
+export function useFieldwork(id: string) {
   return useQuery({
     queryKey: ['fieldwork', 'project', id],
     queryFn: () => api<Fieldwork>(`/projects/${id}/fieldwork`),
-    enabled: !!id,
     refetchInterval: 15_000,
   });
-}
-
-/** Project picker plus the loading, error and empty states every per-project page shares. */
-export function WithProject({ children }: { children: (id: string, fw: Fieldwork) => ReactNode }) {
-  const { id, items, list, select } = useProjectParam();
-  const q = useFieldwork(id);
-  return (
-    <>
-      <div className="mb-4">
-        {list.isLoading ? <Loading /> : <ProjectPicker id={id} items={items} onSelect={select} />}
-      </div>
-      {q.error ? (
-        <ErrorState error={q.error} />
-      ) : !q.data || !id ? (
-        !items.length && !list.isLoading ? (
-          <Empty title="No projects yet" />
-        ) : (
-          <Loading />
-        )
-      ) : (
-        children(id, q.data)
-      )}
-    </>
-  );
 }
 
 export const Th = ({ children, right }: { children?: ReactNode; right?: boolean }) => (
@@ -102,10 +76,10 @@ export function Bar({ value, max, label }: { value: number; max: number; label: 
   );
 }
 
-function Funnel({ fw }: { fw: Fieldwork }) {
+export function Funnel({ fw }: { fw: Fieldwork }) {
   const t = fw.total;
   return (
-    <dl className="grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
+    <dl className="grid gap-3 grid-cols-2 sm:grid-cols-3 xl:grid-cols-6">
       <Stat label="Invited" value={fmtN(t.sent)} />
       <Stat label="Opened link" value={fmtN(t.clicked)} hint="From Supply360's router" />
       <Stat label="Started" value={fmtN(t.started)} hint="Reported by SampTrek, never inferred" />
@@ -126,15 +100,13 @@ export function LiveView() {
     queryFn: () => api<{ items: LiveRow[] }>('/fieldwork/live'),
     refetchInterval: 15_000,
   });
-  const { id, items, list, select } = useProjectParam();
-  const fw = useFieldwork(id);
   return (
     <>
       <PageHeader
         title="Live Fieldwork Monitoring"
         description="Progress from verified sources only: SampTrek's signed S2S callbacks and its sessions API. Refreshes every 15 seconds."
       />
-      <Card className="mb-4">
+      <Card>
         <CardHeader title="All projects" description="Supply360's own completes against its vendor target." />
         {live.error ? (
           <ErrorState error={live.error} />
@@ -159,10 +131,10 @@ export function LiveView() {
               {live.data.items.map((r) => (
                 <tr key={r.id}>
                   <Td>
-                    <button className="text-left hover:underline" onClick={() => select(r.id)}>
+                    <Link className="block hover:underline" href={`/projects/${r.id}/results`}>
                       <span className="font-mono text-xs">{supplyCode(r.projectCode)}</span>
                       <span className="block text-xs text-muted">{r.name}</span>
-                    </button>
+                    </Link>
                   </Td>
                   <Td>
                     <Badge tone={r.lifecycle === 'live' ? 'success' : 'neutral'}>{r.lifecycle.replace('_', ' ')}</Badge>
@@ -183,94 +155,19 @@ export function LiveView() {
           </CardBody>
         )}
       </Card>
-      <div className="mb-4">
-        {list.isLoading ? <Loading /> : <ProjectPicker id={id} items={items} onSelect={select} />}
-      </div>
-      {fw.error ? (
-        <ErrorState error={fw.error} />
-      ) : !fw.data ? (
-        id ? (
-          <Loading />
-        ) : null
-      ) : (
-        <div className="space-y-4">
-          <Funnel fw={fw.data} />
-          <Card>
-            <CardHeader
-              title="Outcomes"
-              description={
-                fw.data.project.daysLeft != null
-                  ? `${fw.data.project.daysLeft > 0 ? `${fw.data.project.daysLeft} days left in field` : 'Field end date passed: sending has stopped'}`
-                  : 'No field end date'
-              }
-              action={
-                fw.data.openFlags > 0 && (
-                  <Button asChild size="sm">
-                    <Link href={`/quality?project=${fw.data.project.id}`}>
-                      {fw.data.openFlags} {fw.data.openFlags === 1 ? 'flag' : 'flags'} to review
-                    </Link>
-                  </Button>
-                )
-              }
-            />
-            <CardBody className="flex flex-wrap gap-1.5">
-              {OUTCOMES.map((o) => (
-                <Badge key={o} tone={OUTCOME_TONE(o)}>
-                  {OUTCOME_LABELS[o]} {fmtN(fw.data.total[o])}
-                </Badge>
-              ))}
-            </CardBody>
-          </Card>
-          <Card>
-            <CardHeader title="Markets" description="Sending stops by itself once a market's target is reached." />
-            <CardBody>
-              <Table
-                head={
-                  <>
-                    <Th>Market</Th>
-                    <Th right>Completes</Th>
-                    <Th>Progress</Th>
-                    <Th right>Remaining</Th>
-                    <Th right>Terminates</Th>
-                    <Th right>Quota full</Th>
-                    <Th right>Incidence</Th>
-                  </>
-                }
-              >
-                {fw.data.markets.map((m) => (
-                  <tr key={m.countryCode}>
-                    <Td mono>{m.countryCode}</Td>
-                    <Td right>
-                      {fmtN(m.complete)} / {fmtN(m.target)}
-                    </Td>
-                    <Td>
-                      <Bar value={m.complete} max={m.target ?? 0} label={`${m.complete} of ${m.target ?? 0}`} />
-                    </Td>
-                    <Td right>{fmtN(m.remaining)}</Td>
-                    <Td right>{fmtN(m.terminate)}</Td>
-                    <Td right>{fmtN(m.quota_full)}</Td>
-                    <Td right>{pct(m.incidence)}</Td>
-                  </tr>
-                ))}
-              </Table>
-            </CardBody>
-          </Card>
-          <CellsCard fw={fw.data} />
-        </div>
-      )}
     </>
   );
 }
 
-function CellsCard({ fw }: { fw: Fieldwork }) {
+export function CellsCard({ fw }: { fw: Fieldwork }) {
   return (
     <Card>
-      <CardHeader title="Quota cells" description="A cell with all the completes it needs stops sending." />
+      <CardHeader title="Quotas" description="A quota with all the completes it needs stops sending." />
       <CardBody>
         <Table
           head={
             <>
-              <Th>Cell</Th>
+              <Th>Quota</Th>
               <Th right>Completes</Th>
               <Th>Progress</Th>
               <Th right>Terminates</Th>
@@ -307,166 +204,6 @@ function CellsCard({ fw }: { fw: Fieldwork }) {
         </Table>
       </CardBody>
     </Card>
-  );
-}
-
-export function IrView() {
-  return (
-    <>
-      <PageHeader
-        title="IR Intelligence"
-        description="Actual incidence with its denominator stated: completes ÷ (completes + terminates). Quota fulls, quality fails and security rejects are shown beside it, not mixed in."
-      />
-      <WithProject>
-        {(_, fw) => (
-          <div className="space-y-4">
-            <dl className="grid gap-3 sm:grid-cols-4">
-              <Stat label="Actual incidence" value={pct(fw.total.incidence)} />
-              <Stat label="Completes" value={fmtN(fw.total.complete)} />
-              <Stat label="Terminates" value={fmtN(fw.total.terminate)} />
-              <Stat label="Quota full" value={fmtN(fw.total.quota_full)} hint="Not in the denominator" />
-            </dl>
-            <Card>
-              <CardHeader title="By market" description="Expected incidence is what SampTrek's brief says." />
-              <CardBody>
-                <Table
-                  head={
-                    <>
-                      <Th>Market</Th>
-                      <Th right>Expected</Th>
-                      <Th right>Actual</Th>
-                      <Th right>Difference</Th>
-                      <Th right>Completes</Th>
-                      <Th right>Terminates</Th>
-                      <Th right>Quality fail</Th>
-                      <Th right>Security</Th>
-                    </>
-                  }
-                >
-                  {fw.markets.map((m) => {
-                    const d =
-                      m.incidence != null && m.expectedIrPercent != null ? m.incidence - m.expectedIrPercent : null;
-                    return (
-                      <tr key={m.countryCode}>
-                        <Td mono>{m.countryCode}</Td>
-                        <Td right>{pct(m.expectedIrPercent)}</Td>
-                        <Td right>{pct(m.incidence)}</Td>
-                        <Td right>
-                          {d == null ? (
-                            '—'
-                          ) : (
-                            <span className={d < -10 ? 'text-danger' : d > 10 ? 'text-success' : ''}>
-                              {d > 0 ? '+' : ''}
-                              {Math.round(d * 10) / 10} pts
-                            </span>
-                          )}
-                        </Td>
-                        <Td right>{fmtN(m.complete)}</Td>
-                        <Td right>{fmtN(m.terminate)}</Td>
-                        <Td right>{fmtN(m.quality_fail)}</Td>
-                        <Td right>{fmtN(m.security_reject + m.duplicate)}</Td>
-                      </tr>
-                    );
-                  })}
-                </Table>
-              </CardBody>
-            </Card>
-            <CellsCard fw={fw} />
-          </div>
-        )}
-      </WithProject>
-    </>
-  );
-}
-
-export function LoiView() {
-  return (
-    <>
-      <PageHeader
-        title="LOI Intelligence"
-        description="Length of interview of completes, from the start and end times SampTrek reports. Completes without a reported start are left out, never guessed."
-      />
-      <WithProject>
-        {(id, fw) => {
-          const max = Math.max(1, ...fw.loi.histogram.map((b) => b.n));
-          return (
-            <div className="space-y-4">
-              <dl className="grid gap-3 sm:grid-cols-5">
-                <Stat label="Completes measured" value={fmtN(fw.loi.n)} />
-                <Stat label="25th percentile" value={mins(fw.loi.p25)} />
-                <Stat label="Median" value={mins(fw.loi.median)} />
-                <Stat label="75th percentile" value={mins(fw.loi.p75)} />
-                <Stat
-                  label="Speeder rule"
-                  value={fw.speederPercent ? `< ${fw.speederPercent}%` : 'Off'}
-                  hint={
-                    <Link className="underline" href={`/automation?project=${id}`}>
-                      Set in the policy
-                    </Link>
-                  }
-                />
-              </dl>
-              <Card>
-                <CardHeader
-                  title="Distribution"
-                  description={`Buckets of ${fw.loi.bucketMinutes} minutes; the last one is open-ended.`}
-                />
-                <CardBody>
-                  {fw.loi.n === 0 ? (
-                    <Empty title="No measured completes yet">LOI appears after SampTrek reports start times.</Empty>
-                  ) : (
-                    <Table
-                      head={
-                        <>
-                          <Th>Minutes</Th>
-                          <Th>Share</Th>
-                          <Th right>Completes</Th>
-                        </>
-                      }
-                    >
-                      {fw.loi.histogram.map((b, i) => (
-                        <tr key={b.from}>
-                          <Td mono>
-                            {b.from}
-                            {i === fw.loi.histogram.length - 1 ? '+' : `–${b.from + fw.loi.bucketMinutes}`}
-                          </Td>
-                          <Td>
-                            <Bar value={b.n} max={max} label={`${b.n} completes`} />
-                          </Td>
-                          <Td right>{fmtN(b.n)}</Td>
-                        </tr>
-                      ))}
-                    </Table>
-                  )}
-                </CardBody>
-              </Card>
-              <Card>
-                <CardHeader title="By market" />
-                <CardBody>
-                  <Table
-                    head={
-                      <>
-                        <Th>Market</Th>
-                        <Th right>Expected</Th>
-                        <Th right>Median actual</Th>
-                      </>
-                    }
-                  >
-                    {fw.markets.map((m) => (
-                      <tr key={m.countryCode}>
-                        <Td mono>{m.countryCode}</Td>
-                        <Td right>{mins(m.expectedLoiMinutes)}</Td>
-                        <Td right>{mins(m.medianLoiMinutes)}</Td>
-                      </tr>
-                    ))}
-                  </Table>
-                </CardBody>
-              </Card>
-            </div>
-          );
-        }}
-      </WithProject>
-    </>
   );
 }
 
@@ -524,7 +261,7 @@ function Simulator({ projectId }: { projectId: string }) {
           <p className="text-sm text-muted">Nobody in this project is waiting to finish.</p>
         ) : (
           <form
-            className="grid items-end gap-3 sm:grid-cols-[2fr_1.5fr_1fr_auto]"
+            className="grid grid-cols-1 items-end gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(0,2fr)_minmax(0,1.5fr)_minmax(0,1fr)_auto]"
             onSubmit={(e) => {
               e.preventDefault();
               play.mutate();
@@ -571,19 +308,7 @@ function Simulator({ projectId }: { projectId: string }) {
   );
 }
 
-export function ParticipationView() {
-  return (
-    <>
-      <PageHeader
-        title="Participation Tracker"
-        description="Every event from a verified source, append-only. A retry or a second source reporting the same thing is stored once and never counts twice; what each event did is shown beside it."
-      />
-      <WithProject>{(id, fw) => <Participation id={id} fw={fw} />}</WithProject>
-    </>
-  );
-}
-
-function Participation({ id, fw }: { id: string; fw: Fieldwork }) {
+export function Participation({ id }: { id: string }) {
   const [cursor, setCursor] = useState<string | null>(null);
   const q = useQuery({
     queryKey: ['fieldwork', 'events', id, cursor],
@@ -595,7 +320,6 @@ function Participation({ id, fw }: { id: string; fw: Fieldwork }) {
   });
   return (
     <div className="space-y-4">
-      <Funnel fw={fw} />
       <Simulator projectId={id} />
       <Card>
         <CardHeader

@@ -1,11 +1,10 @@
 'use client';
-import { type AudienceCriteria, type CellMapping, type QuickPlanCell, supplyCode } from '@s360/contracts';
+import { type AudienceCriteria, type CellMapping, type QuickPlanCell } from '@s360/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Calculator, CircleCheck, CircleDashed, Info, Sparkles, UserPlus, Users } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
 import { toast } from 'sonner';
-import { PageHeader } from '@/components/page-header';
 import { errMsg, QuickDialog, usePlan } from '@/components/quick/quick-dialog';
 import { IconTile } from '@/components/fun/icon-tile';
 import { useCan } from '@/components/session';
@@ -30,16 +29,14 @@ import {
 import { countryName, fmtTime } from '@/lib/ingestion';
 import { CountsView } from './counts-view';
 import { CriteriaBuilder } from './criteria-builder';
-import { ProjectPicker, useProjectParam } from './project-picker';
 
-export function QuotasView() {
+export function QuotasView({ projectId: id }: { projectId: string }) {
   const canRead = useCan('projects.read');
   const canMap = useCan('quotas.manage');
   const canSelect = useCan('audience.select');
   const canCount = useCan('audience.read');
   const canAllocate = useCan('allocation.manage');
   const qc = useQueryClient();
-  const { id, items, list, select } = useProjectParam();
   const [mapping, setMapping] = useState<QuotaCell | null>(null);
   const [reserving, setReserving] = useState<QuotaCell | null>(null);
   const [quick, setQuick] = useState(false);
@@ -48,7 +45,7 @@ export function QuotasView() {
   const q = useQuery({
     queryKey: ['quotas', id],
     queryFn: () => api<ProjectQuotas>(`/projects/${id}/quotas`),
-    enabled: canRead && !!id,
+    enabled: canRead,
   });
   const catalogue = useQuery({
     queryKey: ['audience-attributes'],
@@ -86,37 +83,21 @@ export function QuotasView() {
 
   return (
     <>
-      <PageHeader
-        title="Quota Management"
-        description="For each quota the client set: who should answer, and how many people are held for it. Holding only sets people aside for this project; nobody is contacted."
-        actions={
-          id && (
-            <Button asChild variant="secondary">
-              <Link href={`/allocation?project=${id}`}>Change limits</Link>
-            </Button>
-          )
-        }
-      />
-      <div className="mb-4 flex flex-wrap items-end gap-4">
-        {list.isLoading ? <Loading /> : <ProjectPicker id={id} items={items} onSelect={select} />}
+      <div className="mb-4">
         {data?.source ? (
-          <span className="pb-2 text-xs text-muted">
+          <span className="text-xs text-muted">
             MADP: {data.source.name} {data.source.mode === 'fixture' && <Badge tone="demo">FIXTURE</Badge>}
             {data.panelInUse && <> · this project holds {data.panelInUse} people</>}
           </span>
         ) : (
           data && (
-            <Link href="/integrations/madp" className="pb-2 text-xs text-accent underline underline-offset-2">
+            <Link href="/integrations/madp" className="text-xs text-accent underline underline-offset-2">
               Connect MADP to choose an audience
             </Link>
           )
         )}
       </div>
-      {!items.length && !list.isLoading ? (
-        <Card>
-          <Empty title="No projects yet">Import projects from SampTrek first.</Empty>
-        </Card>
-      ) : q.isLoading || !data ? (
+      {q.isLoading || !data ? (
         q.error ? (
           <ErrorState error={q.error} />
         ) : (
@@ -150,8 +131,8 @@ export function QuotasView() {
           </Card>
           <Card>
             <CardHeader
-              title={`${supplyCode(data.projectCode)} · ${data.name}`}
-              description="One row per quota from SampTrek."
+              title="Quotas"
+              description="Who should answer each quota, and how many people are held for it. Nobody is contacted here."
             />
             {!data.cells.length ? (
               <Empty title="No quota cells">
@@ -269,7 +250,7 @@ export function QuotasView() {
           </Card>
         </div>
       )}
-      {mapping && id && (
+      {mapping && (
         <MapDialog
           cell={mapping}
           suggestion={suggested(mapping.id)}
@@ -279,7 +260,7 @@ export function QuotasView() {
           onSaved={refresh}
         />
       )}
-      {quick && id && data && (
+      {quick && data && (
         <QuickDialog
           projectId={id}
           projectName={data.name}
@@ -288,7 +269,7 @@ export function QuotasView() {
           onDone={refresh}
         />
       )}
-      {reserving && id && (
+      {reserving && (
         <ReserveDialog cell={reserving} projectId={id} onClose={() => setReserving(null)} onDone={refresh} />
       )}
       <Dialog open={!!releasing} onOpenChange={(o) => !o && setReleasing(null)} title="Release these people">

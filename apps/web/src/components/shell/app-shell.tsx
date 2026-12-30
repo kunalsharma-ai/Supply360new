@@ -7,11 +7,12 @@ import { Dialog as D } from 'radix-ui';
 import { useEffect, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import { api } from '@/lib/api';
-import { MODULES } from '@/lib/modules';
+import { MENU } from '@/lib/modules';
 import { useSession } from '../session';
 import { CommandPalette } from './command-palette';
 import { CopilotDrawer } from './copilot-drawer';
 import { ModuleIcon } from './icons';
+import { PageTabs } from './page-tabs';
 import { Sidebar } from './sidebar';
 import { Topbar } from './topbar';
 
@@ -90,6 +91,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           onSignOut={signOut}
         />
         <main id="main" className="flex-1 px-4 py-6 md:px-8">
+          <PageTabs />
           {children}
         </main>
       </div>
@@ -107,7 +109,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               </D.Close>
             </div>
             <ul>
-              {MODULES.filter((m) => !m.hidden && permissions.includes(m.permission)).map((m) => (
+              {MENU.filter((m) => permissions.includes(m.permission)).map((m) => (
                 <li key={m.key}>
                   <Link
                     href={m.href}

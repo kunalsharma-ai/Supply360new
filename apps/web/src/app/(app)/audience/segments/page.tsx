@@ -182,7 +182,7 @@ function ProjectPicks({ items, attributes }: { items: Selection[]; attributes: A
           </p>
         </div>
         <Button asChild size="sm">
-          <Link href={`/quotas?project=${p.projectId}`} aria-label={`Open quotas of ${supplyCode(p.projectCode)}`}>
+          <Link href={`/projects/${p.projectId}/audience`} aria-label={`Open quotas of ${supplyCode(p.projectCode)}`}>
             Open quotas <ArrowRight />
           </Link>
         </Button>

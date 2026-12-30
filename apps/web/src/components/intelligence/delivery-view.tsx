@@ -3,7 +3,6 @@ import { supplyCode } from '@s360/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { SlidersHorizontal } from 'lucide-react';
 import Link from 'next/link';
-import { useRouter, useSearchParams } from 'next/navigation';
 import { useState, type FormEvent } from 'react';
 import { toast } from 'sonner';
 import { errMsg } from '@/components/execution/use-batch-actions';
@@ -54,23 +53,24 @@ function RateRow({ name, def, r }: { name: string; def: string; r: Rate }) {
   );
 }
 
-function ProjectDetail({ id }: { id: string }) {
+/** The full forecast of one project. */
+export function ProjectForecastView({ id }: { id: string }) {
   const q = useQuery({ queryKey: ['forecast', id], queryFn: () => api<ProjectForecast>(`/projects/${id}/forecast`) });
   if (q.isLoading) return <Loading />;
   if (q.error) return <ErrorState error={q.error} />;
   const f = q.data!;
   const need = f.invitationsNeeded;
   return (
-    <div className="grid gap-6 lg:grid-cols-2" data-testid="forecast-detail">
+    <div className="grid grid-cols-1 gap-6 lg:grid-cols-2" data-testid="forecast-detail">
       <Card className="lg:col-span-2">
         <CardHeader
           title={
             <span className="flex flex-wrap items-center gap-2">
-              {supplyCode(f.project.projectCode)} · {f.project.name}
+              Forecast
               <Badge tone={RISK_TONE[f.risk]}>{f.riskLabel}</Badge>
             </span>
           }
-          description={`Forecast ${f.modelVersion}. A range from observed rates, or labelled assumptions where data is thin. Never a guarantee.`}
+          description={`Model ${f.modelVersion}. A range from observed rates, or labelled assumptions where data is thin. Never a guarantee.`}
         />
         <CardBody>
           <dl className="grid grid-cols-2 gap-3 md:grid-cols-4">
@@ -87,7 +87,7 @@ function ProjectDetail({ id }: { id: string }) {
             <Stat
               label="People held, not invited"
               value={fmtN(f.heldNotInvited)}
-              hint={f.shortfall ? `${fmtN(f.shortfall)} short: hold more in Quotas` : 'Enough held'}
+              hint={f.shortfall ? `${fmtN(f.shortfall)} short: hold more in Audience and quotas` : 'Enough held'}
             />
             <Stat
               label="Pace (last 3 days)"
@@ -286,9 +286,6 @@ function AssumptionsCard() {
 }
 
 export function DeliveryView() {
-  const params = useSearchParams();
-  const router = useRouter();
-  const selected = params.get('project');
   const q = useQuery({
     queryKey: ['delivery'],
     queryFn: () => api<{ modelVersion: string; items: PortfolioRow[] }>('/intelligence/delivery'),
@@ -302,7 +299,7 @@ export function DeliveryView() {
       />
       <div className="space-y-6">
         <Card>
-          <CardHeader title="Active projects" description="Riskiest first. Pick one for the full forecast." />
+          <CardHeader title="Active projects" description="Riskiest first. Open one for its full forecast." />
           <CardBody>
             {q.isLoading ? (
               <Loading />
@@ -327,15 +324,11 @@ export function DeliveryView() {
                 }
               >
                 {q.data.items.map((r) => (
-                  <tr key={r.id} data-testid="delivery-row" className={r.id === selected ? 'bg-accent/5' : ''}>
+                  <tr key={r.id} data-testid="delivery-row">
                     <Td>
-                      <button
-                        type="button"
-                        className="text-left text-accent underline"
-                        onClick={() => router.replace(`/intelligence/delivery?project=${r.id}`)}
-                      >
+                      <Link className="text-accent underline" href={`/projects/${r.id}/results`}>
                         {supplyCode(r.projectCode)}
-                      </button>
+                      </Link>
                       <span className="block text-xs text-muted">{r.name}</span>
                     </Td>
                     <Td>
@@ -361,7 +354,6 @@ export function DeliveryView() {
             )}
           </CardBody>
         </Card>
-        {selected && <ProjectDetail id={selected} />}
         <AssumptionsCard />
       </div>
     </>

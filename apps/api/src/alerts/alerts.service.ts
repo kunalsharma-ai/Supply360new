@@ -234,7 +234,7 @@ export class AlertsService {
         severity: 'warning',
         title: `${code.get(c.projectId)}: ${c.countryCode} ${c.name} is ${c.isOpen ? 'full' : 'closed'}`,
         body: `${c.sourceCompletes} of ${c.sourceTarget} completes at SampTrek. Stop inviting for this cell and move effort to open cells.`,
-        link: `/quotas?project=${c.projectId}`,
+        link: `/projects/${c.projectId}/audience`,
       });
       raised++;
     }
@@ -271,7 +271,7 @@ export class AlertsService {
         severity: 'danger',
         title: `${code.get(o.projectId)}: IR ${seen}% against ${Math.round(expected)}% expected`,
         body: `${o.complete} completes and ${o.terminate} terminates in the last 24 hours. Check targeting and the screener with the client before sending more.`,
-        link: `/ir?project=${o.projectId}`,
+        link: `/projects/${o.projectId}/results`,
       });
       raised++;
     }

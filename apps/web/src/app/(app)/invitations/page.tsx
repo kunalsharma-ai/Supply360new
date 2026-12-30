@@ -1,7 +1,6 @@
-import { redirect } from 'next/navigation';
+import { toProject } from '@/lib/to-project';
 
-/** Invitations are on the project's own page now; old links and alerts still lead there. */
+/** Invitations are on the project's own page; old links and alerts still lead there. */
 export default async function Page({ searchParams }: { searchParams: Promise<{ project?: string | string[] }> }) {
-  const { project } = await searchParams;
-  redirect(typeof project === 'string' && project ? `/projects/${encodeURIComponent(project)}` : '/projects');
+  toProject((await searchParams).project);
 }

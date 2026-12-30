@@ -1,8 +1,8 @@
 'use client';
-import { ChevronsLeft, ChevronsRight, CircleDot } from 'lucide-react';
+import { ChevronsLeft, ChevronsRight } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { GROUPS, MODULES, moduleForPath } from '@/lib/modules';
+import { MENU, moduleForPath } from '@/lib/modules';
 import { cn } from '@/lib/cn';
 import { useSession } from '../session';
 import { ModuleIcon } from './icons';
@@ -12,7 +12,7 @@ export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle:
   const path = usePathname();
   const { permissions } = useSession();
   const active = moduleForPath(path);
-  const visible = MODULES.filter((m) => !m.hidden && permissions.includes(m.permission));
+  const visible = MENU.filter((m) => permissions.includes(m.permission));
   return (
     <aside
       aria-label="Main navigation"
@@ -25,47 +25,30 @@ export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle:
         <Logo compact={collapsed} />
       </div>
       <nav className="flex-1 overflow-y-auto px-2 py-3">
-        {GROUPS.map((g) => {
-          const items = visible.filter((m) => m.group === g);
-          if (!items.length) return null;
-          return (
-            <div key={g} className="mb-3">
-              {!collapsed && (
-                <p className="px-2 pb-1 text-[10px] font-semibold tracking-[0.12em] text-muted uppercase">{g}</p>
-              )}
-              <ul>
-                {items.map((m) => {
-                  const on = active?.key === m.key;
-                  return (
-                    <li key={m.key}>
-                      <Link
-                        href={m.href}
-                        title={collapsed ? m.name : undefined}
-                        aria-current={on ? 'page' : undefined}
-                        className={cn(
-                          'group flex items-center gap-2.5 rounded-md px-2 py-1.5 text-[13px] text-muted transition-colors hover:bg-surface-2 hover:text-text',
-                          on && 'bg-accent/12 text-text ring-1 ring-accent/25',
-                        )}
-                      >
-                        <ModuleIcon
-                          k={m.key}
-                          className={cn('size-4 shrink-0', on ? 'text-accent' : 'text-muted group-hover:text-text')}
-                        />
-                        {!collapsed && <span className="flex-1 truncate">{m.name}</span>}
-                        {!collapsed && !m.ready && (
-                          <span className="text-[10px] text-muted" title={`Arrives in Phase ${m.phase}`}>
-                            P{m.phase}
-                          </span>
-                        )}
-                        {!collapsed && m.ready && <CircleDot className="size-3 text-success" aria-label="Available" />}
-                      </Link>
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
-          );
-        })}
+        <ul className="space-y-1">
+          {visible.map((m) => {
+            const on = active?.key === m.key || active?.under === m.key;
+            return (
+              <li key={m.key}>
+                <Link
+                  href={m.href}
+                  title={collapsed ? m.name : undefined}
+                  aria-current={on ? 'page' : undefined}
+                  className={cn(
+                    'group flex items-center gap-2.5 rounded-md px-2 py-2 text-sm text-muted transition-colors hover:bg-surface-2 hover:text-text',
+                    on && 'bg-accent/12 text-text ring-1 ring-accent/25',
+                  )}
+                >
+                  <ModuleIcon
+                    k={m.key}
+                    className={cn('size-4 shrink-0', on ? 'text-accent' : 'text-muted group-hover:text-text')}
+                  />
+                  {!collapsed && <span className="flex-1 truncate">{m.name}</span>}
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
       </nav>
       <button
         onClick={onToggle}

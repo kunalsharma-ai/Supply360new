@@ -53,6 +53,7 @@ const FlagsQuery = z.object({
   status: z.enum(['open', 'accepted', 'dismissed']).optional(),
   projectId: z.uuid().optional(),
 });
+const RewardsQuery = z.object({ projectId: z.uuid().optional() });
 const Page = z.object({
   cursor: z.string().max(200).optional(),
   limit: z.coerce.number().int().min(1).max(500).default(100),
@@ -140,8 +141,8 @@ export class FieldworkController {
 
   @Get('rewards')
   @RequirePermissions('projects.read')
-  rewards(@Ctx() ctx: RequestContext) {
-    return this.fw.rewards(ctx);
+  rewards(@Ctx() ctx: RequestContext, @Query(new ZodPipe(RewardsQuery)) q: z.infer<typeof RewardsQuery>) {
+    return this.fw.rewards(ctx, q.projectId);
   }
 
   @Post('rewards/sync')

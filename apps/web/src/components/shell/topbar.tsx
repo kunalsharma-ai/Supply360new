@@ -52,7 +52,15 @@ export function Topbar({
         </Link>
         {mod && mod.href !== '/' && (
           <>
-            <ChevronRight className="size-3.5 text-muted" aria-hidden />
+            {mod.under === 'settings' && (
+              <>
+                <ChevronRight className="size-3.5 shrink-0 text-muted" aria-hidden />
+                <Link href="/settings" className="text-muted hover:text-text">
+                  Settings
+                </Link>
+              </>
+            )}
+            <ChevronRight className="size-3.5 shrink-0 text-muted" aria-hidden />
             <span className="truncate font-medium" aria-current="page">
               {mod.name}
             </span>

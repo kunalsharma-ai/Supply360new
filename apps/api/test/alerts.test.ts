@@ -120,7 +120,7 @@ describe('alert conditions and sending', () => {
     const mails = sent.slice(before);
     expect(mails).toHaveLength(1);
     expect(mails[0]!.subject).toBe('[Supply360] PRX10001-S360: US Female is full');
-    expect(mails[0]!.text).toContain(`/quotas?project=${ids.PRX10001}`);
+    expect(mails[0]!.text).toContain(`/projects/${ids.PRX10001}/audience`);
     expect((await run()).body).toMatchObject({ raised: 0, sent: 0 });
     expect(sent.length).toBe(before + 1);
   });

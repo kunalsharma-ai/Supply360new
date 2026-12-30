@@ -84,7 +84,7 @@ export function ChecksCard({ d }: { d: ProjectDetail }) {
         title="Launch checks"
         action={
           <Button asChild size="sm" variant="secondary" className="text-accent">
-            <Link href={`/quotas?project=${d.id}`}>
+            <Link href={`/projects/${d.id}/audience`}>
               <PieChart /> Quotas and audience
             </Link>
           </Button>

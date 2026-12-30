@@ -1,7 +1,6 @@
 'use client';
 import { FLAG_LABELS, supplyCode } from '@s360/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { errMsg } from '@/components/execution/use-batch-actions';
@@ -17,7 +16,7 @@ import { api } from '@/lib/api';
 import { fmtN } from '@/lib/audience';
 import { when } from '@/lib/execution';
 import { OUTCOME_TONE, type FlagRow, type RewardRow, type RunView } from '@/lib/fieldwork';
-import { Stat, Table, Td, Th, useFixtureSource, WithProject } from './fieldwork-views';
+import { Stat, Table, Td, Th, useFieldwork, useFixtureSource } from './fieldwork-views';
 
 const FLAG_LABEL: Record<string, string> = {
   ...FLAG_LABELS,
@@ -37,9 +36,20 @@ const flagDetail = (f: FlagRow) => {
 };
 
 export function QualityView() {
+  return (
+    <>
+      <PageHeader
+        title="Quality Intelligence"
+        description="Flags are context for a person, never an automatic rejection. Accepting or dismissing one is recorded with a reason; neither changes the outcome SampTrek reported."
+      />
+      <QualityCard />
+    </>
+  );
+}
+
+/** Quality flags of one project, or of all of them. */
+export function QualityCard({ projectId: project }: { projectId?: string }) {
   const qc = useQueryClient();
-  const params = useSearchParams();
-  const project = params.get('project');
   const canReview = useCan('quality.review');
   const [status, setStatus] = useState<'open' | 'accepted' | 'dismissed' | ''>('open');
   const [pending, setPending] = useState<{ f: FlagRow; decision: 'accept' | 'dismiss' } | null>(null);
@@ -64,14 +74,16 @@ export function QualityView() {
   });
   return (
     <>
-      <PageHeader
-        title="Quality Intelligence"
-        description="Flags are context for a person, never an automatic rejection. Accepting or dismissing one is recorded with a reason; neither changes the outcome SampTrek reported."
-      />
       <Card>
         <CardHeader
-          title="Flags"
-          description={q.data ? `${fmtN(q.data.open)} open across all projects` : undefined}
+          title="Quality flags"
+          description={
+            project
+              ? 'For a person to look at. A flag never rejects anyone by itself.'
+              : q.data
+                ? `${fmtN(q.data.open)} open across all projects`
+                : undefined
+          }
           action={
             <div className="w-40">
               <Label htmlFor="flag-status" className="sr-only">
@@ -129,7 +141,7 @@ export function QualityView() {
                           <Button size="sm" onClick={() => setPending({ f, decision: 'accept' })}>
                             Accept
                           </Button>
-                          <Button size="sm" variant="ghost" onClick={() => setPending({ f, decision: 'dismiss' })}>
+                          <Button size="sm" onClick={() => setPending({ f, decision: 'dismiss' })}>
                             Dismiss
                           </Button>
                         </div>
@@ -190,19 +202,9 @@ const DIFF_TEXT: Record<string, string> = {
   missing_at_source: 'Supply360 has an outcome SampTrek does not list',
 };
 
-export function ReconciliationView() {
-  return (
-    <>
-      <PageHeader
-        title="Project Reconciliation"
-        description="Compares Supply360's records with SampTrek's sessions API, the source of record, including the client's final approve or reject. Safe to run any number of times; live projects are reconciled on a schedule too."
-      />
-      <WithProject>{(id, fw) => <Reconciliation id={id} code={fw.project.projectCode} />}</WithProject>
-    </>
-  );
-}
-
-function Reconciliation({ id, code }: { id: string; code: string }) {
+/** Compares Supply360 with SampTrek, the source of record. Live projects are compared on a schedule too. */
+export function Reconciliation({ id }: { id: string }) {
+  const code = useFieldwork(id).data?.project.projectCode;
   const qc = useQueryClient();
   const canRun = useCan('reconciliation.manage');
   const canSim = useCan('integrations.manage');
@@ -245,8 +247,16 @@ function Reconciliation({ id, code }: { id: string; code: string }) {
   const last = runs.data?.items[0];
   const s = last?.summary;
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap gap-2">
+    <section aria-labelledby="recon" className="space-y-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="min-w-0 flex-1 basis-64">
+          <h2 id="recon" className="font-semibold">
+            Check with SampTrek
+          </h2>
+          <p className="text-sm text-muted">
+            SampTrek has the final word on every complete, with the client&apos;s approval. This also runs by itself.
+          </p>
+        </div>
         {canRun && (
           <Button variant="primary" onClick={() => run.mutate()} disabled={run.isPending}>
             Reconcile now
@@ -254,17 +264,17 @@ function Reconciliation({ id, code }: { id: string; code: string }) {
         )}
         {src && canSim && (
           <>
-            <Button onClick={() => approve.mutate('APPROVED')} disabled={approve.isPending}>
+            <Button onClick={() => approve.mutate('APPROVED')} disabled={approve.isPending || !code}>
               Play client: approve 5 <Badge tone="demo">FIXTURE</Badge>
             </Button>
-            <Button onClick={() => approve.mutate('REJECTED')} disabled={approve.isPending}>
+            <Button onClick={() => approve.mutate('REJECTED')} disabled={approve.isPending || !code}>
               Play client: reject 5 <Badge tone="demo">FIXTURE</Badge>
             </Button>
           </>
         )}
       </div>
       {s && (
-        <dl className="grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
+        <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
           <Stat label="Sessions at SampTrek" value={fmtN(s.sessions)} hint={`Last run ${when(last.startedAt)}`} />
           <Stat label="Matched" value={fmtN(s.matched)} />
           <Stat label="Changes applied" value={fmtN(s.applied)} />
@@ -342,7 +352,7 @@ function Reconciliation({ id, code }: { id: string; code: string }) {
                   <Td right>{fmtN(r.summary.applied)}</Td>
                   <Td right>{fmtN(r.differenceCount)}</Td>
                   <Td right>
-                    <Button size="sm" variant="ghost" onClick={() => setOpen(r.id)}>
+                    <Button size="sm" onClick={() => setOpen(r.id)}>
                       Show
                     </Button>
                   </Td>
@@ -354,17 +364,13 @@ function Reconciliation({ id, code }: { id: string; code: string }) {
           <Empty title="No runs yet" />
         )}
       </Card>
-    </div>
+    </section>
   );
 }
 
 export function RewardsView() {
   const qc = useQueryClient();
   const canSync = useCan('rewards.sync');
-  const q = useQuery({
-    queryKey: ['fieldwork', 'rewards'],
-    queryFn: () => api<{ totals: Record<string, number>; items: RewardRow[] }>('/rewards'),
-  });
   const sync = useMutation({
     mutationFn: () =>
       api<{ acknowledged: number; unavailable: number; refused: number }>('/rewards/sync', {
@@ -394,8 +400,24 @@ export function RewardsView() {
           )
         }
       />
+      <RewardsCard />
+    </>
+  );
+}
+
+/** Points booked for approved completes: of one project, or of all of them. */
+export function RewardsCard({ projectId }: { projectId?: string }) {
+  const q = useQuery({
+    queryKey: ['fieldwork', 'rewards', projectId],
+    queryFn: () =>
+      api<{ totals: Record<string, number>; items: RewardRow[] }>(
+        `/rewards${projectId ? `?projectId=${projectId}` : ''}`,
+      ),
+  });
+  return (
+    <div className="space-y-4">
       {q.data && (
-        <dl className="mb-4 grid gap-3 sm:grid-cols-4">
+        <dl className="grid grid-cols-2 gap-3 xl:grid-cols-4">
           <Stat label="Waiting" value={fmtN(q.data.totals.pending ?? 0)} />
           <Stat label="Booked by MADP" value={fmtN(q.data.totals.acknowledged ?? 0)} />
           <Stat
@@ -407,7 +429,10 @@ export function RewardsView() {
         </dl>
       )}
       <Card>
-        <CardHeader title="Reward events" />
+        <CardHeader
+          title="Rewards"
+          description="The points each person was offered, booked once after the client approves. This runs by itself."
+        />
         {q.error ? (
           <ErrorState error={q.error} />
         ) : !q.data ? (
@@ -467,6 +492,6 @@ export function RewardsView() {
           </CardBody>
         )}
       </Card>
-    </>
+    </div>
   );
 }
