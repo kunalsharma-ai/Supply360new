@@ -29,7 +29,7 @@ import {
 const BASIS: Record<Rate['basis'], string> = {
   observed: 'Observed',
   assumption: 'Assumption',
-  source_brief: 'SampTrek brief',
+  source_brief: 'Project brief',
 };
 
 function RateRow({ name, def, r }: { name: string; def: string; r: Rate }) {
@@ -244,7 +244,7 @@ function AssumptionsCard() {
             <Stat
               label="Qualification"
               value={`${a.qualificationRatePercent}%`}
-              hint="The SampTrek brief IR is used first"
+              hint="The project brief IR is used first"
             />
             <Stat label="Qualified to complete" value={`${a.qualifiedToCompletePercent}%`} />
           </dl>
@@ -307,7 +307,7 @@ export function DeliveryView() {
               <ErrorState error={q.error} />
             ) : !q.data?.items.length ? (
               <Empty title="No active projects">
-                Projects appear here once they are ready, live, paused or on hold at SampTrek.
+                Projects appear here once they are ready, live, paused or on hold at the source.
               </Empty>
             ) : (
               <Table

@@ -508,7 +508,7 @@ export class SampleRequestsService {
     const rows = await tx
       .select()
       .from(sourceConnections)
-      .where(eq(sourceConnections.enabled, true))
+      .where(and(eq(sourceConnections.enabled, true), eq(sourceConnections.kind, 'samptrek')))
       .orderBy(desc(sourceConnections.createdAt));
     return rows.map((c) => {
       const r = (c.lastSyncResult ?? null) as {

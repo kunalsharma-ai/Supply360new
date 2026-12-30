@@ -5,7 +5,7 @@ import type { ReactNode } from 'react';
 import { ProgressRing } from '@/components/fun/progress-ring';
 import { Button } from '@/components/ui/button';
 import { Card, CardBody, CardHeader } from '@/components/ui/card';
-import { countryName, fmtDate, fmtRange, plain, rangeOf, type ProjectDetail } from '@/lib/ingestion';
+import { countryName, fmtDate, fmtRange, plain, rangeOf, sourceName, type ProjectDetail } from '@/lib/ingestion';
 
 function Fact({ icon: Icon, label, children }: { icon: typeof Users; label: string; children: ReactNode }) {
   return (
@@ -21,7 +21,7 @@ function Fact({ icon: Icon, label, children }: { icon: typeof Users; label: stri
   );
 }
 
-/** What the project needs, in one look. Everything here comes from SampTrek. */
+/** What the project needs, in one look. Everything here comes from SampTrek or SampCloud. */
 export function BriefCard({ d }: { d: ProjectDetail }) {
   const mine = d.markets.filter((m) => m.isSupply360Vendor);
   const ms = mine.length ? mine : d.markets;
@@ -67,7 +67,7 @@ export function BriefCard({ d }: { d: ProjectDetail }) {
           <span>
             {d.fieldStartAt || d.fieldEndAt
               ? `Fieldwork: ${fmtDate(d.fieldStartAt)} to ${fmtDate(d.fieldEndAt)}`
-              : 'Fieldwork dates: not set in SampTrek'}
+              : `Fieldwork dates: not set in ${sourceName(d)}`}
           </span>
         </p>
       </CardBody>

@@ -54,6 +54,8 @@ export interface Brief {
   projectName: string;
   category: string | null;
   targetGroup: string | null;
+  /** What the source is called; SampTrek when left out. */
+  source?: string;
 }
 export interface CellBrief {
   group: string;
@@ -75,11 +77,19 @@ export function audienceOf(b: Brief): { categories: AudienceCategory[]; basis: s
   const source = SOURCE_CATEGORY[b.category?.trim().toLowerCase() ?? ''];
   const health = healthFrom(group);
   if (health) return { categories: [health], basis: `Target group: ${group}` };
+  const from = b.source ?? 'SampTrek';
+  // SampCloud's HEALTHCARE is professionals, patients or caregivers: the survey's name can say which.
+  if (b.category?.trim().toLowerCase() === 'healthcare') {
+    const one = healthFrom(b.projectName);
+    return one
+      ? { categories: [one], basis: `The project name in ${from}` }
+      : { categories: ['healthcare_professional', 'patient', 'caregiver'], basis: `Category: ${b.category}` };
+  }
   if (source) return { categories: source, basis: `Category: ${b.category}` };
   const other = otherFrom(group);
   if (other) return { categories: [other], basis: `Target group: ${group}` };
   const named = healthFrom(b.projectName) ?? otherFrom(b.projectName);
-  return named ? { categories: [named], basis: 'The project name in SampTrek' } : null;
+  return named ? { categories: [named], basis: `The project name in ${from}` } : null;
 }
 
 const norm = (s: string) =>
@@ -103,7 +113,8 @@ const GENERIC_HCP = /^(hcps?|health\s?care[\s-]professionals?)$/i;
 export function suggest(b: Brief, c: CellBrief, attributes: Attr[]): Suggestion {
   const notes: string[] = [];
   const who = audienceOf(b);
-  if (!who) notes.push('SampTrek does not say who this project is for, so everyone on the panel is included.');
+  const from = b.source ?? 'SampTrek';
+  if (!who) notes.push(`${from} does not say who this project is for, so everyone on the panel is included.`);
 
   const filters: AttributeFilter[] = [];
   const find = (from: Attr[], wanted: string) => {
@@ -123,7 +134,7 @@ export function suggest(b: Brief, c: CellBrief, attributes: Attr[]): Suggestion 
     if (hit) filters.push(hit);
     else
       notes.push(
-        `MADP cannot narrow to “${group}” yet: all healthcare professionals are included and SampTrek's screener picks the right ones.`,
+        `MADP cannot narrow to “${group}” yet: all healthcare professionals are included and ${from}'s screener picks the right ones.`,
       );
   }
   if (!c.isMarketCell) {
@@ -135,7 +146,7 @@ export function suggest(b: Brief, c: CellBrief, attributes: Attr[]): Suggestion 
       c.name,
     );
     if (hit) filters.push(hit);
-    else notes.push(`MADP cannot narrow to “${[c.group, c.name].filter(Boolean).join(': ')}”: SampTrek checks it.`);
+    else notes.push(`MADP cannot narrow to “${[c.group, c.name].filter(Boolean).join(': ')}”: ${from} checks it.`);
   }
   return {
     criteria: {

@@ -1,5 +1,5 @@
 'use client';
-import { OUTCOME_LABELS, OUTCOMES, supplyCode } from '@s360/contracts';
+import { OUTCOME_LABELS, OUTCOMES, supplyCode, type SourceKind } from '@s360/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useState, type ReactNode } from 'react';
@@ -82,7 +82,7 @@ export function Funnel({ fw }: { fw: Fieldwork }) {
     <dl className="grid gap-3 grid-cols-2 sm:grid-cols-3 xl:grid-cols-6">
       <Stat label="Invited" value={fmtN(t.sent)} />
       <Stat label="Opened link" value={fmtN(t.clicked)} hint="From Supply360's router" />
-      <Stat label="Started" value={fmtN(t.started)} hint="Reported by SampTrek, never inferred" />
+      <Stat label="Started" value={fmtN(t.started)} hint="Reported by the survey platform, never inferred" />
       <Stat
         label="Completes"
         value={fmtN(t.complete)}
@@ -104,7 +104,7 @@ export function LiveView() {
     <>
       <PageHeader
         title="Live Fieldwork Monitoring"
-        description="Progress from verified sources only: SampTrek's signed S2S callbacks and its sessions API. Refreshes every 15 seconds."
+        description="Progress from verified sources only: signed callbacks and response lists of SampTrek and SampCloud. Refreshes every 15 seconds."
       />
       <Card>
         <CardHeader title="All projects" description="Supply360's own completes against its vendor target." />
@@ -209,12 +209,13 @@ export function CellsCard({ fw }: { fw: Fieldwork }) {
 
 interface Source {
   id: string;
+  kind: SourceKind;
   mode: 'fixture' | 'live';
   enabled: boolean;
 }
 export function useFixtureSource() {
   const q = useQuery({ queryKey: ['sources'], queryFn: () => api<{ items: Source[] }>('/sources') });
-  return q.data?.items.find((s) => s.mode === 'fixture' && s.enabled) ?? null;
+  return q.data?.items.find((s) => s.kind === 'samptrek' && s.mode === 'fixture' && s.enabled) ?? null;
 }
 
 /** FIXTURE only: plays a respondent finishing, through SampTrek's real signed callback path. */
@@ -332,7 +333,7 @@ export function Participation({ id }: { id: string }) {
           <Loading />
         ) : !q.data.items.length ? (
           <Empty title="No participation events yet">
-            They arrive from SampTrek&apos;s S2S callbacks, and from its sessions API when the project is reconciled.
+            They arrive from signed callbacks, and from the response list when the project is reconciled.
           </Empty>
         ) : (
           <CardBody>

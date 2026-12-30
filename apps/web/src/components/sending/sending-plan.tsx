@@ -169,7 +169,7 @@ function PlanForm({
         {v.estimated && (
           <span className="text-muted">
             {' '}
-            This is an estimate from SampTrek&apos;s numbers. It gets better as answers come in.
+            This is an estimate from the project&apos;s numbers. It gets better as answers come in.
           </span>
         )}
       </p>

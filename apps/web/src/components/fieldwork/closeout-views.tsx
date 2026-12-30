@@ -28,8 +28,8 @@ const flagDetail = (f: FlagRow) => {
   if (f.kind === 'speeder')
     return `${Math.round((Number(d.loiSeconds) / 60) * 10) / 10} min against ${String(d.expectedMinutes)} expected (rule: under ${String(d.thresholdPercent)}%)`;
   if (f.kind === 'conflicting_outcome')
-    return `Had ${String(d.had)} from ${String(d.hadFrom ?? '?').replace('samptrek_', '')}, then ${String(d.got)} from ${String(d.from).replace('samptrek_', '')}`;
-  if (f.kind === 'source_security') return `SampTrek said ${String(d.outcome).replace('_', ' ')}`;
+    return `Had ${String(d.had)} from ${String(d.hadFrom ?? '?').replace(/^samp(trek|cloud)_/, '')}, then ${String(d.got)} from ${String(d.from).replace(/^samp(trek|cloud)_/, '')}`;
+  if (f.kind === 'source_security') return `The survey platform said ${String(d.outcome).replace('_', ' ')}`;
   if (f.kind === 'approval_without_complete')
     return `Client ${String(d.approval)} a session that was ${String(d.outcome ?? 'not finished')}`;
   return JSON.stringify(d);
@@ -40,7 +40,7 @@ export function QualityView() {
     <>
       <PageHeader
         title="Quality Intelligence"
-        description="Flags are context for a person, never an automatic rejection. Accepting or dismissing one is recorded with a reason; neither changes the outcome SampTrek reported."
+        description="Flags are context for a person, never an automatic rejection. Accepting or dismissing one is recorded with a reason; neither changes the outcome that was reported."
       />
       <QualityCard />
     </>
@@ -103,7 +103,7 @@ export function QualityCard({ projectId: project }: { projectId?: string }) {
         ) : !q.data ? (
           <Loading />
         ) : !q.data.items.length ? (
-          <Empty title="No flags here">Speeders, disagreeing sources and SampTrek security outcomes appear here.</Empty>
+          <Empty title="No flags here">Speeders, disagreeing sources and security outcomes appear here.</Empty>
         ) : (
           <CardBody>
             <Table
@@ -166,7 +166,7 @@ export function QualityCard({ projectId: project }: { projectId?: string }) {
         title={pending?.decision === 'accept' ? 'Accept this flag' : 'Dismiss this flag'}
         description={
           pending?.decision === 'accept'
-            ? 'You agree there is a concern. Tell the client through SampTrek if the complete should be rejected; Supply360 does not change it.'
+            ? 'You agree there is a concern. Tell the client if the complete should be rejected; Supply360 does not change it.'
             : 'You checked and see no concern.'
         }
       >
@@ -197,12 +197,12 @@ export function QualityCard({ projectId: project }: { projectId?: string }) {
 
 const DIFF_TEXT: Record<string, string> = {
   unknown_respondent: 'Session for someone Supply360 did not invite',
-  unverified_at_source: 'SampTrek has not verified this outcome; not applied',
-  outcome_mismatch: 'SampTrek disagreed with a callback; SampTrek wins, flagged',
-  missing_at_source: 'Supply360 has an outcome SampTrek does not list',
+  unverified_at_source: 'The source has not verified this outcome; not applied',
+  outcome_mismatch: 'The source disagreed with a callback; the source wins, flagged',
+  missing_at_source: 'Supply360 has an outcome the source does not list',
 };
 
-/** Compares Supply360 with SampTrek, the source of record. Live projects are compared on a schedule too. */
+/** Compares Supply360 with SampTrek or SampCloud, the source of record. Live projects are compared on a schedule too. */
 export function Reconciliation({ id }: { id: string }) {
   const code = useFieldwork(id).data?.project.projectCode;
   const qc = useQueryClient();
@@ -251,10 +251,11 @@ export function Reconciliation({ id }: { id: string }) {
       <div className="flex flex-wrap items-center gap-2">
         <div className="min-w-0 flex-1 basis-64">
           <h2 id="recon" className="font-semibold">
-            Check with SampTrek
+            Check with the source
           </h2>
           <p className="text-sm text-muted">
-            SampTrek has the final word on every complete, with the client&apos;s approval. This also runs by itself.
+            The project's source has the final word on every complete, with the client&apos;s approval. This also runs
+            by itself.
           </p>
         </div>
         {canRun && (
@@ -275,7 +276,7 @@ export function Reconciliation({ id }: { id: string }) {
       </div>
       {s && (
         <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
-          <Stat label="Sessions at SampTrek" value={fmtN(s.sessions)} hint={`Last run ${when(last.startedAt)}`} />
+          <Stat label="Sessions at the source" value={fmtN(s.sessions)} hint={`Last run ${when(last.startedAt)}`} />
           <Stat label="Matched" value={fmtN(s.matched)} />
           <Stat label="Changes applied" value={fmtN(s.applied)} />
           <Stat label="Already known" value={fmtN(s.duplicates)} hint="Stored once, not counted again" />
@@ -295,7 +296,7 @@ export function Reconciliation({ id }: { id: string }) {
         ) : !detail.data ? (
           <Loading />
         ) : !detail.data.differences?.length ? (
-          <Empty title="No differences">Supply360 and SampTrek agree.</Empty>
+          <Empty title="No differences">Supply360 and the source agree.</Empty>
         ) : (
           <CardBody>
             <Table
@@ -315,7 +316,7 @@ export function Reconciliation({ id }: { id: string }) {
                   <Td mono>{d.session ?? '—'}</Td>
                   <Td>
                     <span className="text-xs text-muted">
-                      {[d.had && `had ${d.had}`, d.source && `SampTrek ${d.source}`, d.status && `status ${d.status}`]
+                      {[d.had && `had ${d.had}`, d.source && `source ${d.source}`, d.status && `status ${d.status}`]
                         .filter(Boolean)
                         .join(', ')}
                     </span>
@@ -439,7 +440,7 @@ export function RewardsCard({ projectId }: { projectId?: string }) {
           <Loading />
         ) : !q.data.items.length ? (
           <Empty title="No reward events yet">
-            They appear once the client approves or rejects completes at SampTrek.
+            They appear once the client approves or rejects completes at the source.
           </Empty>
         ) : (
           <CardBody>

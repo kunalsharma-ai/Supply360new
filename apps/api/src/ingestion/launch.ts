@@ -1,6 +1,14 @@
-import type { LaunchCheck, LaunchReadiness, Lifecycle, Permission } from '@s360/contracts';
+import {
+  SOURCE_NAMES,
+  type LaunchCheck,
+  type LaunchReadiness,
+  type Lifecycle,
+  type Permission,
+  type SourceKind,
+} from '@s360/contracts';
 
 interface P {
+  source?: SourceKind;
   sourceStatus: string;
   fieldEndAt: Date | null;
 }
@@ -21,6 +29,8 @@ interface M {
  * other vendors. `audience` is the quota mapping and reservation checks (audience/quotas.ts audienceChecks).
  */
 export function launchChecks(p: P, markets: M[], audience: LaunchCheck[], now = new Date()): LaunchCheck[] {
+  const cloud = p.source === 'sampcloud';
+  const from = SOURCE_NAMES[p.source ?? 'samptrek'];
   const mine = markets.filter((m) => m.vendorLinkId);
   const missing = (pred: (m: M) => boolean) =>
     mine
@@ -34,20 +44,25 @@ export function launchChecks(p: P, markets: M[], audience: LaunchCheck[], now = 
   return [
     {
       key: 'source_status',
-      label: 'SampTrek status is LIVE or TEST',
+      label: `${from} status is LIVE or TEST`,
       ok: p.sourceStatus === 'LIVE' || p.sourceStatus === 'TEST',
-      detail: `SampTrek shows ${p.sourceStatus}`,
+      detail: `${from} shows ${p.sourceStatus}`,
     },
     {
       key: 'vendor_link',
       label: 'Supply360 is a vendor in at least one market',
       ok: mine.length > 0,
-      ...(mine.length ? {} : { detail: 'Ask the SampTrek project manager to add Supply360 as a vendor' }),
+      ...(mine.length ? {} : { detail: `Ask the ${from} project manager to add Supply360 as a vendor` }),
     },
     per('vendor_link_active', "Supply360's vendor link is ACTIVE", (m) => m.vendorLinkStatus === 'ACTIVE'),
     per('target', 'Target completes are set', (m) => (m.vendorTarget ?? m.targetCompletes) > 0),
-    per('loi_ir', 'LOI and IR are set', (m) => m.loiMinutes != null && m.loiMinutes > 0 && m.irPercent != null),
-    { ...per('entry_link', 'Survey entry link is in place', (m) => !!m.entryUrl), fix: 'link' },
+    // SampCloud has no expected length or incidence. Both are measured here once people take the survey.
+    ...(cloud
+      ? []
+      : [per('loi_ir', 'LOI and IR are set', (m) => m.loiMinutes != null && m.loiMinutes > 0 && m.irPercent != null)]),
+    cloud
+      ? cloudLink(per('entry_link', 'Survey entry link is in place', (m) => !!m.entryUrl))
+      : { ...per('entry_link', 'Survey entry link is in place', (m) => !!m.entryUrl), fix: 'link' as const },
     {
       key: 'field_dates',
       label: 'Field end date has not passed',
@@ -57,6 +72,15 @@ export function launchChecks(p: P, markets: M[], audience: LaunchCheck[], now = 
     ...audience,
   ];
 }
+
+/** Nobody can paste a SampCloud link, so the check says what makes SampCloud's own link unusable. */
+const cloudLink = (c: LaunchCheck): LaunchCheck =>
+  c.detail
+    ? {
+        ...c,
+        detail: `${c.detail}. In SampCloud, open the vendor Supply360 and turn off signed entry links and dynamic redirects; the survey link must be https`,
+      }
+    : c;
 
 /** One-click launch does all of these steps, so the person needs the right to each. */
 export const QUICK_SETUP_PERMISSIONS: Permission[] = ['quotas.manage', 'allocation.manage', 'audience.select'];
@@ -68,7 +92,7 @@ export const QUICK_LAUNCH_PERMISSIONS: Permission[] = [
 
 /** What still stands in the way of Launch, leaving out everything Launch does by itself. */
 export function launchReadiness(
-  p: { lifecycle: Lifecycle; sourceStatus: string },
+  p: { source?: SourceKind; lifecycle: Lifecycle; sourceStatus: string },
   checks: LaunchCheck[],
   o: { permissions: readonly Permission[]; madpConnected: boolean; missingLinks: string[] },
 ): LaunchReadiness | null {
@@ -77,7 +101,7 @@ export function launchReadiness(
   const blockers = [
     ...(p.sourceStatus === 'LIVE'
       ? []
-      : [`SampTrek shows this project as ${p.sourceStatus}. Set it LIVE there first.`]),
+      : [`${SOURCE_NAMES[p.source ?? 'samptrek']} shows this project as ${p.sourceStatus}. Set it LIVE there first.`]),
     ...checks
       .filter((c) => !c.ok && !c.pendingPhase && !c.fix && c.key !== 'source_status')
       .map((c) => (c.detail ? `${c.label}: ${c.detail}` : c.label)),

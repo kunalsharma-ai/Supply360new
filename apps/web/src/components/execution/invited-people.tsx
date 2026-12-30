@@ -77,7 +77,7 @@ const DAY = 24 * 60 * 60_000;
 /** Reminder times to pick from, in hours after the invitation. MADP sends at most one message a day. */
 const CHOICES = [24, 48, 72, 120, 168];
 const dayLabel = (h: number) => (h % 24 ? `${h} h` : h === 24 ? '1 day' : `${h / 24} days`);
-/** Survey results, in the words a project manager uses, from SampTrek's verified outcomes. */
+/** Survey results, in the words a project manager uses, from verified outcomes. */
 const RESULTS: { key: Result; label: string; tone: string; Icon: typeof Mail; hint: string }[] = [
   {
     key: 'complete',

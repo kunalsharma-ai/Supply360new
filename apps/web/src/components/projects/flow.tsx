@@ -17,15 +17,15 @@ import { Button } from '@/components/ui/button';
 import { Loading } from '@/components/ui/states';
 import { api } from '@/lib/api';
 import { cn } from '@/lib/cn';
-import { countryName, stepOf, type ProjectDetail } from '@/lib/ingestion';
+import { countryName, sourceName, stepOf, type ProjectDetail } from '@/lib/ingestion';
 import { Panel } from './parts';
 
-const STEPS = ['From SampTrek', 'Audience', 'Launch', 'Invitations'] as const;
+const STEPS = ['Audience', 'Launch', 'Invitations'] as const;
 
-function Stepper({ at }: { at: number }) {
+function Stepper({ at, from }: { at: number; from: string }) {
   return (
     <ol className="grid grid-cols-4 border-b border-border" aria-label="Steps of this project">
-      {STEPS.map((label, i) => {
+      {[`From ${from}`, ...STEPS].map((label, i) => {
         const done = i < at;
         const now = i === at;
         return (
@@ -144,7 +144,7 @@ export function FlowCard({ d, onLaunch, onResume }: { d: ProjectDetail; onLaunch
   const waiting = requests.filter((r) => r.state === 'needs_matching' || r.state === 'needs_vendor');
   return (
     <Panel aria-label="Next step" data-testid="flow" className="mb-6 overflow-hidden">
-      <Stepper at={at} />
+      <Stepper at={at} from={sourceName(d)} />
       <div className="p-5">
         {at === 4 && (
           <Head title="This project is closed">Its completes stay on record. There is nothing more to do here.</Head>
@@ -186,9 +186,9 @@ export function FlowCard({ d, onLaunch, onResume }: { d: ProjectDetail; onLaunch
                 )}
               </>
             ) : d.lifecycle === 'source_hold' ? (
-              <Head title="On hold at SampTrek">
-                Supply360 has stopped it. When SampTrek resumes it, the project comes back as Paused and you resume it
-                here.
+              <Head title={`On hold at ${sourceName(d)}`}>
+                Supply360 has stopped it. When {sourceName(d)} resumes it, the project comes back as Paused and you
+                resume it here.
               </Head>
             ) : (
               <>

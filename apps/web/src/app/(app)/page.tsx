@@ -1,5 +1,5 @@
 'use client';
-import { type AuditEvent, type UserSummary, supplyCode } from '@s360/contracts';
+import { SOURCE_NAMES, type AuditEvent, type SourceKind, type UserSummary, supplyCode } from '@s360/contracts';
 import { useQuery } from '@tanstack/react-query';
 import {
   Activity,
@@ -33,7 +33,14 @@ import { Card, CardBody, CardHeader } from '@/components/ui/card';
 import { cn } from '@/lib/cn';
 import { Empty, Loading } from '@/components/ui/states';
 import { api } from '@/lib/api';
-import { lifecycleLabel, lifecycleTone, sourceTone, type Connection, type ProjectSummary } from '@/lib/ingestion';
+import {
+  lifecycleLabel,
+  lifecycleTone,
+  sourceName,
+  sourceTone,
+  type Connection,
+  type ProjectSummary,
+} from '@/lib/ingestion';
 import { MODULES } from '@/lib/modules';
 
 const TINTS = {
@@ -200,8 +207,8 @@ function Hero({ name, children }: { name: string; children: ReactNode }) {
             </span>
           </h1>
           <p className="mt-2 max-w-xl text-sm text-muted">
-            Everything here comes from this workspace’s own records. Fieldwork figures appear as SampTrek and MADP data
-            arrives; FIXTURE data is always labelled.
+            Everything here comes from this workspace’s own records. Fieldwork figures appear as SampTrek, SampCloud and
+            MADP data arrives; FIXTURE data is always labelled.
           </p>
           <div className="mt-4 flex flex-wrap items-center gap-4">{children}</div>
           <FunSwitch className="mt-4" checked={motion} onCheckedChange={setMotion} label="Motion effects" />
@@ -255,15 +262,17 @@ function QuickLaunch({ permissions }: { permissions: readonly string[] }) {
 
 type Tone = 'neutral' | 'warning' | 'success' | 'demo' | 'danger';
 
-function sampTrekHealth(
+function sourceHealth(
+  kind: SourceKind,
   conns: Connection[] | undefined,
   allowed: boolean,
 ): { state: string; tone: Tone; note: string } {
+  const name = SOURCE_NAMES[kind];
   if (!allowed) return { state: 'Hidden', tone: 'neutral', note: 'Your role cannot see integration details.' };
   if (!conns) return { state: '…', tone: 'neutral', note: 'Checking' };
-  const on = conns.filter((c) => c.enabled);
+  const on = conns.filter((c) => c.kind === kind && c.enabled);
   if (!on.length)
-    return { state: 'Not connected', tone: 'neutral', note: 'Add a SampTrek connection to import projects.' };
+    return { state: 'Not connected', tone: 'neutral', note: `Add a ${name} connection to import projects.` };
   const failing = on.find((c) => c.lastSyncResult && !c.lastSyncResult.ok);
   if (failing)
     return { state: 'Sync problem', tone: 'danger', note: failing.lastSyncResult!.errors[0] ?? 'The last sync failed' };
@@ -272,7 +281,7 @@ function sampTrekHealth(
   return {
     state: live ? 'Connected' : 'FIXTURE',
     tone: live ? 'success' : 'demo',
-    note: `${live ? 'Reading the live SampTrek API' : 'Labelled sample projects, shaped like SampTrek'}; signed webhooks on.${
+    note: `${live ? `Reading the live ${name} API` : `Labelled sample projects, shaped like ${name}`}; signed webhooks on.${
       rejected ? ` ${rejected} deliveries refused for a bad signature.` : ''
     }`,
   };
@@ -286,14 +295,6 @@ const INTEGRATIONS = [
     tone: 'neutral' as const,
     note: 'Audience counts and selection arrive in Phase 3 through MADP’s signed Supply360 API.',
     href: '/integrations/madp',
-  },
-  {
-    name: 'SampCloud',
-    icon: Cloud,
-    state: 'Blocked',
-    tone: 'warning' as const,
-    note: 'Repository not available yet. Only an adapter interface will be built until it is.',
-    href: '/integrations/sampcloud',
   },
 ];
 
@@ -323,13 +324,18 @@ export default function CommandCentre() {
     queryFn: () => api<{ items: Connection[] }>('/sources'),
     enabled: canSources,
   });
-  const st = sampTrekHealth(sources.data?.items, canSources);
   const integrations = [
     {
       name: 'SampTrek',
       icon: Network,
-      ...st,
+      ...sourceHealth('samptrek', sources.data?.items, canSources),
       href: '/integrations/samptrek',
+    },
+    {
+      name: 'SampCloud',
+      icon: Cloud,
+      ...sourceHealth('sampcloud', sources.data?.items, canSources),
+      href: '/integrations/sampcloud',
     },
     ...INTEGRATIONS,
   ];
@@ -343,16 +349,16 @@ export default function CommandCentre() {
   const anySource = sources.data ? sources.data.items.some((c) => c.enabled) : null;
   const quests: Quest[] = [
     {
-      title: 'Connect SampTrek',
+      title: 'Connect SampTrek or SampCloud',
       hint: 'Add a source so projects can flow in',
-      href: '/integrations/samptrek',
+      href: '/settings',
       done: canSources ? anySource : null,
       icon: Network,
       tint: 'violet',
     },
     {
       title: 'Import your first project',
-      hint: 'Run a backfill from SampTrek',
+      hint: 'Run a backfill from the source',
       href: '/projects',
       done: canProjects && projects.data ? items.length > 0 : null,
       icon: FolderKanban,
@@ -408,8 +414,10 @@ export default function CommandCentre() {
               </p>
             </div>
             <div className="flex flex-col items-end gap-1">
-              <Badge tone={lifecycleTone(p.lifecycle)}>{lifecycleLabel(p.lifecycle)}</Badge>
-              <Badge tone={sourceTone(p.sourceStatus)}>SampTrek {p.sourceStatus}</Badge>
+              <Badge tone={lifecycleTone(p.lifecycle)}>{lifecycleLabel(p.lifecycle, p.source)}</Badge>
+              <Badge tone={sourceTone(p.sourceStatus)}>
+                {sourceName(p)} {p.sourceStatus}
+              </Badge>
             </div>
           </Link>
         </li>
@@ -418,7 +426,7 @@ export default function CommandCentre() {
   ) : (
     <CardBody>
       <Empty title="No projects yet">
-        Connect SampTrek and run a backfill. FIXTURE mode loads labelled sample projects.
+        Connect SampTrek or SampCloud and run a backfill. FIXTURE mode loads labelled sample projects.
       </Empty>
     </CardBody>
   );
@@ -473,7 +481,7 @@ export default function CommandCentre() {
           hint={
             projects.data
               ? `${items.length} imported, ${dispatching} allowed to dispatch`
-              : 'Projects come from SampTrek'
+              : 'Projects come from SampTrek and SampCloud'
           }
           icon={Rocket}
           tint="violet"
@@ -555,7 +563,7 @@ export default function CommandCentre() {
               content: (
                 <>
                   <p className="px-5 pt-3 text-xs text-muted">
-                    Imported from SampTrek. Supply360 never creates projects by hand.{' '}
+                    Imported from SampTrek and SampCloud. Supply360 never creates projects by hand.{' '}
                     {canProjects && (
                       <Link href="/projects" className="font-semibold text-accent hover:underline">
                         All projects

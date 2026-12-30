@@ -134,6 +134,16 @@ fieldwork reads (Phase 5).
 - The demo seed creates a FIXTURE connection and imports its projects. It needs the same `FIELD_ENCRYPTION_KEY` as the
   API.
 
+### SampCloud projects
+
+SampCloud (SampCode) is the second source, on the same tables, project page and lifecycle (`kind: 'sampcloud'`, screen
+_SampCloud Integration_). A survey becomes project `SC-…` when Supply360 is a vendor of it; its entry link, country
+targets and quotas are read by `apps/api/src/ingestion/sampcloud`. Status and outcomes arrive at
+`POST /api/v1/webhooks/sampcloud/:tenant/:connection` (`X-Zapx-Signature`), respondents return through
+`/api/v1/r/:tenant/sampcloud/:outcome?uid=[UID]`, and reconciliation reads the newest 500 responses. Set-up, limits and
+status mapping: [docs/runbooks/sampcloud.md](docs/runbooks/sampcloud.md). Tested against a stub of SampCode's API, not
+yet against a live one.
+
 ## Phase 3: audience and quotas from MADP
 
 - **MADP connection** (`/integrations/madp`): FIXTURE uses a labelled DEMO population of 6,000 fictional people across

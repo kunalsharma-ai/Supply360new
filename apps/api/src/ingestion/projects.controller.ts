@@ -1,6 +1,7 @@
 import { Body, Controller, Get, HttpCode, Inject, Param, ParseUUIDPipe, Post, Put, Query } from '@nestjs/common';
 import {
   samptrekCode,
+  SOURCE_NAMES,
   EntryLinkApproval,
   Lifecycle,
   LifecycleRequest,
@@ -178,6 +179,7 @@ export class ProjectsController {
           actorId: auditLogs.actorId,
           projectId: projects.id,
           projectCode: projects.projectCode,
+          source: projects.source,
           projectName: projects.name,
         })
         .from(auditLogs)
@@ -207,6 +209,7 @@ export class ProjectsController {
           kind: KINDS[r.action]!,
           projectId: r.projectId,
           projectCode: r.projectCode,
+          source: r.source,
           projectName: r.projectName,
           to: Lifecycle.safeParse(r.to).data ?? null,
           byPerson: !!r.actorId,
@@ -279,7 +282,7 @@ export class ProjectsController {
         vendorCompletes: m.vendorCompletes,
         entryUrl: m.entryUrl,
         entryApprovedAt: m.entryApprovedAt?.toISOString() ?? null,
-        entryFrom: m.entryUrl ? (m.entryApprovedBy ? 'person' : 'samptrek') : null,
+        entryFrom: m.entryUrl ? (m.entryApprovedBy ? 'person' : p.source) : null,
         dispatchAllowed: marketDispatchAllowed(p, m),
       })),
       checks,
@@ -400,7 +403,7 @@ export class ProjectsController {
       const m = ms.find((x) => x.countryCode === cc);
       if (!m) throw problem.notFound('No such market');
       if (!m.vendorLinkId)
-        throw problem.conflict('not_a_vendor', 'Supply360 is not a vendor in this market at SampTrek');
+        throw problem.conflict('not_a_vendor', `Supply360 is not a vendor in this market at ${SOURCE_NAMES[p.source]}`);
       const [c] = await tx.select().from(sourceConnections).where(eq(sourceConnections.id, p.connectionId));
       checkEntryHost(c, body.entryUrl);
       await tx

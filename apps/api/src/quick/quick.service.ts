@@ -1,6 +1,6 @@
 import { HttpException, Inject, Injectable } from '@nestjs/common';
 import type { AudienceCriteria, PanelCode, QuickPlan, QuickResult, QuickSetupRequest } from '@s360/contracts';
-import { PanelCode as Panels } from '@s360/contracts';
+import { PanelCode as Panels, SOURCE_NAMES } from '@s360/contracts';
 import { projectMarkets, projects, quotaCells, sourceConnections, withTenant, type Db, type Tx } from '@s360/db';
 import { and, eq, isNull } from 'drizzle-orm';
 import { AudienceService, type AudienceConnection } from '../audience/audience.service.js';
@@ -98,7 +98,12 @@ export class QuickService {
       }
       const m = s.ms.find((x) => x.countryCode === c.countryCode);
       const g = suggest(
-        { projectName: s.p.sourceName ?? s.p.name, category: s.p.category, targetGroup: m?.targetGroup ?? null },
+        {
+          projectName: s.p.sourceName ?? s.p.name,
+          category: s.p.category,
+          targetGroup: m?.targetGroup ?? null,
+          source: SOURCE_NAMES[s.p.source],
+        },
         { group: c.groupName, name: c.name, isMarketCell: c.sourceCellId === MARKET_CELL },
         attributes,
       );
@@ -174,7 +179,10 @@ export class QuickService {
       throw problem.forbidden('permission_denied', 'Needs projects.manage');
     for (const [cc, url] of links) {
       if (!before.ms.some((m) => m.countryCode === cc && m.vendorLinkId))
-        throw problem.badRequest('not_a_vendor', `Supply360 is not a vendor in ${cc} at SampTrek`);
+        throw problem.badRequest(
+          'not_a_vendor',
+          `Supply360 is not a vendor in ${cc} at ${SOURCE_NAMES[before.p.source]}`,
+        );
       checkEntryHost(before.source, url);
     }
     return { before, conn: before.conn, links };

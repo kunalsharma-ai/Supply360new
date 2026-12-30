@@ -129,7 +129,7 @@ export class QuotasController {
     return withTenant(this.db, ctx.tenantId, async (tx) => {
       await this.project(tx, id, true);
       const c = await this.cell(tx, id, cellId);
-      if (c.removed) throw problem.conflict('cell_removed', 'This cell no longer exists at SampTrek');
+      if (c.removed) throw problem.conflict('cell_removed', 'This cell no longer exists at the source');
       const [holding] = await tx
         .select({ ref: reservedRefs.ref })
         .from(reservedRefs)

@@ -1,5 +1,16 @@
 import { Body, Controller, Get, HttpCode, Inject, Param, ParseUUIDPipe, Patch, Post, Put, Query } from '@nestjs/common';
-import { SampTrekProjectStatus, SourceConnectionCreate, SourceConnectionPatch, WebhookSecret } from '@s360/contracts';
+import {
+  isSourceKey,
+  OutcomeStatus,
+  outcomeSlug,
+  SampTrekProjectStatus,
+  SOURCE_KEYS,
+  SOURCE_NAMES,
+  SourceConnectionCreate,
+  SourceConnectionPatch,
+  type SourceKind,
+  WebhookSecret,
+} from '@s360/contracts';
 import { inboundEvents, sourceConnections, withTenant, type Db } from '@s360/db';
 import { randomBytes } from 'node:crypto';
 import { and, desc, eq, lt, or, sql } from 'drizzle-orm';
@@ -11,7 +22,8 @@ import { problem } from '../common/problem.js';
 import { ZodPipe } from '../common/zod.pipe.js';
 import { ENV, type Env } from '../config.js';
 import { DB } from '../db/db.module.js';
-import { IngestionService, keyContext, secretContext, type Connection } from './ingestion.service.js';
+import { callbackContext, IngestionService, keyContext, secretContext, type Connection } from './ingestion.service.js';
+import { sampCloudRedirectPath } from './redirect.controller.js';
 import { fixtureRelease, fixtureStore } from './samptrek/fixture.js';
 import { signSampTrek } from './signature.js';
 
@@ -23,7 +35,12 @@ const Page = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(50),
 });
 
-export const webhookPath = (tenantSlug: string, id: string) => `/api/v1/webhooks/samptrek/${tenantSlug}/${id}`;
+export const webhookPath = (tenantSlug: string, id: string, kind: SourceKind = 'samptrek') =>
+  `/api/v1/webhooks/${kind}/${tenantSlug}/${id}`;
+const EVENTS: Record<SourceKind, string[]> = {
+  samptrek: ['project.status_changed', 'country.status_changed'],
+  sampcloud: ['survey.published', 'survey.status_changed', 'response.finished', 'response.review_decided'],
+};
 
 @Controller('sources')
 export class SourcesController {
@@ -45,10 +62,21 @@ export class SourcesController {
       hasApiKey: !!c.apiKeySealed,
       vendorCode: c.vendorCode,
       enabled: c.enabled,
-      webhookUrl: `${base}${webhookPath(tenantSlug, c.id)}`,
-      webhookEvents: ['project.status_changed', 'country.status_changed'],
-      callbackUrlTemplate: `${base}/api/v1/s2s/samptrek/${tenantSlug}/${c.id}?uid={uid}&status={status}`,
+      webhookUrl: `${base}${webhookPath(tenantSlug, c.id, c.kind)}`,
+      webhookEvents: EVENTS[c.kind],
+      // SampCloud reports outcomes through the webhook, so it needs no callback address, but it does need end links.
+      callbackUrlTemplate:
+        c.kind === 'samptrek' ? `${base}/api/v1/s2s/samptrek/${tenantSlug}/${c.id}?uid={uid}&status={status}` : null,
+      endLinks:
+        c.kind === 'sampcloud'
+          ? OutcomeStatus.options.map((s) => ({
+              status: s,
+              url: `${base}${sampCloudRedirectPath(tenantSlug, outcomeSlug(s))}`,
+            }))
+          : [],
       hasCallbackSecret: !!c.callbackSecretSealed || c.mode === 'fixture',
+      /** SampCloud's own secret has been pasted; SampTrek connections start with one Supply360 drew. */
+      hasWebhookSecret: c.kind === 'samptrek' || !!c.callbackSecretSealed,
       pollCheckpoint: c.pollCheckpoint?.toISOString() ?? null,
       lastSyncAt: c.lastSyncAt?.toISOString() ?? null,
       lastSyncResult: c.lastSyncResult,
@@ -79,7 +107,10 @@ export class SourcesController {
   @RequirePermissions('integrations.manage')
   async create(@Ctx() ctx: RequestContext, @Body(new ZodPipe(SourceConnectionCreate)) body: SourceConnectionCreate) {
     if (body.mode === 'live' && this.env.NODE_ENV === 'production' && !body.baseUrl?.startsWith('https://')) {
-      throw problem.badRequest('https_required', 'LIVE SampTrek connections must use https in production');
+      throw problem.badRequest(
+        'https_required',
+        `LIVE ${SOURCE_NAMES[body.kind]} connections must use https in production`,
+      );
     }
     const secret = `whsec_${randomBytes(32).toString('base64url')}`;
     const row = await withTenant(this.db, ctx.tenantId, async (tx) => {
@@ -108,7 +139,8 @@ export class SourcesController {
       });
       return c!;
     });
-    return { ...this.view(row, ctx.tenantSlug), webhookSecret: secret };
+    // SampCloud draws its own secret, which a person pastes here afterwards.
+    return { ...this.view(row, ctx.tenantSlug), webhookSecret: body.kind === 'samptrek' ? secret : null };
   }
 
   /**
@@ -125,7 +157,9 @@ export class SourcesController {
   ) {
     const c = await this.load(ctx, id);
     if (body.apiKey !== undefined && c.mode !== 'live')
-      throw problem.badRequest('live_only', 'Only a LIVE connection has a SampTrek key');
+      throw problem.badRequest('live_only', 'Only a LIVE connection has a key');
+    if (body.apiKey !== undefined && !isSourceKey(c.kind, body.apiKey))
+      throw problem.badRequest('wrong_key', SOURCE_KEYS[c.kind].hint);
     const row = await withTenant(this.db, ctx.tenantId, async (tx) => {
       const [u] = await tx
         .update(sourceConnections)
@@ -148,8 +182,8 @@ export class SourcesController {
           action: 'source.key_replaced',
           targetType: 'source_connection',
           targetId: id,
-          // The same 12 characters SampTrek shows in its key list, so the key can be found there; not enough to use it.
-          details: { keyPrefix: body.apiKey.slice(0, 12) },
+          // The part the source shows in its own key list, so the key can be found there; not enough to use it.
+          details: { keyPrefix: body.apiKey.slice(0, c.kind === 'sampcloud' ? 17 : 12) },
         });
       return u!;
     });
@@ -159,7 +193,12 @@ export class SourcesController {
   @Post(':id/rotate-secret')
   @RequirePermissions('integrations.manage')
   async rotate(@Ctx() ctx: RequestContext, @Param('id', ParseUUIDPipe) id: string) {
-    await this.load(ctx, id);
+    const c = await this.load(ctx, id);
+    if (c.kind !== 'samptrek')
+      throw problem.badRequest(
+        'secret_from_source',
+        'SampCloud draws this secret: make a new one there and paste it here',
+      );
     const secret = `whsec_${randomBytes(32).toString('base64url')}`;
     await withTenant(this.db, ctx.tenantId, async (tx) => {
       await tx
@@ -175,7 +214,10 @@ export class SourcesController {
     return { webhookSecret: secret };
   }
 
-  /** Takes the secret SampTrek drew for its webhook endpoint, replacing the one Supply360 drew. */
+  /**
+   * Takes the secret the source drew for its webhook endpoint. SampCloud's goes where a source's own secrets are kept,
+   * which is empty until then, so the page can say that it is still missing.
+   */
   @Put(':id/webhook-secret')
   @HttpCode(200)
   @RequirePermissions('integrations.manage')
@@ -184,11 +226,16 @@ export class SourcesController {
     @Param('id', ParseUUIDPipe) id: string,
     @Body(new ZodPipe(WebhookSecret)) body: WebhookSecret,
   ) {
-    await this.load(ctx, id);
+    const c = await this.load(ctx, id);
+    const seal = this.ingestion.sealer;
     await withTenant(this.db, ctx.tenantId, async (tx) => {
       await tx
         .update(sourceConnections)
-        .set({ webhookSecretSealed: this.ingestion.sealer.seal(body.secret, secretContext(id)) })
+        .set(
+          c.kind === 'sampcloud'
+            ? { callbackSecretSealed: seal.seal(body.secret, callbackContext(id)) }
+            : { webhookSecretSealed: seal.seal(body.secret, secretContext(id)) },
+        )
         .where(eq(sourceConnections.id, id));
       await this.audit.write(tx, actorOf(ctx), {
         action: 'source.webhook_secret_set',
@@ -234,8 +281,11 @@ export class SourcesController {
     @Body(new ZodPipe(SimulateBody)) body: z.infer<typeof SimulateBody>,
   ) {
     const c = await this.load(ctx, id);
-    if (c.mode !== 'fixture' || this.env.NODE_ENV === 'production') {
-      throw problem.forbidden('fixture_only', 'Simulation works on FIXTURE connections outside production only');
+    if (c.kind !== 'samptrek' || c.mode !== 'fixture' || this.env.NODE_ENV === 'production') {
+      throw problem.forbidden(
+        'fixture_only',
+        'Simulation works on SampTrek FIXTURE connections outside production only',
+      );
     }
     const p = fixtureStore(c.id).find((x) => x.projectCode === body.projectCode);
     if (!p) throw problem.notFound('No such FIXTURE project');
@@ -279,8 +329,11 @@ export class SourcesController {
     @Body(new ZodPipe(SimulateRequestBody)) body: z.infer<typeof SimulateRequestBody>,
   ) {
     const c = await this.load(ctx, id);
-    if (c.mode !== 'fixture' || this.env.NODE_ENV === 'production') {
-      throw problem.forbidden('fixture_only', 'Simulation works on FIXTURE connections outside production only');
+    if (c.kind !== 'samptrek' || c.mode !== 'fixture' || this.env.NODE_ENV === 'production') {
+      throw problem.forbidden(
+        'fixture_only',
+        'Simulation works on SampTrek FIXTURE connections outside production only',
+      );
     }
     if (!fixtureRelease(c.id, body.code, body.action === 'stop'))
       throw problem.notFound('No such FIXTURE sample request');

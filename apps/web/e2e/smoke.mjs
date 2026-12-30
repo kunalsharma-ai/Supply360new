@@ -600,7 +600,7 @@ await shot('29-participation');
 await page.getByRole('link', { name: 'Quality and rewards' }).click();
 await page.getByRole('button', { name: 'Reconcile now' }).click();
 await page.getByText(/^Reconciled \d+ sessions/).waitFor();
-await page.getByText('Sessions at SampTrek').waitFor();
+await page.getByText('Sessions at the source').waitFor();
 await page.getByRole('button', { name: /Play client: approve 5/ }).click();
 await page.getByText(/^Client decided \d+ completes/).waitFor();
 check('reconciliation pulls SampTrek sessions and the client decision', true);
@@ -865,8 +865,58 @@ await aiCard.scrollIntoViewIfNeeded();
 await shot('47-copilot-ai');
 
 await page.goto(`${BASE}/integrations/sampcloud`);
-await page.getByText('Blocked in Phase 2').waitFor();
-check('SampCloud shows it is blocked, not a mock', true);
+await page.getByText('No SampCloud connection yet').waitFor();
+await page.getByRole('button', { name: 'Add connection' }).click();
+await page.getByLabel('SampCloud API key').fill('not-a-key');
+check(
+  'SampCloud takes only its own kind of key',
+  await page.getByLabel('SampCloud API key').evaluate((i) => i.validity.patternMismatch),
+);
+await page.getByText('FIXTURE (sample data)').click();
+await axe('SampCloud connection window');
+await page.getByRole('dialog').getByRole('button', { name: 'Add connection' }).click();
+const cloud = page.getByTestId('sampcloud-connection');
+await cloud.getByText('2 checked, 2 new').waitFor();
+await axe('SampCloud integration');
+await fitsEverywhere('SampCloud integration');
+await shot('48-sampcloud');
+// The LIVE card has the set-up steps; nothing answers at this address, which the card must say too.
+await page.getByRole('button', { name: 'Add connection' }).click();
+await page.getByText('LIVE (real SampCloud)').click();
+await page.getByLabel('SampCloud address').fill('https://sampcloud.example.invalid');
+await page.getByLabel('SampCloud API key').fill(`zapx_${'a'.repeat(12)}_${'k'.repeat(32)}`);
+await page.getByRole('dialog').getByRole('button', { name: 'Add connection' }).click();
+const liveCloud = cloud.filter({ hasText: 'sampcloud.example.invalid' });
+await liveCloud.getByText('1 problem').waitFor();
+check(
+  'the LIVE card lists what to do in SampCloud',
+  (await liveCloud.getByRole('button', { name: /^Copy .* link$/ }).count()) === 4 &&
+    (await liveCloud.getByLabel('Signing secret').isVisible()),
+);
+await axe('SampCloud set-up');
+await fitsEverywhere('SampCloud set-up');
+await shot('50-sampcloud-setup');
+await liveCloud.getByRole('button', { name: 'Turn off' }).click();
+await liveCloud.getByRole('button', { name: 'Turn on' }).waitFor();
+await page.goto(`${BASE}/projects`);
+await rows.first().waitFor();
+await rows
+  .filter({ hasText: /SC-\w+-S360/ })
+  .filter({ hasText: 'Coffee' })
+  .getByRole('link')
+  .first()
+  .click();
+await page.getByTestId('flow').getByText('From SampCloud').waitFor();
+check(
+  'a SampCloud survey opens on the same project page, its link already there',
+  (await page.getByRole('cell', { name: 'From SampCloud' }).isVisible()) &&
+    (await page.getByRole('button', { name: 'Launch', exact: true }).isVisible()),
+);
+check('it names SampCloud, not SampTrek', !/SampTrek/.test(await page.getByRole('main').innerText()));
+await noClient('SampCloud project');
+await axe('SampCloud project');
+await fitsEverywhere('SampCloud project');
+await shot('49-sampcloud-project');
 
 const done = await ctx.newPage();
 await done.goto(`${BASE}/done/quota-full`);

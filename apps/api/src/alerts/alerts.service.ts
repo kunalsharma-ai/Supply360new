@@ -233,7 +233,7 @@ export class AlertsService {
         kind: 'quota.cell_full',
         severity: 'warning',
         title: `${code.get(c.projectId)}: ${c.countryCode} ${c.name} is ${c.isOpen ? 'full' : 'closed'}`,
-        body: `${c.sourceCompletes} of ${c.sourceTarget} completes at SampTrek. Stop inviting for this cell and move effort to open cells.`,
+        body: `${c.sourceCompletes} of ${c.sourceTarget} completes at the source. Stop inviting for this cell and move effort to open cells.`,
         link: `/projects/${c.projectId}/audience`,
       });
       raised++;

@@ -22,7 +22,9 @@ export default function RedirectsPage() {
     queryFn: () => api<{ items: ProjectSummary[] }>('/projects'),
     enabled: canRead,
   });
-  const id = pick || list.data?.items[0]?.id || '';
+  // SampCloud takes one set of end links for every survey, shown on its own page.
+  const items = list.data?.items.filter((p) => p.source === 'samptrek') ?? [];
+  const id = pick || items[0]?.id || '';
   const d = useQuery({
     queryKey: ['project', id],
     queryFn: () => api<ProjectDetail>(`/projects/${id}`),
@@ -35,7 +37,7 @@ export default function RedirectsPage() {
     <>
       <PageHeader
         title="Redirect Management"
-        description="One Supply360 endpoint per SampTrek outcome. Respondents always land on Supply360's own page: the destination never comes from the link, so it cannot be used as an open redirect."
+        description="One Supply360 endpoint per SampTrek outcome. Respondents always land on Supply360's own page: the destination never comes from the link, so it cannot be used as an open redirect. SampCloud's end links are on its own page."
       />
       <Card className="mb-6">
         <CardBody className="flex items-start gap-3 text-sm text-muted">
@@ -51,7 +53,7 @@ export default function RedirectsPage() {
         <Loading />
       ) : list.error ? (
         <ErrorState error={list.error} />
-      ) : !list.data?.items.length ? (
+      ) : !items.length ? (
         <Card>
           <Empty title="No projects yet">Import projects from SampTrek first.</Empty>
         </Card>
@@ -66,7 +68,7 @@ export default function RedirectsPage() {
                   Project
                 </Label>
                 <Select id="project" value={id} onChange={(e) => setPick(e.target.value)}>
-                  {list.data.items.map((p) => (
+                  {items.map((p) => (
                     <option key={p.id} value={p.id}>
                       {supplyCode(p.projectCode)} · {p.name}
                     </option>

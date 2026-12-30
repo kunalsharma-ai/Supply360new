@@ -1,5 +1,7 @@
 import {
   LIFECYCLE_LABELS,
+  SOURCE_NAMES,
+  type SourceKind,
   type ProjectUpdate,
   type EntryLinkSource,
   type LaunchCheck,
@@ -12,6 +14,7 @@ import {
 
 export interface ProjectSummary {
   id: string;
+  source: SourceKind;
   projectCode: string;
   name: string;
   projectManagerName: string | null;
@@ -78,7 +81,7 @@ export interface ProjectDetail extends Omit<ProjectSummary, 'markets'> {
 
 export interface Connection {
   id: string;
-  kind: 'samptrek';
+  kind: SourceKind;
   mode: 'fixture' | 'live';
   name: string;
   baseUrl: string | null;
@@ -87,8 +90,13 @@ export interface Connection {
   enabled: boolean;
   webhookUrl: string;
   webhookEvents: string[];
-  callbackUrlTemplate: string;
+  /** SampTrek only: SampCloud reports outcomes through its webhook. */
+  callbackUrlTemplate: string | null;
   hasCallbackSecret: boolean;
+  /** False until SampCloud's signing secret is pasted. */
+  hasWebhookSecret: boolean;
+  /** SampCloud only: where it sends people when they finish, the same for every survey. */
+  endLinks: { status: OutcomeStatus; url: string }[];
   pollCheckpoint: string | null;
   lastSyncAt: string | null;
   lastSyncResult: {
@@ -132,7 +140,10 @@ export const lifecycleTone = (l: Lifecycle) =>
       closed: 'neutral',
     }) as const
   )[l];
-export const lifecycleLabel = (l: Lifecycle) => LIFECYCLE_LABELS[l];
+export const lifecycleLabel = (l: Lifecycle, source: SourceKind) =>
+  l === 'source_hold' ? `On hold by ${SOURCE_NAMES[source]}` : LIFECYCLE_LABELS[l];
+/** "SampTrek" or "SampCloud": where the project came from. */
+export const sourceName = (p: { source: SourceKind }) => SOURCE_NAMES[p.source];
 export const sourceTone = (s: string): 'success' | 'danger' | 'accent' | 'neutral' =>
   s === 'LIVE' ? 'success' : s === 'HOLD' ? 'danger' : s === 'TEST' ? 'accent' : 'neutral';
 
@@ -168,7 +179,7 @@ export const countryName = (cc: string) => {
     return cc;
   }
 };
-/** "5", or "5 to 12" when markets differ; a dash when SampTrek has no figure. */
+/** "5", or "5 to 12" when markets differ; a dash when the source has no figure. */
 export const fmtRange = (r: [number, number] | null | undefined, unit: string) =>
   !r ? '—' : r[0] === r[1] ? `${r[0]}${unit}` : `${r[0]} to ${r[1]}${unit}`;
 export const rangeOf = (xs: (number | null)[]): [number, number] | null => {
@@ -182,7 +193,7 @@ export const plain = (s: string | null) => {
   return /^[A-Z0-9 ]{1,4}$/.test(t) || /B2[BC]/.test(t) ? s : t[0]!.toUpperCase() + t.slice(1).toLowerCase();
 };
 
-/** What a person would do next with the project. Launch needs SampTrek to be LIVE. */
+/** What a person would do next with the project. Launch needs it to be LIVE at the source. */
 export const nextStep = (p: Pick<ProjectSummary, 'lifecycle' | 'sourceStatus'>): 'launch' | 'resume' | 'open' =>
   (p.lifecycle === 'imported' || p.lifecycle === 'ready') && p.sourceStatus === 'LIVE'
     ? 'launch'
@@ -220,7 +231,7 @@ export interface Attention {
   reason: string;
   action: string;
 }
-/** Projects that wait for a person, the most urgent first. A hold by SampTrek is not here: only SampTrek ends it. */
+/** Projects that wait for a person, the most urgent first. A hold by the source is not here: only the source ends it. */
 export const needsAttention = (items: ProjectSummary[], now = Date.now()): Attention[] => {
   const out: (Attention & { rank: number })[] = [];
   for (const project of items) {
@@ -237,7 +248,7 @@ export const needsAttention = (items: ProjectSummary[], now = Date.now()): Atten
     else if (step === 'resume')
       out.push({ project, rank: 2, reason: 'Paused. Resume it when you are ready', action: 'Resume' });
     else if (step === 'launch')
-      out.push({ project, rank: 3, reason: 'Open at SampTrek, not launched here yet', action: 'Launch' });
+      out.push({ project, rank: 3, reason: `Open at ${sourceName(project)}, not launched here yet`, action: 'Launch' });
   }
   return out.sort((a, b) => a.rank - b.rank).map(({ rank: _, ...a }) => a);
 };
@@ -260,22 +271,23 @@ export const sortProjects = (items: ProjectSummary[], by: ProjectSort) =>
           : b.updatedAt.localeCompare(a.updatedAt),
   );
 
-const UPDATE_STATE: Record<Lifecycle, string> = {
+const UPDATE_STATE: Record<Exclude<Lifecycle, 'source_hold'>, string> = {
   imported: 'Back to not launched',
   ready: 'Ready to launch',
   live: 'Went live',
   paused: 'Paused',
-  source_hold: 'Put on hold by SampTrek',
   closed: 'Closed',
 };
-export const updateText = (u: Pick<ProjectUpdate, 'kind' | 'to'>) =>
+export const updateText = (u: Pick<ProjectUpdate, 'kind' | 'to' | 'source'>) =>
   u.kind === 'state'
-    ? u.to
-      ? UPDATE_STATE[u.to]
-      : 'State changed'
+    ? u.to === 'source_hold'
+      ? `Put on hold by ${sourceName(u)}`
+      : u.to
+        ? UPDATE_STATE[u.to]
+        : 'State changed'
     : {
-        imported: 'New project from SampTrek',
-        changed: 'Details changed in SampTrek',
+        imported: `New project from ${sourceName(u)}`,
+        changed: `Details changed in ${sourceName(u)}`,
         link: 'Survey link added',
         batch: 'Invitations prepared',
       }[u.kind];

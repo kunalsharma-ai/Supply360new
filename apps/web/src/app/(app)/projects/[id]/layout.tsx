@@ -11,7 +11,7 @@ import { LinkTabs } from '@/components/shell/page-tabs';
 import { Badge } from '@/components/ui/badge';
 import { ErrorState, Loading, NoPermission } from '@/components/ui/states';
 import { api } from '@/lib/api';
-import { lifecycleLabel, lifecycleTone, sourceTone, type ProjectDetail } from '@/lib/ingestion';
+import { lifecycleLabel, lifecycleTone, sourceName, sourceTone, type ProjectDetail } from '@/lib/ingestion';
 
 /** One project: its name and state, and everything about it as tabs. */
 export default function ProjectLayout({ children }: { children: ReactNode }) {
@@ -35,8 +35,10 @@ export default function ProjectLayout({ children }: { children: ReactNode }) {
         eyebrow={
           <div className="flex flex-wrap items-center gap-1.5">
             {d.sourceMode === 'fixture' && <Badge tone="demo">FIXTURE data</Badge>}
-            <Badge tone={sourceTone(d.sourceStatus)}>SampTrek {d.sourceStatus}</Badge>
-            <Badge tone={lifecycleTone(d.lifecycle)}>{lifecycleLabel(d.lifecycle)}</Badge>
+            <Badge tone={sourceTone(d.sourceStatus)}>
+              {sourceName(d)} {d.sourceStatus}
+            </Badge>
+            <Badge tone={lifecycleTone(d.lifecycle)}>{lifecycleLabel(d.lifecycle, d.source)}</Badge>
             {d.lifecycle === 'live' && (
               <Badge tone={d.dispatchAllowed ? 'success' : 'neutral'}>
                 {d.dispatchAllowed ? 'Sending allowed' : 'Sending stopped'}
@@ -47,7 +49,9 @@ export default function ProjectLayout({ children }: { children: ReactNode }) {
         title={d.name}
         description={
           <>
-            <span className="font-mono">{supplyCode(d.projectCode)}</span> · {d.projectCode} in SampTrek
+            <span className="font-mono">{supplyCode(d.projectCode)}</span> ·{' '}
+            {/* The SC- code is made here, so SampCloud would not know it. */}
+            {d.source === 'sampcloud' ? 'from SampCloud' : `${d.projectCode} in SampTrek`}
           </>
         }
       />

@@ -46,9 +46,18 @@ labelled `FIXTURE` in data, API responses and UI.
 
 ## C. Supply360 ↔ SampCloud
 
-| Need     | Status                                                                            |
-| -------- | --------------------------------------------------------------------------------- |
-| Anything | ⛔ repository not found. Module 4 is built as an adapter interface + fixture only |
+SampCloud is taken to be SampCode (`kunalsharma-ai/SampCode`), read at commit `5d585d4` on 2026-12-30. Its API is read with
+an organization key (`zapx_…`, Viewer role). See [the runbook](../runbooks/sampcloud.md).
+
+| Need             | SampCloud today                                            | Status | Built                                                                             |
+| ---------------- | ---------------------------------------------------------- | ------ | --------------------------------------------------------------------------------- |
+| Projects         | `GET /surveys` and `/surveys/:id/countries`                | ✅     | A survey is a project when Supply360 is a vendor of it                            |
+| Entry link       | `GET /surveys/:id/links`                                   | ✅     | Read by itself, never pasted                                                      |
+| Quotas           | `GET /surveys/:id/quotas`, for the whole survey            | 🔶     | Used for surveys in one country; with several, only country targets               |
+| Length and IR    | Not in the API                                             | ❌     | Shown as a dash, not checked at launch                                            |
+| Status, outcomes | Signed organization webhooks                               | ✅     | `X-Zapx-Signature`, five minutes, once per event                                  |
+| Reconciliation   | `GET /surveys/:id/responses`, the newest 500 and no paging | 🔶     | Fills gaps; never reports an outcome as missing at SampCloud when the list is cut |
+| Client approval  | Quality review; no approval of a whole survey              | 🔶     | Accepted or rejected in review; the others count as approved once it is INVOICING |
 
 ## D. SampIntel AI ↔ SampTrek
 
@@ -67,4 +76,3 @@ labelled `FIXTURE` in data, API responses and UI.
 | Invitations/reminders actually delivered       | MADP dispatch API (❌)         | Fixture delivery adapter; no real invitation without approval anyway |
 | Reward events idempotent end-to-end            | MADP reward-event API (❌)     | Supply360 side + contract test against proposed schema               |
 | New MADP attribute appears without code change | MADP attribute descriptor (🔶) | Works with today's keys; full metadata after proposal                |
-| SampCloud module                               | Repo access (⛔)               | Interface + fixture                                                  |

@@ -19,7 +19,7 @@ export function SendState({ d }: { d: ProjectExecution }) {
     [
       'Project',
       d.dispatchAllowed,
-      d.dispatchAllowed ? 'Live here and at SampTrek' : `Not live (${d.lifecycle.replace('_', ' ')})`,
+      d.dispatchAllowed ? 'Live here and at the source' : `Not live (${d.lifecycle.replace('_', ' ')})`,
     ],
     ['Policy', !!d.policy, d.policy ? `${d.policy.mode.replace('_', '-')} · version ${d.policy.version}` : 'Not set'],
     [

@@ -42,7 +42,7 @@ export function ProjectPicker({
       <Select id="project-pick" value={id ?? ''} onChange={(e) => onSelect(e.target.value)}>
         {items.map((p) => (
           <option key={p.id} value={p.id}>
-            {supplyCode(p.projectCode)} · {p.name} ({lifecycleLabel(p.lifecycle)})
+            {supplyCode(p.projectCode)} · {p.name} ({lifecycleLabel(p.lifecycle, p.source)})
           </option>
         ))}
       </Select>

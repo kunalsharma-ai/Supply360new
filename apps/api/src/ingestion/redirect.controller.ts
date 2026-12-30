@@ -1,17 +1,25 @@
 import { Controller, Get, Inject, Param, Query, Res } from '@nestjs/common';
 import { outcomeFromSlug, outcomeSlug } from '@s360/contracts';
-import { projects, redirectHits, tenants, withTenant, type Db } from '@s360/db';
-import { eq } from 'drizzle-orm';
+import { invitations, projects, redirectHits, tenants, withTenant, type Db } from '@s360/db';
+import { and, eq } from 'drizzle-orm';
 import type { Response } from 'express';
 import { Public } from '../common/decorators.js';
 import { ENV, type Env } from '../config.js';
 import { DB } from '../db/db.module.js';
+import { TokenSigner } from '../execution/token.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const REF = /^[A-Za-z0-9_-]{6,128}$/;
 
 export const redirectPath = (tenantSlug: string, projectId: string, slug: string) =>
   `/api/v1/r/${tenantSlug}/${projectId}/${slug}?uid={respondent_uid}`;
+
+/**
+ * SampCloud keeps a vendor's end links on its Companies page, once for all surveys, so these name no project: the
+ * respondent's own reference leads to it. SampCloud fills [UID].
+ */
+export const sampCloudRedirectPath = (tenantSlug: string, slug: string) =>
+  `/api/v1/r/${tenantSlug}/sampcloud/${slug}?uid=[UID]`;
 
 /**
  * Where SampTrek sends respondents at the end of a survey (its vendor redirect URLs, one per outcome status).
@@ -21,10 +29,13 @@ export const redirectPath = (tenantSlug: string, projectId: string, slug: string
  */
 @Controller('r')
 export class RedirectController {
+  private readonly signer: TokenSigner;
   constructor(
     @Inject(DB) private readonly db: Db,
     @Inject(ENV) private readonly env: Env,
-  ) {}
+  ) {
+    this.signer = new TokenSigner(env.PARTICIPATION_TOKEN_SECRET ?? env.SESSION_SECRET);
+  }
 
   @Get(':tenant/:project/:outcome')
   @Public()
@@ -39,11 +50,18 @@ export class RedirectController {
     const done = `${this.env.WEB_ORIGIN}/done/${outcome ? outcomeSlug(outcome) : 'finished'}`;
     res.setHeader('cache-control', 'no-store');
     res.setHeader('referrer-policy', 'no-referrer');
-    if (outcome && UUID.test(projectId) && /^[a-z0-9-]{2,63}$/.test(tenant)) {
+    const invitation = projectId === 'sampcloud' && uid ? this.signer.verify(uid) : null;
+    if (outcome && (invitation || UUID.test(projectId)) && /^[a-z0-9-]{2,63}$/.test(tenant)) {
       const [t] = await this.db.select().from(tenants).where(eq(tenants.slug, tenant)).limit(1);
       if (t?.status === 'active') {
         await withTenant(this.db, t.id, async (tx) => {
-          const [p] = await tx.select({ id: projects.id }).from(projects).where(eq(projects.id, projectId)).limit(1);
+          const [p] = invitation
+            ? await tx
+                .select({ id: projects.id })
+                .from(invitations)
+                .innerJoin(projects, eq(projects.id, invitations.projectId))
+                .where(and(eq(invitations.id, invitation), eq(projects.source, 'sampcloud')))
+            : await tx.select({ id: projects.id }).from(projects).where(eq(projects.id, projectId)).limit(1);
           if (p) {
             await tx.insert(redirectHits).values({
               tenantId: t.id,

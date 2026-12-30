@@ -152,7 +152,7 @@ export function QuickDialog({
                     </Badge>
                   </div>
                   <p className="mt-1 text-sm">{describeCriteria(c.criteria, attrs)}</p>
-                  {c.basis && <p className="mt-0.5 text-xs text-muted">From SampTrek. {c.basis}</p>}
+                  {c.basis && <p className="mt-0.5 text-xs text-muted">From the brief. {c.basis}</p>}
                   <p className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted">
                     <span>
                       <Users className="mr-1 inline size-3.5" aria-hidden />

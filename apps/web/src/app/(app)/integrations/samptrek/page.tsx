@@ -15,6 +15,7 @@ import {
 import Link from 'next/link';
 import { useState, type FormEvent } from 'react';
 import { toast } from 'sonner';
+import { SecretForm } from '@/components/integrations/secret-form';
 import { PageHeader } from '@/components/page-header';
 import { useCan } from '@/components/session';
 import { Badge } from '@/components/ui/badge';
@@ -40,6 +41,7 @@ export default function SampTrekPage() {
   const list = useQuery({
     queryKey: ['sources'],
     queryFn: () => api<{ items: Connection[] }>('/sources'),
+    select: (d) => ({ items: d.items.filter((c) => c.kind === 'samptrek') }),
     enabled: canRead,
   });
   const projects = useQuery({
@@ -244,7 +246,7 @@ export default function SampTrekPage() {
                     <div className="mt-1 flex items-center gap-2">
                       <code
                         className="min-w-0 flex-1 truncate rounded bg-surface-2 px-2 py-1 font-mono text-xs"
-                        title={c.callbackUrlTemplate}
+                        title={c.callbackUrlTemplate ?? undefined}
                       >
                         {c.callbackUrlTemplate}
                       </code>
@@ -252,7 +254,7 @@ export default function SampTrekPage() {
                         size="icon"
                         variant="ghost"
                         aria-label="Copy callback URL"
-                        onClick={() => copy(c.callbackUrlTemplate)}
+                        onClick={() => copy(c.callbackUrlTemplate ?? '')}
                       >
                         <Copy />
                       </Button>
@@ -325,7 +327,7 @@ export default function SampTrekPage() {
                 </dl>
                 {c.mode === 'fixture' && canManage && (
                   <SimulatePanel
-                    projects={projects.data?.items ?? []}
+                    projects={projects.data?.items.filter((p) => p.source === 'samptrek') ?? []}
                     pending={simulate.isPending}
                     onSend={(projectCode, status) => simulate.mutate({ id: c.id, projectCode, status })}
                   />
@@ -461,55 +463,6 @@ export default function SampTrekPage() {
         </div>
       </Dialog>
     </>
-  );
-}
-
-/** Pastes a secret SampTrek drew. Stored sealed; the field empties once saved and the secret is never shown again. */
-function SecretForm({
-  id,
-  label,
-  hint,
-  placeholder,
-  pending,
-  onSave,
-}: {
-  id: string;
-  label: string;
-  hint: string;
-  placeholder?: string;
-  pending: boolean;
-  onSave: (secret: string) => void;
-}) {
-  const [value, setValue] = useState('');
-  return (
-    <form
-      className="space-y-1"
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (value.trim().length < 16) return;
-        onSave(value.trim());
-        setValue('');
-      }}
-    >
-      <Label htmlFor={id}>{label}</Label>
-      <div className="flex items-center gap-2">
-        <Input
-          id={id}
-          type="password"
-          autoComplete="off"
-          minLength={16}
-          maxLength={200}
-          required
-          value={value}
-          placeholder={placeholder}
-          onChange={(e) => setValue(e.target.value)}
-        />
-        <Button type="submit" size="sm" disabled={pending}>
-          Save
-        </Button>
-      </div>
-      <p className="text-xs text-muted">{hint}</p>
-    </form>
   );
 }
 

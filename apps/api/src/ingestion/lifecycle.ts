@@ -1,4 +1,11 @@
-import type { LaunchCheck, Lifecycle, LifecycleAction, Permission } from '@s360/contracts';
+import {
+  SOURCE_NAMES,
+  type LaunchCheck,
+  type Lifecycle,
+  type LifecycleAction,
+  type Permission,
+  type SourceKind,
+} from '@s360/contracts';
 
 /**
  * Supply360's project lifecycle. Two rules keep it safe:
@@ -67,7 +74,7 @@ export type TransitionResult =
   | { ok: false; code: 'invalid_transition' | 'source_status' | 'launch_checks' | 'permission_denied'; detail: string };
 
 export function transition(
-  p: { lifecycle: Lifecycle; sourceStatus: string },
+  p: { source?: SourceKind; lifecycle: Lifecycle; sourceStatus: string },
   action: LifecycleAction,
   permissions: readonly Permission[],
   checks: LaunchCheck[],
@@ -87,7 +94,7 @@ export function transition(
     return {
       ok: false,
       code: 'source_status',
-      detail: `SampTrek shows this project as ${p.sourceStatus}; ${action.replace('_', ' ')} needs ${r.source.join(' or ')}`,
+      detail: `${SOURCE_NAMES[p.source ?? 'samptrek']} shows this project as ${p.sourceStatus}; ${action.replace('_', ' ')} needs ${r.source.join(' or ')}`,
     };
   }
   if (r.needsChecks) {
