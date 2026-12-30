@@ -11,7 +11,7 @@ import { ModuleIcon } from './icons';
 
 /** Searching for a module that is part of each project finds the projects. */
 const ON_PROJECT = MODULES.filter((m) => m.onProject)
-  .map((m) => m.name)
+  .map((m) => `${m.name} ${m.also ?? ''}`)
   .join(' ');
 
 export function CommandPalette({
@@ -44,33 +44,32 @@ export function CommandPalette({
               <Search className="size-4 text-muted" />
               <Command.Input
                 autoFocus
-                placeholder="Search modules, settings and commands…"
+                placeholder="Where do you want to go?"
                 className="h-12 flex-1 bg-transparent text-sm outline-none placeholder:text-muted"
               />
-              <kbd className="rounded border border-border px-1.5 font-mono text-[10px] text-muted">Esc</kbd>
+              <kbd className="rounded border border-border px-1.5 font-mono text-xs text-muted">Esc</kbd>
             </div>
             <Command.List className="max-h-[60vh] overflow-y-auto p-2">
               <Command.Empty className="p-6 text-center text-sm text-muted">Nothing matches.</Command.Empty>
               <Command.Group
-                heading="Modules"
-                className="text-[10px] tracking-wider text-muted uppercase [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1.5"
+                heading="Pages"
+                className="text-xs tracking-wider text-muted uppercase [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1.5"
               >
                 {MODULES.filter((m) => !m.onProject && permissions.includes(m.permission)).map((m) => (
                   <Command.Item
                     key={m.key}
-                    value={`${m.name} ${m.summary}${m.key === 'execution' ? ` ${ON_PROJECT}` : ''}`}
+                    value={`${m.name} ${m.also ?? ''} ${m.summary}${m.key === 'execution' ? ` ${ON_PROJECT}` : ''}`}
                     onSelect={() => go(m.href)}
                     className={item}
                   >
                     <ModuleIcon k={m.key} className="size-4" />
                     <span className="flex-1 normal-case">{m.name}</span>
-                    <span className="text-[10px] normal-case">{m.ready ? 'Available' : `Phase ${m.phase}`}</span>
                   </Command.Item>
                 ))}
               </Command.Group>
               <Command.Group
                 heading="Theme"
-                className="text-[10px] tracking-wider text-muted uppercase [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1.5"
+                className="text-xs tracking-wider text-muted uppercase [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1.5"
               >
                 {THEMES.map((t) => (
                   <Command.Item
@@ -89,7 +88,7 @@ export function CommandPalette({
               </Command.Group>
               <Command.Group
                 heading="Account"
-                className="text-[10px] tracking-wider text-muted uppercase [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1.5"
+                className="text-xs tracking-wider text-muted uppercase [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1.5"
               >
                 <Command.Item value="sign out log out" onSelect={onSignOut} className={item}>
                   <LogOut className="size-4" />

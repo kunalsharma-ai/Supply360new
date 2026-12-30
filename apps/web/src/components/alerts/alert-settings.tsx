@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardBody, CardHeader } from '@/components/ui/card';
 import { Input, Label, Select } from '@/components/ui/input';
 import { Loading } from '@/components/ui/states';
+import { fmtTime } from '@/lib/ingestion';
 import { api, ApiError } from '@/lib/api';
 
 const errMsg = (e: unknown) => (e instanceof ApiError ? (e.problem.detail ?? e.message) : 'Request failed');
@@ -426,7 +427,7 @@ export function AlertSettingsCard() {
                       {d.error && <span className="text-danger"> · {d.error}</span>}
                     </span>
                     <span className="text-xs text-muted">
-                      {d.channel} · {new Date(d.at).toLocaleString()}
+                      {d.channel} · {fmtTime(d.at)}
                     </span>
                   </li>
                 ))}

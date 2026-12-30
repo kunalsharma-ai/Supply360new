@@ -6,6 +6,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Empty, ErrorState, Loading } from '@/components/ui/states';
+import { fmtTime } from '@/lib/ingestion';
 import { api } from '@/lib/api';
 
 type N = {
@@ -30,10 +31,7 @@ export default function NotificationsPage() {
   });
   return (
     <>
-      <PageHeader
-        title="Notifications Centre"
-        description="Operational alerts only: failed integrations, delivery and quota risk, authorization expiry, job failures and targets reached."
-      />
+      <PageHeader title="Notifications" description="Problems, risks and targets reached." />
       <Card>
         {q.isLoading ? (
           <Loading />
@@ -51,7 +49,7 @@ export default function NotificationsPage() {
                 <div className="flex-1">
                   <p className={n.readAt ? 'text-sm' : 'text-sm font-medium'}>{n.title}</p>
                   <p className="text-xs text-muted">{n.body}</p>
-                  <p className="mt-1 text-[11px] text-muted tabular-nums">{new Date(n.createdAt).toLocaleString()}</p>
+                  <p className="mt-1 text-xs text-muted tabular-nums">{fmtTime(n.createdAt)}</p>
                 </div>
                 {!n.readAt && (
                   <Button size="sm" variant="ghost" onClick={() => read.mutate(n.id)}>

@@ -56,8 +56,8 @@ export default function SegmentsPage() {
   return (
     <>
       <PageHeader
-        title="Audience Segmentation"
-        description="Audiences you saved to use again, and a record of who was picked for each project."
+        title="Saved audiences"
+        description="Audiences you saved to use again, and who was picked for each project."
         actions={
           <Button asChild variant="primary">
             <Link href="/audience/finder">Find an audience</Link>
@@ -69,7 +69,7 @@ export default function SegmentsPage() {
           <SectionTitle
             id="saved-h"
             icon={Bookmark}
-            tint="from-violet-500 to-fuchsia-600"
+            tint="from-emerald-400 to-teal-600"
             title="Saved audiences"
             text="Open one to count it again or change it."
           />
@@ -80,7 +80,7 @@ export default function SegmentsPage() {
           ) : !segments.data?.items.length ? (
             <Card>
               <Empty title="Nothing saved yet">
-                In the Audience Finder, describe who you need and press Save for later. It will be here next time.
+                On Find people, describe who you need and press Save for later. It will be here next time.
               </Empty>
             </Card>
           ) : (

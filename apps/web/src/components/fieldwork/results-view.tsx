@@ -80,7 +80,7 @@ function CountriesCard({ fw }: { fw: Fieldwork }) {
     <Card>
       <CardHeader
         title="Countries"
-        description="Incidence is completes ÷ (completes + terminates). Expected values come from the project's brief. Sending stops by itself once a country has its completes."
+        description="Qualify is completes ÷ (completes + terminates). Expected values come from the project's brief. Sending stops by itself once a country has its completes."
       />
       <CardBody>
         <Table
@@ -90,7 +90,7 @@ function CountriesCard({ fw }: { fw: Fieldwork }) {
               <Th right>Completes</Th>
               <Th>Progress</Th>
               <Th right>Remaining</Th>
-              <Th right>Incidence</Th>
+              <Th right>Qualify</Th>
               <Th right>Median minutes</Th>
               <Th right>Terminates</Th>
               <Th right>Quota full</Th>

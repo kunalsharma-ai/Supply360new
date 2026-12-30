@@ -158,7 +158,17 @@ export const ACTION_LABELS: Record<LifecycleAction, string> = {
 /** "16 Jan 2027": written out, because 3/4 is a different day in different countries. */
 export const fmtDate = (iso: string | null) =>
   iso ? new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '—';
-export const fmtTime = (iso: string | null) => (iso ? new Date(iso).toLocaleString() : '—');
+/** "16 Jan 2027, 14:05", in the reader's own time. */
+export const fmtTime = (iso: string | null) =>
+  iso
+    ? new Date(iso).toLocaleString('en-GB', {
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+      })
+    : '—';
 
 /** "5 min ago", "3 h ago", "2 days ago"; "in 4 h" for a time ahead. */
 export function fmtAgo(iso: string | null, now = Date.now()): string {

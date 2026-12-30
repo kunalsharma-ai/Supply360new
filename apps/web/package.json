@@ -12,6 +12,7 @@
     "e2e": "node e2e/smoke.mjs"
   },
   "dependencies": {
+    "@fontsource-variable/plus-jakarta-sans": "6.0.1",
     "@s360/contracts": "workspace:*",
     "@tanstack/react-query": "5.108.4",
     "class-variance-authority": "0.7.1",

@@ -46,8 +46,8 @@ export function RemindersView() {
   return (
     <>
       <PageHeader
-        title="Automatic Reminder Engine"
-        description="Reminders go only to people who were invited and have not clicked. A click cancels every pending reminder at once; each reminder rechecks consent, the project and quiet hours before it goes."
+        title="Reminders"
+        description="Mails to people who were invited and have not opened the survey. Opening it cancels their reminders."
       />
       <Card>
         <CardHeader
@@ -131,8 +131,8 @@ export function ScheduleView() {
   return (
     <>
       <PageHeader
-        title="Scheduling Engine"
-        description="What is due to go out and when. The scheduler sends approved batches at their time, holds them in quiet hours or when the daily maximum is reached, and tries again by itself."
+        title="Schedule"
+        description="What goes out next and when. Approved batches leave by themselves, outside quiet hours."
       />
       <div className="space-y-4">
         <Card>
@@ -215,7 +215,7 @@ export function RouterView() {
   return (
     <>
       <PageHeader
-        title="Survey Router"
+        title="Survey links"
         description="Every participation link points here. The token in it is opaque and signed; people go to the entry link a person approved for their market, with the token as the survey's [UID]. Link scanners and mail gateways are counted apart and never as clicks."
       />
       <Card>

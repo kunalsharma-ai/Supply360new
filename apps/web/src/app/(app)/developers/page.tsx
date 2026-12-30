@@ -37,7 +37,7 @@ export default function DevelopersPage() {
   return (
     <>
       <PageHeader
-        title="API and Webhook Management"
+        title="API and webhooks"
         description={
           <>
             Every signed webhook SampTrek and SampCode delivered, kept once per event id. Duplicates are counted, not
@@ -79,7 +79,7 @@ export default function DevelopersPage() {
                   <tr key={e.id}>
                     <td className="px-5 py-3">
                       <p className="font-mono text-xs font-medium">{e.eventType}</p>
-                      <p className="font-mono text-[11px] text-muted">{e.eventId}</p>
+                      <p className="font-mono text-xs text-muted">{e.eventId}</p>
                     </td>
                     <td className="px-3 py-3">
                       <Badge tone={TONE[e.status]}>{e.status}</Badge>

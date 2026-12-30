@@ -201,7 +201,7 @@ export function FilterPill({
           >
             <IconTile {...attributeLook(filter.key)} size="sm" />
             <span className="min-w-0">
-              <span className="block truncate text-[11px] leading-tight text-muted">{label}</span>
+              <span className="block truncate text-xs leading-tight text-muted">{label}</span>
               <span
                 className={cn('block max-w-56 truncate text-sm leading-tight font-semibold', problem && 'text-warning')}
               >
@@ -370,7 +370,7 @@ export function CountryPicker({ value, onChange }: { value: string[]; onChange: 
         >
           <span
             aria-hidden
-            className="grid h-7 min-w-7 place-items-center rounded-full bg-accent/10 px-1 text-[11px] font-bold text-accent"
+            className="grid h-7 min-w-7 place-items-center rounded-full bg-accent/10 px-1 text-xs font-bold text-accent"
           >
             {c}
           </span>
@@ -424,7 +424,7 @@ export function CountryPicker({ value, onChange }: { value: string[]; onChange: 
                   {on ? (
                     <Check className="size-3.5 w-5 shrink-0 text-accent" aria-hidden />
                   ) : (
-                    <span aria-hidden className="w-5 shrink-0 text-[11px] font-bold text-muted">
+                    <span aria-hidden className="w-5 shrink-0 text-xs font-bold text-muted">
                       {c.code}
                     </span>
                   )}

@@ -5,6 +5,7 @@ import { ChevronRight, Save } from 'lucide-react';
 import Link from 'next/link';
 import type { FormEvent } from 'react';
 import { toast } from 'sonner';
+import { FunSwitch } from '@/components/fun/fun-switch';
 import { PageHeader } from '@/components/page-header';
 import { useTheme } from '@/components/providers';
 import { useCan, useSession } from '@/components/session';
@@ -21,9 +22,21 @@ import { cn } from '@/lib/cn';
 const ZONES = typeof Intl.supportedValuesOf === 'function' ? Intl.supportedValuesOf('timeZone') : ['UTC'];
 
 const SETUP = [
-  { title: 'Connections', keys: ['samptrek', 'sampcode', 'madp', 'sampintel'] },
-  { title: 'Links and API', keys: ['redirects', 'router', 'api'] },
-  { title: 'People and safety', keys: ['users', 'security', 'audit', 'super-admin'] },
+  {
+    title: 'Connections',
+    text: 'Do these first. Each one is set up once.',
+    keys: ['samptrek', 'sampcode', 'madp', 'sampintel'],
+  },
+  {
+    title: 'Links and API',
+    text: 'Works by itself. Look here when a link misbehaves.',
+    keys: ['redirects', 'router', 'api'],
+  },
+  {
+    title: 'People and safety',
+    text: 'Who can sign in, and what was changed.',
+    keys: ['users', 'security', 'audit', 'super-admin'],
+  },
 ];
 
 /** The setup pages, which nobody needs every day. */
@@ -38,16 +51,24 @@ function SetupLinks() {
         if (!mods.length) return null;
         return (
           <Card key={g.title}>
-            <CardHeader title={g.title} />
+            <CardHeader title={g.title} description={g.text} />
             <ul className="space-y-1 p-3">
               {mods.map((m) => (
                 <li key={m.key}>
                   <Link
                     href={m.href}
-                    className="group flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium hover:bg-surface-2"
+                    className="group flex items-center gap-3.5 rounded-xl px-3 py-3 hover:bg-surface-2"
                   >
-                    <ModuleIcon k={m.key} className="size-4 shrink-0 text-accent" />
-                    <span className="min-w-0 flex-1">{m.name}</span>
+                    <span
+                      aria-hidden
+                      className="grid size-10 shrink-0 place-items-center rounded-xl bg-accent/10 text-accent"
+                    >
+                      <ModuleIcon k={m.key} className="size-5" />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-base font-semibold">{m.name}</span>
+                      <span className="block text-sm text-muted">{m.summary}</span>
+                    </span>
                     {!m.ready && <span className="text-xs font-normal text-muted">Not connected yet</span>}
                     <ChevronRight className="size-4 shrink-0 text-muted group-hover:text-text" aria-hidden />
                   </Link>
@@ -64,7 +85,7 @@ function SetupLinks() {
 export default function SettingsPage() {
   const can = useCan('settings.read');
   const canManage = useCan('settings.manage');
-  const { theme, setTheme } = useTheme();
+  const { theme, setTheme, motion, setMotion } = useTheme();
   const qc = useQueryClient();
   const q = useQuery({
     queryKey: ['settings'],
@@ -95,7 +116,7 @@ export default function SettingsPage() {
 
   return (
     <>
-      <PageHeader title="Settings" description="Connections, people and safety, and the defaults of this workspace." />
+      <PageHeader title="Settings" description="Connect your tools, add people, and choose how it looks." />
       <SetupLinks />
       <div className="grid gap-6 xl:grid-cols-3">
         <Card className="xl:col-span-2">
@@ -146,8 +167,8 @@ export default function SettingsPage() {
                       </Select>
                     </div>
                     <div>
-                      <Label htmlFor="execMode">Default execution mode</Label>
-                      <Input id="execMode" value="Manual (until automation is configured)" readOnly aria-readonly />
+                      <Label htmlFor="execMode">Who sends invitations at first</Label>
+                      <Input id="execMode" value="A person, until automation is set up" readOnly aria-readonly />
                     </div>
                     {canManage && (
                       <div className="flex justify-end sm:col-span-2">
@@ -163,9 +184,10 @@ export default function SettingsPage() {
             )
           )}
         </Card>
-        <Card>
-          <CardHeader title="Your theme" description="Saved on this device" />
+        <Card id="look" className="scroll-mt-24">
+          <CardHeader title="Colours and motion" description="Only for you, on this device" />
           <CardBody className="grid gap-2">
+            <FunSwitch className="mb-2" checked={motion} onCheckedChange={setMotion} label="Motion effects" />
             {THEMES.map((t) => (
               <button
                 key={t.id}

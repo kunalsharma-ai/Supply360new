@@ -116,7 +116,7 @@ export function AllocationView({ projectId: id }: { projectId: string }) {
                       value={caps[c.id] ?? 0}
                       onChange={(e) => setCaps({ ...caps, [c.id]: Number(e.target.value) })}
                     />
-                    {!c.inviteCap && <p className="mt-1 text-[11px] text-muted">suggested {fmtN(c.suggestedCap)}</p>}
+                    {!c.inviteCap && <p className="mt-1 text-xs text-muted">suggested {fmtN(c.suggestedCap)}</p>}
                   </td>
                   <td className="py-2 pl-3 text-right tabular-nums">{fmtN(c.held)}</td>
                 </tr>

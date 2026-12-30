@@ -147,7 +147,7 @@ export function CopilotPanel({ compact = false }: { compact?: boolean }) {
                   <summary className="cursor-pointer">Why and how</summary>
                   <p className="mt-1">{x.rationale}</p>
                   {x.query && Object.keys(x.query).length > 0 && (
-                    <pre className="mt-1 overflow-x-auto rounded bg-surface-3 p-2 font-mono text-[11px]">
+                    <pre className="mt-1 overflow-x-auto rounded bg-surface-3 p-2 font-mono text-xs">
                       {JSON.stringify(x.query, null, 2)}
                     </pre>
                   )}
@@ -164,7 +164,7 @@ export function CopilotPanel({ compact = false }: { compact?: boolean }) {
               key={e}
               type="button"
               onClick={() => setPrompt(e)}
-              className="rounded-full border border-border px-2.5 py-1 text-[11px] text-muted hover:bg-surface-2 hover:text-text"
+              className="rounded-full border border-border px-2.5 py-1 text-xs text-muted hover:bg-surface-2 hover:text-text"
             >
               {e}
             </button>

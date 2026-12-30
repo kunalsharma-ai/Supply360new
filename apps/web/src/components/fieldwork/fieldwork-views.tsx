@@ -88,8 +88,8 @@ export function Funnel({ fw }: { fw: Fieldwork }) {
         value={fmtN(t.complete)}
         hint={`${fmtN(t.approved)} approved · ${fmtN(t.pendingApproval)} pending`}
       />
-      <Stat label="Incidence" value={pct(t.incidence)} hint="Completes ÷ (completes + terminates)" />
-      <Stat label="Median LOI" value={mins(fw.loi.median)} hint={`${fmtN(fw.loi.n)} completes with a start time`} />
+      <Stat label="Qualify" value={pct(t.incidence)} hint="Completes ÷ (completes + terminates)" />
+      <Stat label="Usual length" value={mins(fw.loi.median)} hint={`${fmtN(fw.loi.n)} completes with a start time`} />
     </dl>
   );
 }
@@ -103,8 +103,8 @@ export function LiveView() {
   return (
     <>
       <PageHeader
-        title="Live Fieldwork Monitoring"
-        description="Progress from verified sources only: signed callbacks and response lists of SampTrek and SampCode. Refreshes every 15 seconds."
+        title="Live fieldwork"
+        description="How the running projects are doing. It refreshes by itself every 15 seconds."
       />
       <Card>
         <CardHeader title="All projects" description="Supply360's own completes against its vendor target." />
@@ -124,7 +124,7 @@ export function LiveView() {
                   <Th right>Started</Th>
                   <Th right>Completes</Th>
                   <Th>Progress</Th>
-                  <Th right>Incidence</Th>
+                  <Th right>Qualify</Th>
                 </>
               }
             >
@@ -171,7 +171,7 @@ export function CellsCard({ fw }: { fw: Fieldwork }) {
               <Th right>Completes</Th>
               <Th>Progress</Th>
               <Th right>Terminates</Th>
-              <Th right>Incidence</Th>
+              <Th right>Qualify</Th>
               <Th>State</Th>
             </>
           }
@@ -252,7 +252,7 @@ function Simulator({ projectId }: { projectId: string }) {
       <CardHeader
         title={
           <span className="flex items-center gap-2">
-            Play a respondent <Badge tone="demo">FIXTURE</Badge>
+            Play a respondent <Badge tone="demo">Demo data</Badge>
           </span>
         }
         description="Opens the person's link through the real survey router if they have not, then sends a signed S2S callback exactly as SampTrek would, so you can watch Supply360 react."
@@ -289,7 +289,7 @@ function Simulator({ projectId }: { projectId: string }) {
               </Select>
             </div>
             <div>
-              <Label htmlFor="sim-loi">LOI (minutes)</Label>
+              <Label htmlFor="sim-loi">Survey length (minutes)</Label>
               <Input
                 id="sim-loi"
                 type="number"

@@ -3,6 +3,7 @@ import { supplyCode } from '@s360/contracts';
 import Link from 'next/link';
 import { cn } from '@/lib/cn';
 import { countryName, fmtDate, fmtRange, nextStep, plain, type ProjectSummary } from '@/lib/ingestion';
+import { TopicTile } from './topic-tile';
 import { Progress, ROW_LINK, RowAction, StatusPill, TH } from './parts';
 
 const STEP = { launch: 'Launch', resume: 'Resume', open: 'Open' } as const;
@@ -21,9 +22,9 @@ export function ProjectTable({ items }: { items: ProjectSummary[] }) {
             <th className={cn(TH, 'hidden w-44 @3xl:table-cell')}>Who and where</th>
             <th className={cn(TH, 'hidden w-36 @6xl:table-cell')}>Survey</th>
             <th className={cn(TH, 'hidden w-40 @xl:table-cell')}>Completes</th>
-            <th className={cn(TH, 'hidden w-28 @4xl:table-cell')}>Ends</th>
+            <th className={cn(TH, 'hidden w-32 @4xl:table-cell')}>Ends</th>
             <th className={cn(TH, 'w-36')}>Status</th>
-            <th className={cn(TH, 'hidden w-28 pr-5 @2xl:table-cell')}>
+            <th className={cn(TH, 'hidden w-32 pr-5 @2xl:table-cell')}>
               <span className="sr-only">Next step</span>
             </th>
           </tr>
@@ -35,12 +36,13 @@ export function ProjectTable({ items }: { items: ProjectSummary[] }) {
             const where = (p.markets ?? []).map(countryName).join(', ');
             return (
               <tr key={p.id} data-testid="project-row" className="relative transition-colors hover:bg-surface-2">
-                <td className="py-3.5 pr-3 pl-5">
+                <td className="py-4 pr-3 pl-5">
                   <div className="flex items-center gap-3">
+                    <TopicTile name={p.name} className="hidden @md:grid" />
                     <div className="min-w-0">
                       <Link
                         href={`/projects/${p.id}`}
-                        className={cn('line-clamp-2 leading-snug font-semibold break-words', ROW_LINK)}
+                        className={cn('line-clamp-2 text-base leading-snug font-semibold break-words', ROW_LINK)}
                       >
                         {p.name}
                       </Link>
@@ -50,7 +52,7 @@ export function ProjectTable({ items }: { items: ProjectSummary[] }) {
                     </div>
                   </div>
                 </td>
-                <td className="hidden px-3 py-3.5 @3xl:table-cell">
+                <td className="hidden px-3 py-4 @3xl:table-cell">
                   <p className="truncate" title={who}>
                     {who}
                   </p>
@@ -58,19 +60,19 @@ export function ProjectTable({ items }: { items: ProjectSummary[] }) {
                     {where || '—'}
                   </p>
                 </td>
-                <td className="hidden px-3 py-3.5 text-xs text-muted tabular-nums @6xl:table-cell">
+                <td className="hidden px-3 py-4 text-sm text-muted tabular-nums @6xl:table-cell">
                   {fmtRange(p.loiMinutes, ' min')}
                   <br />
                   {fmtRange(p.irPercent, '%')} qualify
                 </td>
-                <td className="hidden px-3 py-3.5 @xl:table-cell">
+                <td className="hidden px-3 py-4 @xl:table-cell">
                   <Progress done={p.vendorCompletes ?? 0} target={p.vendorTarget ?? 0} />
                 </td>
-                <td className="hidden px-3 py-3.5 text-muted tabular-nums @4xl:table-cell">{fmtDate(p.fieldEndAt)}</td>
-                <td className="px-3 py-3.5">
+                <td className="hidden px-3 py-4 text-muted tabular-nums @4xl:table-cell">{fmtDate(p.fieldEndAt)}</td>
+                <td className="px-3 py-4">
                   <StatusPill p={p} />
                 </td>
-                <td className="hidden py-3.5 pr-5 pl-3 text-right @2xl:table-cell">
+                <td className="hidden py-4 pr-5 pl-3 text-right @2xl:table-cell">
                   <RowAction strong={step !== 'open'}>{STEP[step]}</RowAction>
                 </td>
               </tr>

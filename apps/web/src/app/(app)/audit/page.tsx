@@ -6,6 +6,7 @@ import { useCan } from '@/components/session';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Empty, ErrorState, Loading, NoPermission } from '@/components/ui/states';
+import { fmtTime } from '@/lib/ingestion';
 import { api } from '@/lib/api';
 
 type Page = { items: AuditEvent[]; nextCursor: string | null };
@@ -25,8 +26,8 @@ export default function AuditPage() {
   return (
     <>
       <PageHeader
-        title="Activity and audit log"
-        description="Append-only. The application can add entries but cannot change or delete them; the database enforces this."
+        title="Activity log"
+        description="Every change, with who made it and when. Nobody can edit or delete an entry."
       />
       <Card>
         {q.isLoading ? (
@@ -50,9 +51,7 @@ export default function AuditPage() {
               <tbody className="divide-y divide-border">
                 {rows.map((e) => (
                   <tr key={e.id} className="align-top hover:bg-surface-2/60">
-                    <td className="px-5 py-2.5 text-xs whitespace-nowrap text-muted tabular-nums">
-                      {new Date(e.at).toLocaleString()}
-                    </td>
+                    <td className="px-5 py-2.5 text-xs whitespace-nowrap text-muted tabular-nums">{fmtTime(e.at)}</td>
                     <td className="px-3 py-2.5 font-mono text-xs">{e.action}</td>
                     <td className="px-3 py-2.5 text-xs">{e.actorEmail ?? 'system'}</td>
                     <td className="px-3 py-2.5 text-xs text-muted">

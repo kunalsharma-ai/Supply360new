@@ -105,7 +105,7 @@ await page.fill('#code', new TOTP({ secret: Secret.fromBase32(secret), period: 3
 await page.click('button[type=submit]');
 await page.waitForURL(`${BASE}/users`);
 check('MFA completes and returns to the page asked for', page.url().endsWith('/users'));
-await page.getByRole('heading', { name: 'Users and roles' }).waitFor();
+await page.getByRole('heading', { name: 'People and roles' }).waitFor();
 await page.locator('tbody tr').first().waitFor();
 check('users page lists the DEMO accounts', (await page.locator('tbody tr').count()) >= 11);
 await axe('users');
@@ -113,28 +113,40 @@ await shot('04-users');
 
 // 4. Command centre, honest empty states
 await page.goto(`${BASE}/`);
-await page.getByText('Integration health').waitFor();
-await page.getByText('PRX10001').first().waitFor();
-check('command centre lists the imported FIXTURE projects', (await page.getByText(/PRX\d+-S360/).count()) >= 3);
+const home = page.getByRole('main');
+await home.getByRole('heading', { name: 'Connections' }).waitFor();
+const attention = page.getByRole('region', { name: /What to do next/ });
+await attention.getByText('PRX10001-S360').waitFor();
+check('home says what to do next', (await attention.getByText('not launched here yet').count()) >= 1);
 check(
-  'Adventure Park is the default theme',
+  'the first thing to do is one press away',
+  (await home.getByRole('link', { name: /^Launch / }).getAttribute('href')).startsWith('/projects/'),
+);
+await page.getByRole('region', { name: 'Latest updates' }).getByText('New project from SampTrek').first().waitFor();
+const guide = page.getByTestId('setup-guide');
+check(
+  'the setup guide does not count demo data as set up',
+  (await guide.getByText('Demo data only').count()) === 2 && (await guide.getByText('1 of 4 done').isVisible()),
+);
+check(
+  'Bright is the default theme',
   (await page.evaluate(() => document.documentElement.dataset.theme)) === 'adventure',
 );
-await page.getByRole('tab', { name: /Recent activity/ }).click();
-check('dashboard tabs switch by click', await page.getByRole('tabpanel').getByText('From the audit log').isVisible());
-await page.getByRole('switch', { name: 'Motion effects' }).click();
+await page.getByRole('button', { name: 'How it works' }).click();
 check(
-  'motion toggle turns effects off',
-  (await page.evaluate(() => document.documentElement.dataset.motion)) === 'off',
+  'the four steps are explained on every page',
+  (await page.getByRole('dialog').getByRole('listitem').count()) === 4,
 );
-await page.getByRole('switch', { name: 'Motion effects' }).click();
-await page.getByRole('tab', { name: /Projects/ }).click();
-await axe('command centre');
+await axe('how it works');
+await shot('03b-how-it-works');
+await page.keyboard.press('Escape');
+await page.getByRole('dialog').waitFor({ state: 'detached' });
+await axe('home');
 await shot('03-command-centre');
 
 // 5. Command palette with keyboard
 await page.keyboard.press('Control+k');
-await page.getByPlaceholder('Search modules, settings and commands…').fill('audit');
+await page.getByPlaceholder('Where do you want to go?').fill('audit');
 await page.keyboard.press('Enter');
 await page.waitForURL(`${BASE}/audit`);
 check('⌘K palette navigates by keyboard', page.url().endsWith('/audit'));
@@ -165,9 +177,15 @@ check(
   (await page.getByRole('main').getByRole('listitem').getByRole('link').count()) === 10 &&
     (await page
       .getByRole('main')
-      .getByRole('link', { name: /SampCode Integration/ })
+      .getByRole('link', { name: /SampCode/ })
       .isVisible()),
 );
+await page.getByRole('switch', { name: 'Motion effects' }).click();
+check(
+  'motion toggle turns effects off',
+  (await page.evaluate(() => document.documentElement.dataset.motion)) === 'off',
+);
+await page.getByRole('switch', { name: 'Motion effects' }).click();
 await axe('settings');
 await shot('06-settings');
 await page.goto(`${BASE}/security`);
@@ -215,9 +233,6 @@ const fitsEverywhere = async (what) => {
   if (bad.length) console.log(bad.join('\n'));
   check(`${what} fits every screen width with no overlap`, bad.length === 0);
 };
-const attention = page.getByRole('region', { name: /Needs your attention/ });
-await page.getByRole('region', { name: 'Latest updates' }).getByText('New project from SampTrek').first().waitFor();
-check('the centre says what to do next', (await attention.getByText('not launched here yet').count()) >= 1);
 await fitsEverywhere('project centre');
 await axe('project centre');
 await shot('11-projects');
@@ -416,7 +431,10 @@ await axe('launch dialog');
 await shot('12a-launch-dialog');
 await page.getByRole('button', { name: 'Launch now' }).click();
 await page.getByRole('heading', { name: 'Invite people' }).waitFor();
-check('links pasted and launched in one step', await page.getByText('Sending allowed').isVisible());
+check(
+  'links pasted and launched in one step',
+  await page.getByRole('main').getByText('Live', { exact: true }).first().isVisible(),
+);
 await page.mouse.move(5, 5);
 await page.locator('[data-sonner-toast]').first().waitFor({ state: 'detached', timeout: 15000 });
 await axe('project detail');
@@ -465,7 +483,7 @@ await shot('12e-sending-running');
 // 7d. Phase 4: execution policy, a batch through MADP (FIXTURE delivery), router, reminders, schedule, kill switch
 const pid = projectUrl.split('/').pop();
 await page.goto(`${BASE}/automation?project=${pid}`);
-await page.getByRole('heading', { name: 'Mode and limits' }).waitFor();
+await page.getByRole('heading', { name: 'How invitations go out' }).waitFor();
 check('no limit is filled in until a person sets it', (await page.inputValue('#p-batch')) === '');
 for (const [sel, v] of [
   ['#p-batch', '10'],
@@ -484,7 +502,7 @@ for (const [sel, v] of [
 ])
   await page.fill(sel, v);
 await page.getByRole('checkbox', { name: 'Turn2Opinion' }).check();
-await page.getByRole('button', { name: 'Save policy' }).click();
+await page.getByRole('button', { name: 'Save', exact: true }).click();
 await page.getByText('Policy saved as version 1').waitFor();
 await page.mouse.move(5, 5); // a hovered toast never times out
 await page.locator('[data-sonner-toast]').first().waitFor({ state: 'detached', timeout: 15000 });
@@ -716,7 +734,7 @@ await shot('16-redirects');
 
 // Module 26: SampIntel AI link, FIXTURE summary shown beside human sample, never added to it
 await page.goto(`${BASE}/integrations/sampintel`);
-await page.getByRole('heading', { name: 'SampIntel AI Integration' }).waitFor();
+await page.getByRole('heading', { name: 'SampIntel AI', exact: true }).waitFor();
 await page.getByRole('button', { name: 'Save link' }).click();
 await page.getByText('SampIntel link saved').waitFor();
 await page.getByRole('button', { name: 'Check' }).click();
@@ -736,14 +754,14 @@ await card.getByText('Synthetic sessions').waitFor();
 check(
   'the project page shows the synthetic QA card, labelled and separate',
   (await card.getByText('Never counted as human sample', { exact: false }).count()) >= 1 &&
-    (await card.getByText('FIXTURE').count()) >= 1,
+    (await card.getByText('Demo data').count()) >= 1,
 );
 await card.scrollIntoViewIfNeeded();
 await shot('39-project-synthetic-qa');
 
 // Phase 7: delivery and audience intelligence, Copilot, reports
 await page.goto(`${BASE}/intelligence/delivery`);
-await page.getByRole('heading', { name: 'AI Delivery Intelligence' }).waitFor();
+await page.getByRole('heading', { name: 'Forecast' }).waitFor();
 await page.locator('[data-testid=delivery-row]').first().waitFor();
 await page
   .locator('[data-testid=delivery-row]', { hasText: 'PRX10001' })
@@ -760,7 +778,7 @@ await page.locator('[data-testid=delivery-row]').first().waitFor();
 await axe('delivery intelligence');
 await shot('40-delivery');
 await page.goto(`${BASE}/intelligence/audience`);
-await page.getByRole('heading', { name: 'AI Audience Intelligence' }).waitFor();
+await page.getByRole('heading', { name: 'Panel performance' }).waitFor();
 await page.locator('[data-testid=perf-row]').first().waitFor();
 check(
   'audience intelligence lists panels with denominators',
@@ -770,7 +788,7 @@ await axe('audience intelligence');
 await shot('41-audience-intel');
 
 await page.goto(`${BASE}/copilot`);
-await page.getByRole('heading', { name: 'AI Supply Copilot' }).waitFor();
+await page.getByRole('heading', { name: 'Copilot', exact: true }).waitFor();
 const askCopilot = async (q) => {
   const n = await page.locator('[data-testid=copilot-turn]').count();
   await page.fill('#copilot-input', q);
@@ -796,7 +814,7 @@ await shot('43-copilot-drawer');
 await page.keyboard.press('Escape');
 
 await page.goto(`${BASE}/reports`);
-await page.getByRole('heading', { name: 'Reports and Analytics' }).waitFor();
+await page.getByRole('heading', { name: 'Reports' }).waitFor();
 await page.selectOption('#r-kind', 'quotas');
 await page.selectOption('#r-format', 'csv');
 await page.getByRole('button', { name: 'Export' }).click();
@@ -817,11 +835,13 @@ await shot('44-reports');
 
 // Time savers: copy setup and templates, email and chat alerts, the Copilot with your own AI
 await page.goto(projectUrl);
-await page.getByRole('toolbar').getByRole('button', { name: 'Save as template' }).click();
+await page.getByRole('toolbar').getByRole('button', { name: 'More' }).click();
+await page.getByRole('menuitem', { name: 'Save as template' }).click();
 await page.fill('#tpl-name', 'E2E wave template');
 await page.getByRole('dialog').getByRole('button', { name: 'Save template' }).click();
 await page.getByRole('dialog').waitFor({ state: 'hidden' });
-await page.getByRole('toolbar').getByRole('button', { name: 'Copy setup' }).click();
+await page.getByRole('toolbar').getByRole('button', { name: 'More' }).click();
+await page.getByRole('menuitem', { name: 'Copy setup' }).click();
 const tplOption = page.locator('#setup-source option', { hasText: 'E2E wave template' });
 await tplOption.waitFor({ state: 'attached' });
 check('a saved template is offered when copying setup', (await tplOption.count()) === 1);
@@ -865,14 +885,14 @@ await aiCard.scrollIntoViewIfNeeded();
 await shot('47-copilot-ai');
 
 await page.goto(`${BASE}/integrations/sampcode`);
-await page.getByText('No SampCode connection yet').waitFor();
+await page.getByText('Connect SampCode in three steps').waitFor();
 await page.getByRole('button', { name: 'Add connection' }).click();
 await page.getByLabel('SampCode API key').fill('not-a-key');
 check(
   'SampCode takes only its own kind of key',
   await page.getByLabel('SampCode API key').evaluate((i) => i.validity.patternMismatch),
 );
-await page.getByText('FIXTURE (sample data)').click();
+await page.getByText('Demo data (made up)').click();
 await axe('SampCode connection window');
 await page.getByRole('dialog').getByRole('button', { name: 'Add connection' }).click();
 const sampCode = page.getByTestId('sampcode-connection');
@@ -930,7 +950,7 @@ await done.close();
 for (const [i, t] of ['arctic', 'violet', 'emerald', 'midnight', 'glass', 'adventure'].entries()) {
   await page.evaluate((id) => localStorage.setItem('s360-theme', id), t);
   await page.goto(`${BASE}/`);
-  await page.getByText('Integration health').waitFor();
+  await page.getByRole('heading', { name: 'Connections' }).waitFor();
   check(`theme ${t} applies`, (await page.evaluate(() => document.documentElement.dataset.theme)) === t);
   if (t !== 'glass') await axe(`command centre (${t})`);
   await shot(`09-theme-${i + 1}-${t}`);
@@ -942,17 +962,32 @@ await page.goto(`${BASE}/`);
 await page.getByRole('button', { name: 'Open navigation' }).click();
 await page.getByRole('dialog').getByRole('link', { name: 'Settings' }).click();
 await page.waitForURL(`${BASE}/settings`);
-await page.getByRole('link', { name: 'User and Role Management' }).click();
+await page.getByRole('link', { name: /People and roles/ }).click();
 await page.waitForURL(`${BASE}/users`);
 check('mobile navigation works', true);
 const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
 check('no horizontal page scroll at phone width', !overflow);
 await page.goto(`${BASE}/`);
-await page.getByText('Integration health').waitFor();
+await page.getByRole('heading', { name: 'Connections' }).waitFor();
 await shot('10-mobile');
 
-// 10. Sign out
+// 10. The other main pages at every width, then sign out
 await page.setViewportSize({ width: 1440, height: 900 });
+for (const [what, path] of [
+  ['home', '/'],
+  ['settings', '/settings'],
+  ['automation', `/automation?project=${pid}`],
+  ['find people', '/audience/finder'],
+  ['reports', '/reports'],
+  ['people and roles', '/users'],
+  ['SampTrek page', '/integrations/samptrek'],
+  ['project people', `/projects/${pid}/audience`],
+  ['project results', `/projects/${pid}/results`],
+]) {
+  await page.goto(`${BASE}${path}`);
+  await page.waitForLoadState('networkidle');
+  await fitsEverywhere(what);
+}
 await page.getByRole('button', { name: 'Account menu' }).click();
 await page.getByRole('menuitem', { name: 'Sign out' }).click();
 await page.waitForURL(/\/login/);

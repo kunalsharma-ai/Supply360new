@@ -4,17 +4,19 @@ import type { ButtonHTMLAttributes } from 'react';
 import { cn } from '@/lib/cn';
 
 const button = cva(
-  'inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg text-sm font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0',
+  'inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-xl text-sm font-semibold transition-[background-color,border-color,color,transform] active:translate-y-px disabled:pointer-events-none disabled:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0',
   {
     variants: {
       variant: {
         primary: 'bg-accent text-accent-contrast hover:bg-accent-strong shadow-glow',
-        secondary: 'bg-surface-2 text-text border border-border hover:bg-surface-3',
-        ghost: 'text-muted hover:text-text hover:bg-surface-2',
-        danger: 'bg-danger/15 text-danger border border-danger/30 hover:bg-danger/25',
+        secondary: 'border border-border bg-surface text-text hover:border-accent/50 hover:bg-surface-2',
+        /** The quieter of two buttons. It keeps its outline, so it never reads as plain text. */
+        ghost: 'border border-border text-muted hover:text-text hover:bg-surface-2',
+        danger: 'bg-danger/10 text-danger border border-danger/30 hover:bg-danger/20',
       },
-      size: { sm: 'h-8 px-3', md: 'h-9 px-4', lg: 'h-11 px-5 text-base', icon: 'size-9' },
+      size: { sm: 'h-9 px-3.5', md: 'h-10 px-4', lg: 'h-12 px-6 text-base', icon: 'size-10 [&_svg]:size-5' },
     },
+    compoundVariants: [{ variant: 'ghost', size: 'icon', className: 'border-transparent' }],
     defaultVariants: { variant: 'secondary', size: 'md' },
   },
 );

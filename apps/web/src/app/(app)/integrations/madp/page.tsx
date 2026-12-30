@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Activity, Plus, Power } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { toast } from 'sonner';
+import { ConnectSteps } from '@/components/setup/connect-steps';
 import { PageHeader } from '@/components/page-header';
 import { useCan } from '@/components/session';
 import { Badge } from '@/components/ui/badge';
@@ -10,7 +11,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardBody, CardHeader } from '@/components/ui/card';
 import { Dialog } from '@/components/ui/dialog';
 import { Input, Label } from '@/components/ui/input';
-import { Empty, ErrorState, Loading, NoPermission } from '@/components/ui/states';
+import { ErrorState, Loading, NoPermission } from '@/components/ui/states';
 import { api, ApiError } from '@/lib/api';
 import { fmtN, type AudienceConnection } from '@/lib/audience';
 import { fmtTime } from '@/lib/ingestion';
@@ -71,10 +72,11 @@ export default function MadpPage() {
   return (
     <>
       <PageHeader
-        title="MADP Integration"
-        description="Supply360 asks MADP for counts, eligible people and reservations with signed requests. It receives pseudonymous references only: no names, e-mail addresses, answers or health data."
+        title="MADP"
+        description="Where the people come from. Supply360 gets only codes: no names, e-mail addresses, answers or health data."
         actions={
-          canManage && (
+          canManage &&
+          !!list.data?.items.length && (
             <Button variant="primary" onClick={() => setAdding(true)}>
               <Plus /> Add connection
             </Button>
@@ -87,10 +89,24 @@ export default function MadpPage() {
         <ErrorState error={list.error} />
       ) : !list.data?.items.length ? (
         <Card>
-          <Empty title="No MADP connection yet">
-            Start in FIXTURE mode to use a labelled DEMO population. Switch to LIVE once MADP issues Supply360 a service
-            client with attributes.read, audience.counts, audience.match and reservations.write.
-          </Empty>
+          <ConnectSteps
+            title="Connect MADP in three steps"
+            steps={[
+              'In MADP, make a service client for Supply360. It needs attributes.read, audience.counts, audience.match, reservations.write and invitations.send.',
+              "Press Add connection, choose LIVE, and paste MADP's address, the client id and its secret.",
+              'Press Check on the new connection. When MADP answers, Supply360 can find people.',
+            ]}
+            action={
+              canManage && (
+                <>
+                  <Button variant="primary" size="lg" onClick={() => setAdding(true)}>
+                    <Plus /> Add connection
+                  </Button>
+                  <p className="text-sm text-muted">Only looking around? Choose demo data in the window.</p>
+                </>
+              )
+            }
+          />
         </Card>
       ) : (
         <div className="space-y-6">
@@ -100,7 +116,7 @@ export default function MadpPage() {
                 title={
                   <span className="flex flex-wrap items-center gap-2">
                     {c.name}
-                    {c.mode === 'fixture' ? <Badge tone="demo">FIXTURE</Badge> : <Badge tone="accent">LIVE</Badge>}
+                    {c.mode === 'fixture' ? <Badge tone="demo">Demo data</Badge> : <Badge tone="accent">LIVE</Badge>}
                     {c.id === list.data.activeId && <Badge tone="success">In use</Badge>}
                     {!c.enabled && <Badge tone="danger">Off</Badge>}
                   </span>
@@ -205,7 +221,7 @@ export default function MadpPage() {
                   onChange={() => setMode(m)}
                   className="accent-[var(--accent)]"
                 />
-                {m === 'fixture' ? 'FIXTURE (DEMO people)' : 'LIVE (real MADP)'}
+                {m === 'fixture' ? 'Demo data (made up)' : 'LIVE (real MADP)'}
               </label>
             ))}
           </fieldset>

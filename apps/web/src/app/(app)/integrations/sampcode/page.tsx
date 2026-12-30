@@ -17,6 +17,7 @@ import Link from 'next/link';
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import { SecretForm } from '@/components/integrations/secret-form';
+import { ConnectSteps } from '@/components/setup/connect-steps';
 import { PageHeader } from '@/components/page-header';
 import { useCan } from '@/components/session';
 import { Badge } from '@/components/ui/badge';
@@ -24,7 +25,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardBody, CardHeader } from '@/components/ui/card';
 import { Dialog } from '@/components/ui/dialog';
 import { Input, Label } from '@/components/ui/input';
-import { Empty, ErrorState, Loading, NoPermission } from '@/components/ui/states';
+import { ErrorState, Loading, NoPermission } from '@/components/ui/states';
 import { api, ApiError } from '@/lib/api';
 import { fmtTime, type Connection } from '@/lib/ingestion';
 
@@ -169,7 +170,7 @@ function SyncFacts({ c }: { c: Connection }) {
       {[...(r?.errors ?? []), ...(r?.notes ?? [])].map((n) => (
         <p
           key={n}
-          className="flex items-start gap-2 rounded-md border border-warning/30 bg-warning/10 px-3 py-2 text-sm text-warning"
+          className="flex items-start gap-2 rounded-md border border-amber-500/40 bg-amber-400/20 px-3 py-2 text-sm text-warning"
         >
           <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />{' '}
           <span className="min-w-0 break-words">{n}</span>
@@ -247,10 +248,11 @@ export default function SampCodePage() {
   return (
     <>
       <PageHeader
-        title="SampCode Integration"
-        description="Surveys that have Supply360 as a vendor in SampCode arrive as projects, next to SampTrek's, with their survey link already filled in. Supply360 never writes to SampCode."
+        title="SampCode"
+        description="Surveys that have Supply360 as a vendor in SampCode arrive as projects, with their link already filled in. Supply360 only reads: it never changes SampCode."
         actions={
-          canManage && (
+          canManage &&
+          !!list.data?.items.length && (
             <Button variant="primary" onClick={() => setAdding(true)}>
               <Plus /> Add connection
             </Button>
@@ -263,9 +265,24 @@ export default function SampCodePage() {
         <ErrorState error={list.error} />
       ) : !list.data?.items.length ? (
         <Card>
-          <Empty title="No SampCode connection yet">
-            You need SampCode&apos;s address and an API key from its Settings. Want to look first? Choose sample data.
-          </Empty>
+          <ConnectSteps
+            title="Connect SampCode in three steps"
+            steps={[
+              'In SampCode, open Settings, API keys, and make a key with the Viewer role.',
+              "Press Add connection, choose LIVE, and paste SampCode's address and the key.",
+              'Follow the two steps you then see here: add Supply360 as a vendor, and add the webhook.',
+            ]}
+            action={
+              canManage && (
+                <>
+                  <Button variant="primary" size="lg" onClick={() => setAdding(true)}>
+                    <Plus /> Add connection
+                  </Button>
+                  <p className="text-sm text-muted">Only looking around? Choose demo data in the window.</p>
+                </>
+              )
+            }
+          />
         </Card>
       ) : (
         <div className="space-y-6">
@@ -275,7 +292,7 @@ export default function SampCodePage() {
                 title={
                   <span className="flex flex-wrap items-center gap-2">
                     {c.name}
-                    {c.mode === 'fixture' ? <Badge tone="demo">FIXTURE</Badge> : <Badge tone="accent">LIVE</Badge>}
+                    {c.mode === 'fixture' ? <Badge tone="demo">Demo data</Badge> : <Badge tone="accent">LIVE</Badge>}
                     {!c.enabled && <Badge tone="danger">Off</Badge>}
                   </span>
                 }
@@ -350,7 +367,7 @@ export default function SampCodePage() {
                   onChange={() => setMode(m)}
                   className="accent-[var(--accent)]"
                 />
-                {m === 'fixture' ? 'FIXTURE (sample data)' : 'LIVE (real SampCode)'}
+                {m === 'fixture' ? 'Demo data (made up)' : 'LIVE (real SampCode)'}
               </label>
             ))}
           </fieldset>

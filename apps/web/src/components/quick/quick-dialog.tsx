@@ -83,7 +83,7 @@ export function QuickDialog({
       title={launch ? `Launch ${projectName}` : 'Set up the audience for me'}
       description={
         launch
-          ? 'Check who will be asked, then launch. Invitations go out only when you send them.'
+          ? 'Supply360 has picked the people. Check them and launch. Nobody is contacted yet.'
           : 'Chooses the audience, sets the limit and holds people for every open quota. Nobody is contacted.'
       }
     >
@@ -127,7 +127,7 @@ export function QuickDialog({
               {plan.data!.blockers.map((b) => (
                 <li
                   key={b}
-                  className="flex items-start gap-2 rounded-lg border border-warning/30 bg-warning/10 p-4 text-sm text-warning"
+                  className="flex items-start gap-2 rounded-lg border border-amber-500/40 bg-amber-400/20 p-4 text-sm text-warning"
                 >
                   <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden /> {b}
                 </li>
@@ -142,18 +142,16 @@ export function QuickDialog({
                 </li>
               )}
               {cells.map((c) => (
-                <li key={c.id} data-testid="plan-cell" className="rounded-lg border border-border p-4">
+                <li key={c.id} data-testid="plan-cell" className="rounded-2xl border border-border p-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <p className="text-sm font-semibold">
-                      {c.isMarketCell ? countryName(c.countryCode) : cellLabel(c)}
-                    </p>
+                    <p className="text-base font-bold">{c.isMarketCell ? countryName(c.countryCode) : cellLabel(c)}</p>
                     <Badge tone={c.chosen ? 'success' : 'accent'}>
                       {c.chosen ? 'Your choice' : 'Selected for you'}
                     </Badge>
                   </div>
                   <p className="mt-1 text-sm">{describeCriteria(c.criteria, attrs)}</p>
                   {c.basis && <p className="mt-0.5 text-xs text-muted">From the brief. {c.basis}</p>}
-                  <p className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted">
+                  <p className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted">
                     <span>
                       <Users className="mr-1 inline size-3.5" aria-hidden />
                       {c.available == null ? 'Not counted' : `${fmtN(c.available)} people on the panels`}

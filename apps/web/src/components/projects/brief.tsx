@@ -9,14 +9,14 @@ import { countryName, fmtDate, fmtRange, plain, rangeOf, sourceName, type Projec
 
 function Fact({ icon: Icon, label, children }: { icon: typeof Users; label: string; children: ReactNode }) {
   return (
-    <div className="relative min-h-9 pl-12">
+    <div className="relative min-h-11 pl-14">
       <dt className="text-xs text-muted">
-        <span className="absolute top-0 left-0 grid size-9 place-items-center rounded-lg bg-accent/10 text-accent">
-          <Icon className="size-4" aria-hidden />
+        <span className="absolute top-0 left-0 grid size-11 place-items-center rounded-xl bg-accent/10 text-accent">
+          <Icon className="size-5" aria-hidden />
         </span>
         {label}
       </dt>
-      <dd className="text-sm font-medium">{children}</dd>
+      <dd className="mt-0.5 text-base leading-snug font-semibold">{children}</dd>
     </div>
   );
 }
@@ -32,23 +32,23 @@ export function BriefCard({ d }: { d: ProjectDetail }) {
     <Card data-testid="brief">
       <CardBody>
         <div className="flex flex-wrap items-center justify-between gap-4">
-          <h2 className="text-base font-semibold">What is needed</h2>
+          <h2 className="text-lg font-bold tracking-tight">What is needed</h2>
           <div className="flex items-center gap-3">
             <ProgressRing id="brief-ring" value={target ? done / target : 0}>
               {target ? Math.round((done / target) * 100) : 0}%
             </ProgressRing>
             <p className="text-sm">
-              <span className="text-lg font-semibold tabular-nums">{done}</span>
+              <span className="font-display text-2xl font-extrabold tabular-nums">{done}</span>
               <span className="text-muted"> of {target}</span>
               <span className="block text-xs text-muted">completes done</span>
             </p>
           </div>
         </div>
-        <dl className="mt-5 grid gap-4 border-t border-border pt-5 sm:grid-cols-2">
+        <dl className="mt-5 grid gap-4 border-t border-border pt-5 sm:grid-cols-2 xl:grid-cols-4">
           <Fact icon={Users} label="Who is needed">
             {groups.length ? groups.join(', ') : plain(d.category)}
             {groups.length > 0 && d.category && (
-              <span className="block text-xs font-normal text-muted">{plain(d.category)}</span>
+              <span className="block text-sm font-normal text-muted">{plain(d.category)}</span>
             )}
           </Fact>
           <Fact icon={MapPin} label="Where">
@@ -61,7 +61,7 @@ export function BriefCard({ d }: { d: ProjectDetail }) {
             {fmtRange(rangeOf(ms.map((m) => m.irPercent)), '%')}
           </Fact>
         </dl>
-        <p className="mt-5 flex flex-wrap gap-x-5 gap-y-1 border-t border-border pt-4 text-xs text-muted">
+        <p className="mt-5 flex flex-wrap gap-x-5 gap-y-1 border-t border-border pt-4 text-sm text-muted">
           <span>Project manager: {d.projectManagerName ?? '—'}</span>
           <span>Type: {plain(d.projectType)}</span>
           <span>

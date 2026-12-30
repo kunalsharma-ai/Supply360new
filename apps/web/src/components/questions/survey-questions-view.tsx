@@ -58,8 +58,8 @@ export function SurveyQuestionsView() {
   return (
     <>
       <PageHeader
-        title="Survey questions"
-        description="What members asked about a survey, sent by MADP from their panel's Help page. No name, e-mail or phone. Tell the client, then answer: MADP's support team sends your answer to the member."
+        title="Member questions"
+        description="Questions members asked about a survey. Tell the client, then write the answer: MADP sends it to the member. No name, e-mail or phone is shown."
       />
       <div className="mb-4 flex flex-wrap gap-2">
         {TABS.map(([k, label]) => (
@@ -172,7 +172,7 @@ function QuestionCard({ x }: { x: Question }) {
             >
               <UserCheck className="size-4" aria-hidden /> Client told
             </Button>
-            {x.clientToldAt && <p className="mt-1 text-[11px] text-muted">Noted {fmtTime(x.clientToldAt)}</p>}
+            {x.clientToldAt && <p className="mt-1 text-xs text-muted">Noted {fmtTime(x.clientToldAt)}</p>}
           </div>
           <div>
             <Label htmlFor={`a-${x.id}`}>2. Answer for the member</Label>
@@ -195,7 +195,7 @@ function QuestionCard({ x }: { x: Question }) {
               <Send className="size-4" aria-hidden /> {x.answeredAt ? 'Send a new answer' : 'Send answer'}
             </Button>
             {x.answeredAt && (
-              <p className="mt-1 text-[11px] text-muted">
+              <p className="mt-1 text-xs text-muted">
                 Sent {fmtTime(x.answeredAt)}; MADP&apos;s support team sends it to the member.
               </p>
             )}

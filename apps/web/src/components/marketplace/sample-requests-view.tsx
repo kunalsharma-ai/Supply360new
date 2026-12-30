@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardBody, CardHeader } from '@/components/ui/card';
 import { Select } from '@/components/ui/input';
 import { Empty, ErrorState, Loading, NoPermission } from '@/components/ui/states';
+import { fmtTime } from '@/lib/ingestion';
 import { api, ApiError } from '@/lib/api';
 import { cn } from '@/lib/cn';
 
@@ -99,7 +100,7 @@ const n = (v: number) => v.toLocaleString('en-US');
 function SourceNotes({ sources }: { sources: SourceState[] }) {
   if (!sources.length)
     return (
-      <p className="rounded-md border border-warning/30 bg-warning/10 px-3 py-2 text-sm text-warning">
+      <p className="rounded-md border border-amber-500/40 bg-amber-400/20 px-3 py-2 text-sm text-warning">
         No SampTrek connection is on. Add or turn one on in{' '}
         <Link className="underline underline-offset-2" href="/integrations/samptrek">
           Samptrek Integration
@@ -111,13 +112,13 @@ function SourceNotes({ sources }: { sources: SourceState[] }) {
     <div className="space-y-2">
       {sources.map((c) => {
         const problem = c.notes.length > 0 || c.ok === false || !c.lastSyncAt;
-        const when = c.lastSyncAt ? new Date(c.lastSyncAt).toLocaleString() : null;
+        const when = c.lastSyncAt ? fmtTime(c.lastSyncAt) : null;
         return (
           <div
             key={c.id}
             className={cn(
               'flex items-start gap-2 rounded-md border px-3 py-2 text-sm',
-              problem ? 'border-warning/30 bg-warning/10 text-warning' : 'border-border text-muted',
+              problem ? 'border-amber-500/40 bg-amber-400/20 text-warning' : 'border-border text-muted',
             )}
           >
             {problem ? (
@@ -281,7 +282,7 @@ export function RequestCard({ r, canApply }: { r: SampleRequest; canApply: boole
               key={`${a.panel}/${a.key}`}
               className={cn(
                 'inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs',
-                a.matched ? 'bg-success/15 text-success' : 'bg-warning/15 text-warning',
+                a.matched ? 'bg-success/15 text-success' : 'bg-amber-400/20 text-warning',
               )}
               title={a.match ? `MADP ${a.match.madpKey}` : 'Not matched with MADP yet'}
             >
@@ -312,7 +313,7 @@ export function RequestCard({ r, canApply }: { r: SampleRequest; canApply: boole
           </tbody>
         </table>
         {(r.blockers.length > 0 || r.blocked) && (
-          <ul className="space-y-1 rounded-xl bg-warning/10 p-3 text-xs text-warning">
+          <ul className="space-y-1 rounded-xl bg-amber-400/20 p-3 text-xs text-warning">
             {[...r.blockers, ...(r.blocked && !r.blockers.includes(r.blocked) ? [r.blocked] : [])].map((b) => (
               <li key={b} className="flex gap-1.5">
                 <TriangleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden /> {b}
@@ -331,8 +332,7 @@ export function RequestCard({ r, canApply }: { r: SampleRequest; canApply: boole
           )}
           {r.appliedAt && (
             <span className="text-xs text-muted">
-              Last applied {new Date(r.appliedAt).toLocaleString()} by {r.appliedBy}. Invitations follow the
-              project&apos;s sending plan.
+              Last applied {fmtTime(r.appliedAt)} by {r.appliedBy}. Invitations follow the project&apos;s sending plan.
             </span>
           )}
         </div>

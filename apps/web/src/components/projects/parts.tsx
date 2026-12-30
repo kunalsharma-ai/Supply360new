@@ -7,23 +7,15 @@ import { fmtN, groupOf, GROUPS, type Group, type ProjectSummary } from '@/lib/in
 
 /** A calm surface for lists and dashboards: it does not lift on hover, because the rows inside are what you press. */
 export function Panel({ className, ...p }: HTMLAttributes<HTMLElement>) {
-  return (
-    <section
-      className={cn(
-        'rounded-2xl border border-border bg-surface shadow-[0_1px_2px_rgb(29_20_66/0.05),0_16px_40px_-28px_rgb(76_29_149/0.35)]',
-        className,
-      )}
-      {...p}
-    />
-  );
+  return <section className={cn('rounded-2xl border border-border bg-surface shadow-glow', className)} {...p} />;
 }
 
-export const LOOK: Record<Group, { dot: string; color: string; pill: string }> = {
-  live: { dot: 'bg-emerald-500', color: '#10b981', pill: 'bg-emerald-500/12 text-success' },
-  new: { dot: 'bg-violet-500', color: '#8b5cf6', pill: 'bg-violet-500/12 text-accent' },
-  paused: { dot: 'bg-amber-500', color: '#f59e0b', pill: 'bg-amber-500/15 text-warning' },
-  hold: { dot: 'bg-rose-500', color: '#f43f5e', pill: 'bg-rose-500/12 text-danger' },
-  closed: { dot: 'bg-slate-400', color: '#94a3b8', pill: 'bg-surface-3 text-muted' },
+export const LOOK: Record<Group, { dot: string; pill: string }> = {
+  live: { dot: 'bg-emerald-500', pill: 'bg-emerald-500/12 text-success' },
+  new: { dot: 'bg-blue-500', pill: 'bg-blue-500/12 text-accent' },
+  paused: { dot: 'bg-amber-500', pill: 'bg-amber-500/15 text-warning' },
+  hold: { dot: 'bg-rose-500', pill: 'bg-rose-500/12 text-danger' },
+  closed: { dot: 'bg-slate-400', pill: 'bg-surface-3 text-muted' },
 };
 
 export function StatusPill({ p }: { p: Pick<ProjectSummary, 'lifecycle'> }) {
@@ -31,7 +23,7 @@ export function StatusPill({ p }: { p: Pick<ProjectSummary, 'lifecycle'> }) {
   return (
     <span
       className={cn(
-        'inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold whitespace-nowrap',
+        'inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-sm font-semibold whitespace-nowrap',
         LOOK[g.key].pill,
       )}
     >
@@ -52,9 +44,9 @@ export function Progress({ done, target }: { done: number; target: number }) {
         </span>
         {pct}%
       </p>
-      <div aria-hidden className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-surface-3">
+      <div aria-hidden className="mt-1.5 h-2 overflow-hidden rounded-full bg-surface-3">
         <div
-          className="h-full rounded-full bg-gradient-to-r from-violet-500 to-fuchsia-500"
+          className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-teal-500"
           style={{ width: `${pct}%` }}
         />
       </div>
@@ -83,9 +75,9 @@ export function StatusTabs({
             aria-pressed={active}
             onClick={() => onChange(g.key)}
             className={cn(
-              'inline-flex h-9 items-center gap-2 rounded-full border px-3.5 text-sm font-medium whitespace-nowrap transition-colors',
+              'inline-flex h-10 items-center gap-2 rounded-full border px-4 text-sm font-medium whitespace-nowrap transition-colors',
               active
-                ? 'border-accent bg-accent/10 text-accent'
+                ? 'border-accent bg-accent text-accent-contrast'
                 : 'border-border bg-surface text-muted hover:bg-surface-2 hover:text-text',
             )}
           >
@@ -129,8 +121,8 @@ export function RowAction({ children, strong }: { children: string; strong?: boo
   return (
     <span
       className={cn(
-        'inline-flex h-8 items-center justify-center rounded-lg border px-3 text-xs font-semibold whitespace-nowrap',
-        strong ? 'border-accent bg-accent/10 text-accent' : 'border-border bg-surface-2 text-text',
+        'inline-flex h-10 items-center justify-center rounded-xl border px-4 text-sm font-semibold whitespace-nowrap',
+        strong ? 'border-accent bg-accent text-accent-contrast' : 'border-border bg-surface text-text',
       )}
     >
       {children}
@@ -140,4 +132,4 @@ export function RowAction({ children, strong }: { children: string; strong?: boo
 /** Makes a link cover its row. The row needs `relative`. */
 export const ROW_LINK =
   'after:absolute after:inset-0 hover:text-accent focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-ring';
-export const TH = 'px-3 py-3 text-xs font-medium text-muted';
+export const TH = 'px-3 py-3 text-sm font-medium text-muted';

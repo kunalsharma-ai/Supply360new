@@ -96,7 +96,7 @@ const RESULTS: { key: Result; label: string; tone: string; Icon: typeof Mail; hi
   {
     key: 'quota_full',
     label: 'Quota full',
-    tone: 'bg-warning/15 text-warning border-warning/30',
+    tone: 'bg-amber-400/20 text-warning border-amber-500/40',
     Icon: Users,
     hint: 'Their quota was already full',
   },
@@ -152,7 +152,7 @@ function status(r: Row): { label: string; tone: string; Icon: typeof Mail } {
   if (r.state === 'finished' || r.state === 'opened')
     return { label: 'Opened the survey', tone: 'bg-accent/15 text-accent', Icon: MousePointerClick };
   return r.mailOpenedAt
-    ? { label: 'Read the mail, survey not opened', tone: 'bg-warning/15 text-warning', Icon: MailOpen }
+    ? { label: 'Read the mail, survey not opened', tone: 'bg-amber-400/20 text-warning', Icon: MailOpen }
     : { label: 'Mail not opened yet', tone: 'bg-danger/15 text-danger', Icon: Mail };
 }
 
@@ -168,7 +168,7 @@ function Steps({ r }: { r: Row }) {
       {done.map((d, i) => (
         <span key={names[i]} className="flex items-center gap-1" title={names[i]}>
           <span
-            className={cn('size-2 rounded-full', d ? 'bg-gradient-to-br from-accent to-fuchsia-500' : 'bg-surface-3')}
+            className={cn('size-2 rounded-full', d ? 'bg-gradient-to-br from-accent to-sky-500' : 'bg-surface-3')}
           />
           {i < 3 && <span className={cn('h-0.5 w-3 rounded', done[i + 1] ? 'bg-accent/60' : 'bg-surface-3')} />}
         </span>
@@ -390,7 +390,7 @@ export function InvitedPeople({ projectId }: { projectId: string }) {
                   <div className="overflow-x-auto rounded-xl border border-border">
                     <table className="w-full text-sm">
                       <thead className="bg-surface-2/70">
-                        <tr className="text-left text-[11px] tracking-wide text-muted uppercase">
+                        <tr className="text-left text-xs tracking-wide text-muted uppercase">
                           <th className="w-8 py-2.5 pl-3">
                             {canSend && remindable.length > 0 && (
                               <input
@@ -466,14 +466,14 @@ function CountryTile(p: { code?: string; title: string; c: Counts; active: boole
       className={cn(
         'rounded-xl border p-3 text-left transition hover:-translate-y-0.5 hover:shadow-md',
         p.active
-          ? 'border-accent bg-gradient-to-br from-accent/15 to-fuchsia-500/10 shadow-glow'
+          ? 'border-accent bg-gradient-to-br from-accent/15 to-sky-500/10 shadow-glow'
           : 'border-border bg-surface-2/60',
       )}
     >
       <span className="flex flex-wrap items-center gap-x-2 text-sm font-semibold">
         {p.code ? <Flag code={p.code} className="h-4 w-6" /> : <Sparkles className="size-4 text-accent" aria-hidden />}
         {p.title}
-        <span className="ml-auto text-[11px] font-medium text-success">{pct}% complete</span>
+        <span className="ml-auto text-xs font-medium text-success">{pct}% complete</span>
       </span>
       <span className="mt-2 flex h-1.5 overflow-hidden rounded-full bg-surface-3" aria-hidden>
         {(
@@ -489,7 +489,7 @@ function CountryTile(p: { code?: string; title: string; c: Counts; active: boole
           <span key={k} className={bg} style={{ width: `${c.invited ? (c[k] / c.invited) * 100 : 0}%` }} />
         ))}
       </span>
-      <span className="mt-1.5 flex flex-wrap justify-between gap-x-2 text-[11px] text-muted">
+      <span className="mt-1.5 flex flex-wrap justify-between gap-x-2 text-xs text-muted">
         <span>{fmtN(c.invited)} sent</span>
         <span className="text-success">{fmtN(c.complete)} complete</span>
         <span className="text-warning">{fmtN(c.waiting)} not opened</span>
@@ -521,7 +521,7 @@ function PanelStrip(p: { panels: ({ panel: string } & Counts)[]; active: string;
             {k ? (
               <PanelLogo panel={k} size={24} />
             ) : (
-              <span className="grid size-6 place-items-center rounded-full bg-gradient-to-br from-accent to-fuchsia-500 text-[9px] font-bold text-white">
+              <span className="grid size-6 place-items-center rounded-full bg-gradient-to-br from-accent to-sky-500 text-xs font-bold text-white">
                 ALL
               </span>
             )}
@@ -554,7 +554,7 @@ function ResultStrip(p: { c: Counts; active: Result | ''; onPick: (r: Result | '
           <x.Icon className="size-5 shrink-0" aria-hidden />
           <span>
             <span className="block text-lg leading-none font-bold">{fmtN(p.c[x.key])}</span>
-            <span className="text-[11px] font-medium">{x.label}</span>
+            <span className="text-xs font-medium">{x.label}</span>
           </span>
           {p.active === x.key && <Filter className="ml-auto size-3.5" aria-label="Filtered" />}
         </button>
@@ -609,7 +609,7 @@ function PersonRow(p: {
                 <Copy className="size-3.5" aria-hidden />
               </button>
             </span>
-            <p className="text-[11px] text-muted" title={fmtTime(r.sentAt)}>
+            <p className="text-xs text-muted" title={fmtTime(r.sentAt)}>
               {PANEL_NAME[r.panel] ?? r.panel.toUpperCase()} · {r.sentAt ? `sent ${fmtAgo(r.sentAt)}` : 'not sent'}
             </p>
           </div>
@@ -620,7 +620,7 @@ function PersonRow(p: {
           <Flag code={r.countryCode} />
           {countryName(r.countryCode)}
         </span>
-        {r.cell && !/^whole market$/i.test(r.cell) && <p className="mt-0.5 text-[11px] text-muted">{r.cell}</p>}
+        {r.cell && !/^whole market$/i.test(r.cell) && <p className="mt-0.5 text-xs text-muted">{r.cell}</p>}
       </td>
       <td className="px-3 py-3">
         <span className={cn('inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium', st.tone)}>
@@ -639,7 +639,7 @@ function PersonRow(p: {
         ) : (
           <span className="text-muted">No more automatic reminders</span>
         )}
-        <p className="mt-0.5 text-[11px] text-muted">
+        <p className="mt-0.5 text-xs text-muted">
           {r.followUps ? `${r.followUps} sent · last ${fmtAgo(r.lastFollowUpAt)}` : 'None sent yet'}
           {r.autoLeft > 1 ? ` · ${r.autoLeft} to go` : ''}
         </p>
@@ -660,7 +660,7 @@ function PersonRow(p: {
             <BellRing aria-hidden /> Send reminder
           </Button>
         ) : (
-          <span className="inline-flex items-center gap-1 rounded-full bg-surface-2 px-2.5 py-1 text-[11px] text-muted">
+          <span className="inline-flex items-center gap-1 rounded-full bg-surface-2 px-2.5 py-1 text-xs text-muted">
             <Clock className="size-3" aria-hidden /> {next}
           </span>
         )}
@@ -701,10 +701,10 @@ function AutoFollowUp(p: {
   const on = hours.length > 0;
   const extra = saved.filter((h) => !CHOICES.includes(h));
   return (
-    <div className="rounded-xl border border-accent/30 bg-gradient-to-r from-accent/10 via-fuchsia-500/5 to-sky-500/10 p-4">
+    <div className="rounded-xl border border-accent/30 bg-gradient-to-r from-accent/10 via-sky-500/5 to-sky-500/10 p-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex items-start gap-3">
-          <span className="grid size-9 place-items-center rounded-xl bg-gradient-to-br from-accent to-fuchsia-500 text-white shadow-glow">
+          <span className="grid size-9 place-items-center rounded-xl bg-gradient-to-br from-accent to-sky-500 text-white shadow-glow">
             <Sparkles className="size-4" aria-hidden />
           </span>
           <div>
@@ -712,7 +712,7 @@ function AutoFollowUp(p: {
               Automatic follow-up{' '}
               <span
                 className={cn(
-                  'ml-1 rounded-full px-2 py-0.5 text-[11px]',
+                  'ml-1 rounded-full px-2 py-0.5 text-xs',
                   on ? 'bg-success/15 text-success' : 'bg-surface-3 text-muted',
                 )}
               >
@@ -775,7 +775,7 @@ function AutoFollowUp(p: {
               </Button>
             </>
           )}
-          {!p.canEdit && <span className="text-[11px] text-muted">Your role can’t change this.</span>}
+          {!p.canEdit && <span className="text-xs text-muted">Your role can’t change this.</span>}
         </div>
       )}
     </div>

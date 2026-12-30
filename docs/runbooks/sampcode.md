@@ -7,7 +7,7 @@ Supply360 only reads from it.
 
 1. **SampCode, Settings, API keys:** make a key with the Viewer role. The person who makes it needs to see the surveys
    and their analysis.
-2. **Supply360, Settings, SampCode Integration, Add connection:** SampCode's address, the key, and the vendor ID
+2. **Supply360, Settings, SampCode, Add connection:** SampCode's address, the key, and the vendor ID
    Supply360 has there (`S360` unless you chose another).
 3. **SampCode, Companies:** add Supply360 as a vendor with that vendor ID and the four end links from the Supply360
    page. They are the same for every survey: Supply360 finds the project from the respondent.

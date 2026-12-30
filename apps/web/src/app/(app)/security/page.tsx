@@ -37,10 +37,7 @@ export default function SecurityPage() {
   const pending = items.filter((u) => !u.mfaEnabled && u.status === 'active');
   return (
     <>
-      <PageHeader
-        title="Security Centre"
-        description="Controls in force in this release, and accounts that still need attention."
-      />
+      <PageHeader title="Security" description="What protects this workspace, and accounts that need attention." />
       <div className="grid gap-6 xl:grid-cols-3">
         <Card className="xl:col-span-2">
           <CardHeader title="Controls" />

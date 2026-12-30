@@ -1,15 +1,13 @@
 'use client';
 import { useQuery } from '@tanstack/react-query';
-import { Bell, Bot, Check, ChevronRight, LogOut, Menu, Palette, Search } from 'lucide-react';
+import { Bell, Bot, ChevronRight, CircleHelp, LogOut, Menu, Palette, Search } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { DropdownMenu, Popover } from 'radix-ui';
 import { ROLE_LABELS } from '@s360/contracts';
 import { api } from '@/lib/api';
 import { moduleForPath } from '@/lib/modules';
-import { THEMES } from '@/lib/themes';
 import { cn } from '@/lib/cn';
-import { useTheme } from '../providers';
 import { useSession } from '../session';
 import { Button } from '../ui/button';
 
@@ -21,33 +19,34 @@ interface NotificationList {
 export function Topbar({
   onOpenPalette,
   onOpenCopilot,
+  onOpenHelp,
   onOpenMobileNav,
   onSignOut,
 }: {
   onOpenPalette: () => void;
   onOpenCopilot: () => void;
+  onOpenHelp: () => void;
   onOpenMobileNav: () => void;
   onSignOut: () => void;
 }) {
   const path = usePathname();
   const me = useSession();
   const mod = moduleForPath(path);
-  const { theme, setTheme } = useTheme();
   const notes = useQuery({
     queryKey: ['notifications'],
     queryFn: () => api<NotificationList>('/notifications'),
     refetchInterval: 60_000,
   });
-  const menu = 'z-50 min-w-56 rounded-lg border border-border bg-surface p-1 shadow-xl';
+  const menu = 'z-50 min-w-56 rounded-xl border border-border bg-surface p-1.5 shadow-xl';
   const mi =
     'flex cursor-pointer items-center gap-2 rounded-md px-2.5 py-2 text-sm text-muted outline-none data-[highlighted]:bg-surface-2 data-[highlighted]:text-text';
   return (
-    <header className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-border bg-bg/80 px-4 backdrop-blur">
+    <header className="sticky top-0 z-30 flex h-[4.5rem] items-center gap-1.5 sm:gap-2 border-b border-border bg-bg/80 px-4 backdrop-blur md:px-8">
       <Button variant="ghost" size="icon" className="md:hidden" onClick={onOpenMobileNav} aria-label="Open navigation">
         <Menu />
       </Button>
       <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-1.5 text-sm">
-        <Link href="/" className="text-muted hover:text-text">
+        <Link href="/" className="truncate text-muted hover:text-text">
           {me.tenant.name}
         </Link>
         {mod && mod.href !== '/' && (
@@ -69,13 +68,17 @@ export function Topbar({
       </nav>
       <button
         onClick={onOpenPalette}
-        className="ml-auto hidden h-9 w-72 items-center gap-2 rounded-lg border border-border bg-surface px-3 text-sm text-muted hover:text-text lg:flex"
+        className="ml-auto mr-2 hidden h-11 w-72 items-center gap-2 rounded-xl border border-border bg-surface px-3 text-sm text-muted hover:text-text lg:flex"
       >
-        <Search className="size-4" /> Search or run a command
-        <kbd className="ml-auto rounded border border-border px-1.5 font-mono text-[10px]">⌘K</kbd>
+        <Search className="size-4" /> Search pages
+        <kbd className="ml-auto rounded border border-border px-1.5 font-mono text-xs">⌘K</kbd>
       </button>
       <Button variant="ghost" size="icon" className="lg:hidden ml-auto" onClick={onOpenPalette} aria-label="Search">
         <Search />
+      </Button>
+
+      <Button variant="secondary" className="px-3 xl:px-4" onClick={onOpenHelp} aria-label="How it works">
+        <CircleHelp className="text-accent" /> <span className="hidden xl:inline">How it works</span>
       </Button>
 
       <Popover.Root>
@@ -113,45 +116,20 @@ export function Topbar({
               href="/notifications"
               className="block border-t border-border px-4 py-2.5 text-center text-xs text-accent hover:underline"
             >
-              Open Notifications Centre
+              See all notifications
             </Link>
           </Popover.Content>
         </Popover.Portal>
       </Popover.Root>
 
-      <Button variant="ghost" size="icon" onClick={onOpenCopilot} aria-label="Open Copilot">
+      <Button variant="ghost" size="icon" onClick={onOpenCopilot} aria-label="Open Copilot" title="Ask Copilot">
         <Bot />
       </Button>
 
       <DropdownMenu.Root>
         <DropdownMenu.Trigger asChild>
-          <Button variant="ghost" size="icon" aria-label="Theme">
-            <Palette />
-          </Button>
-        </DropdownMenu.Trigger>
-        <DropdownMenu.Portal>
-          <DropdownMenu.Content align="end" sideOffset={8} className={menu}>
-            {THEMES.map((t) => (
-              <DropdownMenu.Item key={t.id} className={mi} onSelect={() => setTheme(t.id)}>
-                <span className="flex size-4 overflow-hidden rounded-full ring-1 ring-border" aria-hidden>
-                  <span className="w-1/2" style={{ background: t.swatch[0] }} />
-                  <span className="w-1/2" style={{ background: t.swatch[1] }} />
-                </span>
-                <span className="flex-1">{t.name}</span>
-                {theme === t.id && <Check className="size-4 text-accent" />}
-              </DropdownMenu.Item>
-            ))}
-          </DropdownMenu.Content>
-        </DropdownMenu.Portal>
-      </DropdownMenu.Root>
-
-      <DropdownMenu.Root>
-        <DropdownMenu.Trigger asChild>
-          <button
-            className="flex items-center gap-2 rounded-lg px-1.5 py-1 hover:bg-surface-2"
-            aria-label="Account menu"
-          >
-            <span className="grid size-8 place-items-center rounded-full bg-accent/20 text-xs font-semibold text-accent">
+          <button className="flex items-center gap-2 rounded-full" aria-label="Account menu">
+            <span className="grid size-10 place-items-center rounded-full bg-accent text-sm font-bold text-accent-contrast">
               {me.user.name
                 .split(' ')
                 .map((p) => p[0])
@@ -168,6 +146,11 @@ export function Topbar({
               <p className="mt-1 text-xs text-muted">{me.roles.map((r) => ROLE_LABELS[r]).join(', ')}</p>
             </div>
             <DropdownMenu.Separator className="my-1 h-px bg-border" />
+            <DropdownMenu.Item className={mi} asChild>
+              <Link href="/settings#look">
+                <Palette className="size-4" /> Colours and motion
+              </Link>
+            </DropdownMenu.Item>
             <DropdownMenu.Item className={mi} onSelect={onSignOut}>
               <LogOut className="size-4" /> Sign out
             </DropdownMenu.Item>
