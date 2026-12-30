@@ -518,7 +518,7 @@ await page.fill('#b-size', '5');
 await page.fill('#b-reason', 'E2E first batch');
 await page.getByRole('button', { name: 'Send', exact: true }).click();
 await page.getByText(/^Sent \d+ invitations/).waitFor();
-await page.getByRole('cell', { name: 'sent', exact: true }).first().waitFor();
+await page.getByRole('cell', { name: 'Sent', exact: true }).first().waitFor();
 const invitedPeople = page.getByRole('heading', { name: 'Invited people' });
 await invitedPeople.waitFor();
 check(
@@ -527,7 +527,7 @@ check(
 );
 check(
   'a manual batch is sent after its checks',
-  (await page.getByRole('cell', { name: 'sent', exact: true }).count()) > 0,
+  (await page.getByRole('cell', { name: 'Sent', exact: true }).count()) > 0,
 );
 await page.mouse.move(5, 5); // a hovered toast never times out
 await page.locator('[data-sonner-toast]').first().waitFor({ state: 'detached', timeout: 15000 });
@@ -552,15 +552,15 @@ check(
 );
 await visitor.close();
 await page.goto(`${BASE}/router`);
-await page.getByRole('cell', { name: 'invalid', exact: true }).first().waitFor();
+await page.getByRole('cell', { name: 'Invalid', exact: true }).first().waitFor();
 await axe('survey router');
 await shot('25-router');
 
 await page.goto(`${BASE}/reminders`);
-await page.getByRole('cell', { name: 'pending', exact: true }).first().waitFor();
+await page.getByRole('cell', { name: 'Pending', exact: true }).first().waitFor();
 check(
   'reminders are planned for the invited who have not clicked',
-  (await page.getByRole('cell', { name: 'pending', exact: true }).count()) > 0,
+  (await page.getByRole('cell', { name: 'Pending', exact: true }).count()) > 0,
 );
 await axe('reminder engine');
 await shot('26-reminders');
