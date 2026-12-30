@@ -1,10 +1,9 @@
-import { Suspense } from 'react';
 import { DeliveryView } from '@/components/intelligence/delivery-view';
+import { toProject } from '@/lib/to-project';
 
-export default function Page() {
-  return (
-    <Suspense>
-      <DeliveryView />
-    </Suspense>
-  );
+/** All projects together. For one project this is a tab of its own page. */
+export default async function Page({ searchParams }: { searchParams: Promise<{ project?: string | string[] }> }) {
+  const { project } = await searchParams;
+  if (project) toProject(project, 'results');
+  return <DeliveryView />;
 }

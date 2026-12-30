@@ -1,19 +1,7 @@
 'use client';
 import { type LifecycleAction, supplyCode } from '@s360/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import {
-  ArrowLeft,
-  CheckCircle2,
-  Copy,
-  CopyPlus,
-  BookmarkPlus,
-  Link2,
-  OctagonX,
-  Pause,
-  Play,
-  Rocket,
-} from 'lucide-react';
-import Link from 'next/link';
+import { CheckCircle2, Copy, CopyPlus, BookmarkPlus, Link2, OctagonX, Pause, Play, Rocket } from 'lucide-react';
 import { useParams } from 'next/navigation';
 import { useState, type FormEvent } from 'react';
 import { toast } from 'sonner';
@@ -22,7 +10,6 @@ import { RequestCard, useSampleRequests } from '@/components/marketplace/sample-
 import { BriefCard, ChecksCard } from '@/components/projects/brief';
 import { FlowCard } from '@/components/projects/flow';
 import { errMsg, QuickDialog } from '@/components/quick/quick-dialog';
-import { PageHeader } from '@/components/page-header';
 import { CopySetupDialog, SaveTemplateDialog } from '@/components/setup/copy-setup';
 import { SyntheticQaCard } from '@/components/synthetic-qa-card';
 import { useCan } from '@/components/session';
@@ -33,16 +20,7 @@ import { Dialog } from '@/components/ui/dialog';
 import { Input, Label } from '@/components/ui/input';
 import { ErrorState, Loading, NoPermission } from '@/components/ui/states';
 import { api } from '@/lib/api';
-import {
-  ACTION_LABELS,
-  countryName,
-  fmtTime,
-  lifecycleLabel,
-  lifecycleTone,
-  sourceTone,
-  type Market,
-  type ProjectDetail,
-} from '@/lib/ingestion';
+import { ACTION_LABELS, countryName, fmtTime, sourceTone, type Market, type ProjectDetail } from '@/lib/ingestion';
 
 const ICONS: Record<LifecycleAction, typeof Play> = {
   mark_ready: CheckCircle2,
@@ -131,30 +109,6 @@ export default function ProjectPage() {
 
   return (
     <>
-      <Link href="/projects" className="mb-3 inline-flex items-center gap-1 text-xs text-muted hover:text-text">
-        <ArrowLeft className="size-3.5" /> All projects
-      </Link>
-      <PageHeader
-        eyebrow={
-          <div className="flex flex-wrap items-center gap-1.5">
-            {d.sourceMode === 'fixture' && <Badge tone="demo">FIXTURE data</Badge>}
-            <Badge tone={sourceTone(d.sourceStatus)}>SampTrek {d.sourceStatus}</Badge>
-            <Badge tone={lifecycleTone(d.lifecycle)}>{lifecycleLabel(d.lifecycle)}</Badge>
-            {d.lifecycle === 'live' && (
-              <Badge tone={d.dispatchAllowed ? 'success' : 'neutral'}>
-                {d.dispatchAllowed ? 'Sending allowed' : 'Sending stopped'}
-              </Badge>
-            )}
-          </div>
-        }
-        title={d.name}
-        description={
-          <>
-            <span className="font-mono">{supplyCode(d.projectCode)}</span> · {d.projectCode} in SampTrek
-          </>
-        }
-      />
-
       <FlowCard
         d={d}
         onLaunch={() => setLaunching(true)}

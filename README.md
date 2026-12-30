@@ -137,6 +137,10 @@ fieldwork reads (Phase 5).
   signing (`x-madp-client`, `x-madp-timestamp`, `x-madp-nonce`, `x-madp-signature: v1=…`), a fresh nonce per call and an
   `idempotency-key` on reservations. The client secret is sealed at rest. LIVE has only been run against a local stub
   that verifies signatures the way MADP does, because no service client has been issued yet.
+- **Menu**: seven entries (Command Centre, Projects, Audience Finder, Survey Questions, Workflow Automation, Reports,
+  Settings). A project's quotas, results, quality and rewards are tabs of its own page; the setup pages open from Settings.
+  Old addresses such as `/quotas?project=` still lead to the right tab. See `MENU` and `under` in
+  `apps/web/src/lib/modules.ts`.
 - **Audience Finder and Segments** (`/audience/*`; the old filter page is part of the finder): counts from MADP. Supply360 plans with `uniquePeople`, which
   counts a person in two panels once; memberships are shown beside it, never added up. Special-category (health)
   attributes are never offered and are refused by the API.
@@ -145,9 +149,9 @@ fieldwork reads (Phase 5).
   reference per panel membership, so with several panels Supply360 asks for one membership per person (`onePerPerson`)
   and refuses to hold anyone if MADP is too old to do that. A change to a cell's conditions at
   SampTrek clears its mapping.
-- **Allocation** (`/allocation`): proportional, equal or manual split of Supply360's market target per SampTrek group, and a
+- **Allocation** (the project's Audience and quotas tab): proportional, equal or manual split of Supply360's market target per SampTrek group, and a
   cap on people held per cell.
-- **Reservations** (`/quotas`): MADP match then reserve, under the project row lock, so concurrent requests never hold more
+- **Reservations** (same tab): MADP match then reserve, under the project row lock, so concurrent requests never hold more
   than a cell's cap; a unique (project, reference) index means one reference is never held twice. Every selection is kept
   as an immutable snapshot. Launch and Resume now need every open cell mapped and holding people.
 - Known MADP gaps: no attribute values list, no nested filter groups, no person-level key in match, no dispatch or
@@ -188,23 +192,23 @@ fieldwork reads (Phase 5).
   (`PUT /sources/{id}/callback-secret`); a bad signature is a 401 and counted on the connection. SampTrek's sessions API
   (`GET /projects/{ref}/sessions`, scope `sessions:read`) is the source of record at reconciliation. A click is never a
   start, and an outcome never invents a start time. Revenue and payout in sessions are dropped.
-- **Participation events** (`/participation`) are append-only, one per dedupe key, applied under the invitation row
+- **Participation events** (the project's Results tab) are append-only, one per dedupe key, applied under the invitation row
   lock: retries, replays and two sources reporting the same thing never count twice, in any order. The first final
   outcome sticks; a partial gives way to a final one; a disagreeing callback only raises a flag, while the sessions API
   overrides and flags. Outcomes and starts go to MADP through an outbox (`participation/events`, stable event ids), and
   any outcome cancels pending reminders.
 - **Send stops**: the send-time checks now also stop at the field end date, when a cell has its allocation of
   completes, and when Supply360's vendor target in a market is reached.
-- **Live, IR and LOI** (`/live`, `/ir`, `/loi`): funnel, outcomes, per-market and per-cell progress. Incidence is
+- **Live, IR and LOI** (Results tab; `/live` for all projects): funnel, outcomes, per-market and per-cell progress. Incidence is
   completes ÷ (completes + terminates), with quota fulls and security outcomes shown beside it. LOI uses only start
   times a source reported.
-- **Quality** (`/quality`): speeders (under the policy's `speederPercent` of the expected LOI), disagreeing sources,
+- **Quality** (the project's Quality and rewards tab; `/quality` for all projects): speeders (under the policy's `speederPercent` of the expected LOI), disagreeing sources,
   SampTrek duplicate or security outcomes, and client decisions on non-completes are flagged for a person to accept or
   dismiss with a reason. A flag never rejects anyone.
-- **Reconciliation** (`/reconciliation`): pulls the project's sessions, fills what callbacks missed, applies the
+- **Reconciliation** (Quality and rewards tab): pulls the project's sessions, fills what callbacks missed, applies the
   client's final approve or reject, and stores the differences (unverified at source, mismatches, missing at source,
   unknown respondents). Idempotent; the scheduler also reconciles live projects every `RECONCILE_MINUTES` (default 30).
-- **Rewards** (`/rewards`): one reward event per client-approved complete, idempotency key `s360-reward-{invitation}`.
+- **Rewards** (Quality and rewards tab; `/rewards` for all projects): one reward event per client-approved complete, idempotency key `s360-reward-{invitation}`.
   FIXTURE MADP acknowledges it and credits nothing. LIVE answers "unavailable": MADP has no reward endpoint, and
   Supply360 never credits a wallet.
 - **Recontact** (`/invitations/recontact`): find people who took part before by when (a week, a month, a year back or a

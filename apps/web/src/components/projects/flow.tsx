@@ -99,7 +99,7 @@ function AudienceStep({ id, waiting }: { id: string; waiting: SampleRequest[] })
       <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-border pt-4 text-sm text-muted">
         <p className="min-w-0 flex-1 basis-64">MADP has nothing like it? Then choose the audience by hand instead.</p>
         <Button asChild>
-          <Link href={`/quotas?project=${id}`}>Choose the audience myself</Link>
+          <Link href={`/projects/${id}/audience`}>Choose the audience myself</Link>
         </Button>
       </div>
     </>
@@ -169,7 +169,7 @@ export function FlowCard({ d, onLaunch, onResume }: { d: ProjectDetail; onLaunch
                 <Rocket /> Launch
               </Button>
               <Button asChild size="lg">
-                <Link href={`/quotas?project=${d.id}`}>Change the audience</Link>
+                <Link href={`/projects/${d.id}/audience`}>Change the audience</Link>
               </Button>
             </div>
           </>

@@ -947,18 +947,21 @@ export class FieldworkService {
     });
   }
 
-  async rewards(ctx: RequestContext) {
+  async rewards(ctx: RequestContext, projectId?: string) {
+    const only = projectId ? eq(rewardEvents.projectId, projectId) : undefined;
     return withTenant(this.db, ctx.tenantId, async (tx) => {
       const rows = await tx
         .select({ r: rewardEvents, projectCode: projects.projectCode, countryCode: invitations.countryCode })
         .from(rewardEvents)
         .innerJoin(projects, eq(projects.id, rewardEvents.projectId))
         .innerJoin(invitations, eq(invitations.id, rewardEvents.invitationId))
+        .where(only)
         .orderBy(desc(rewardEvents.createdAt))
         .limit(500);
       const totals = await tx
         .select({ status: rewardEvents.status, n: count() })
         .from(rewardEvents)
+        .where(only)
         .groupBy(rewardEvents.status);
       return {
         totals: Object.fromEntries(totals.map((t) => [t.status, t.n])),

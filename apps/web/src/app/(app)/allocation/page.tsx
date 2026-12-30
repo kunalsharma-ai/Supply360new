@@ -1,10 +1,6 @@
-import { Suspense } from 'react';
-import { AllocationView } from '@/components/audience/allocation-view';
+import { toProject } from '@/lib/to-project';
 
-export default function Page() {
-  return (
-    <Suspense>
-      <AllocationView />
-    </Suspense>
-  );
+/** Part of the project's page now; old links and alerts still lead there. */
+export default async function Page({ searchParams }: { searchParams: Promise<{ project?: string | string[] }> }) {
+  toProject((await searchParams).project, 'audience');
 }

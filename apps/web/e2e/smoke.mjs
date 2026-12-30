@@ -158,6 +158,16 @@ check('a new person can be added from the UI', true);
 // 7. Settings, security, planned module, roles tab
 await page.goto(`${BASE}/settings`);
 await page.getByLabel('Display name').waitFor();
+const menuItems = page.getByRole('complementary', { name: 'Main navigation' }).getByRole('link');
+check('the menu has seven entries', (await menuItems.count()) === 7, (await menuItems.allInnerTexts()).join(', '));
+check(
+  'Settings leads to every setup page, SampCloud included',
+  (await page.getByRole('main').getByRole('listitem').getByRole('link').count()) === 10 &&
+    (await page
+      .getByRole('main')
+      .getByRole('link', { name: /SampCloud Integration/ })
+      .isVisible()),
+);
 await axe('settings');
 await shot('06-settings');
 await page.goto(`${BASE}/security`);
@@ -300,7 +310,7 @@ await shot('18-audience-filter');
 
 await page.goto(projectUrl);
 await page.getByRole('link', { name: 'Change the audience' }).click();
-await page.getByText('US · Female').waitFor();
+await page.getByText('US · Female', { exact: true }).waitFor();
 await page.getByText('Suggested').first().waitFor();
 await axe('quota suggestions');
 await shot('20a-quota-suggestions');
@@ -345,16 +355,14 @@ check(
     ),
 );
 
-await page.getByRole('link', { name: 'Change limits' }).click();
-await page.getByRole('button', { name: 'Save allocation' }).click();
-await page.getByText('Allocation saved').waitFor();
+await page.getByRole('button', { name: 'Save limits' }).click();
+await page.getByText('Limits saved').waitFor();
 // Stacked toasts fade out behind the newest one; let them go before checking contrast.
 await page.mouse.move(5, 5); // a hovered toast never times out
 await page.locator('[data-sonner-toast]').first().waitFor({ state: 'detached', timeout: 15000 });
 await axe('allocation');
 await shot('19-allocation');
 
-await page.getByRole('link', { name: 'Quota cells' }).click();
 for (const cell of ['GB · whole market', 'US · Female', 'US · Male']) {
   await page
     .getByRole('row', { name: new RegExp(cell) })
@@ -372,6 +380,7 @@ await page
   .waitFor({ timeout: 15000 })
   .catch(() => {});
 check('reservations hold people in every cell', (await page.getByText('25 held for').count()) === 3);
+await fitsEverywhere('audience and quotas of a project');
 await axe('quota management');
 await shot('20-quotas');
 
@@ -561,6 +570,9 @@ await page.getByText('Sending resumed').waitFor();
 // 7e. Phase 5: outcomes from SampTrek's signed S2S callbacks, live fieldwork, IR, LOI, quality, reconciliation,
 // rewards, recontact and reinvite
 await page.goto(`${BASE}/participation?project=${pid}`);
+await page.waitForURL(`${BASE}/projects/${pid}/results`, { timeout: 15000 }).catch(() => {});
+check('an old Participation link opens the results of the project', page.url().endsWith(`/projects/${pid}/results`));
+await page.getByText('Every event', { exact: true }).click();
 await page.getByText('Play a respondent').waitFor();
 for (const [status, loi] of [
   ['complete', '12'],
@@ -585,7 +597,7 @@ check(
 await axe('participation tracker');
 await shot('29-participation');
 
-await page.goto(`${BASE}/reconciliation?project=${pid}`);
+await page.getByRole('link', { name: 'Quality and rewards' }).click();
 await page.getByRole('button', { name: 'Reconcile now' }).click();
 await page.getByText(/^Reconciled \d+ sessions/).waitFor();
 await page.getByText('Sessions at SampTrek').waitFor();
@@ -597,22 +609,41 @@ await page.locator('[data-sonner-toast]').first().waitFor({ state: 'detached', t
 await axe('reconciliation');
 await shot('30-reconciliation');
 
-await page.goto(`${BASE}/live?project=${pid}`);
-await page.getByRole('heading', { name: 'Markets' }).waitFor();
 check(
-  'live fieldwork shows the funnel and incidence',
-  await page.getByText('Completes ÷ (completes + terminates)').isVisible(),
+  "a project's rewards show on its own page",
+  await page
+    .getByRole('cell', { name: /^s360-reward-/ })
+    .first()
+    .waitFor({ timeout: 15000 })
+    .then(
+      () => true,
+      () => false,
+    ),
 );
+await fitsEverywhere('quality and rewards of a project');
+
+await page.getByRole('link', { name: 'Results', exact: true }).click();
+await page.getByRole('heading', { name: 'Countries' }).waitFor();
+check(
+  'results show the funnel and incidence',
+  await page.getByText('Completes ÷ (completes + terminates)', { exact: true }).isVisible(),
+);
+await shot('31-results');
+await page.getByText('How long the survey takes').click();
+await page.getByRole('heading', { name: 'Survey length' }).waitFor();
+await page.getByText('Forecast: invitations still needed').click();
+await page.getByText('Rates behind the forecast').waitFor();
+await page.getByText('Every event', { exact: true }).click();
+await page.getByRole('cell', { name: 'SampTrek S2S' }).first().waitFor();
+await fitsEverywhere('results of a project');
+await axe('results of a project');
+await shot('32-results-all');
+
+await page.goto(`${BASE}/live`);
+await page.getByRole('heading', { name: 'All projects' }).waitFor();
+await page.locator('tbody tr').first().waitFor();
 await axe('live fieldwork');
-await shot('31-live');
-await page.goto(`${BASE}/ir?project=${pid}`);
-await page.getByRole('heading', { name: 'By market' }).waitFor();
-await axe('IR intelligence');
-await shot('32-ir');
-await page.goto(`${BASE}/loi?project=${pid}`);
-await page.getByRole('heading', { name: 'Distribution' }).waitFor();
-await axe('LOI intelligence');
-await shot('33-loi');
+await shot('33-live');
 
 await page.goto(`${BASE}/quality`);
 await page.getByText('Faster than the policy allows').first().waitFor();
@@ -716,13 +747,16 @@ await page.getByRole('heading', { name: 'AI Delivery Intelligence' }).waitFor();
 await page.locator('[data-testid=delivery-row]').first().waitFor();
 await page
   .locator('[data-testid=delivery-row]', { hasText: 'PRX10001' })
-  .getByRole('button', { name: 'PRX10001' })
+  .getByRole('link', { name: 'PRX10001' })
   .click();
+await page.getByText('Forecast: invitations still needed').click();
 await page.locator('[data-testid=forecast-detail]').getByText('Rates behind the forecast').waitFor();
 check(
   'the delivery forecast shows each rate with its sample and basis',
   (await page.locator('[data-testid=forecast-detail] tbody tr').count()) >= 3,
 );
+await page.goto(`${BASE}/intelligence/delivery`);
+await page.locator('[data-testid=delivery-row]').first().waitFor();
 await axe('delivery intelligence');
 await shot('40-delivery');
 await page.goto(`${BASE}/intelligence/audience`);
@@ -856,7 +890,9 @@ for (const [i, t] of ['arctic', 'violet', 'emerald', 'midnight', 'glass', 'adven
 await page.setViewportSize({ width: 390, height: 844 });
 await page.goto(`${BASE}/`);
 await page.getByRole('button', { name: 'Open navigation' }).click();
-await page.getByRole('dialog').getByRole('link', { name: 'User and Role Management' }).click();
+await page.getByRole('dialog').getByRole('link', { name: 'Settings' }).click();
+await page.waitForURL(`${BASE}/settings`);
+await page.getByRole('link', { name: 'User and Role Management' }).click();
 await page.waitForURL(`${BASE}/users`);
 check('mobile navigation works', true);
 const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);

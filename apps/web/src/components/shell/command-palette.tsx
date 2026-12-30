@@ -9,6 +9,11 @@ import { useTheme } from '../providers';
 import { useSession } from '../session';
 import { ModuleIcon } from './icons';
 
+/** Searching for a module that is part of each project finds the projects. */
+const ON_PROJECT = MODULES.filter((m) => m.onProject)
+  .map((m) => m.name)
+  .join(' ');
+
 export function CommandPalette({
   open,
   onOpenChange,
@@ -50,10 +55,10 @@ export function CommandPalette({
                 heading="Modules"
                 className="text-[10px] tracking-wider text-muted uppercase [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1.5"
               >
-                {MODULES.filter((m) => permissions.includes(m.permission)).map((m) => (
+                {MODULES.filter((m) => !m.onProject && permissions.includes(m.permission)).map((m) => (
                   <Command.Item
                     key={m.key}
-                    value={`${m.name} ${m.summary}`}
+                    value={`${m.name} ${m.summary}${m.key === 'execution' ? ` ${ON_PROJECT}` : ''}`}
                     onSelect={() => go(m.href)}
                     className={item}
                   >

@@ -1,10 +1,6 @@
-import { Suspense } from 'react';
-import { IrView } from '@/components/fieldwork/fieldwork-views';
+import { toProject } from '@/lib/to-project';
 
-export default function Page() {
-  return (
-    <Suspense>
-      <IrView />
-    </Suspense>
-  );
+/** Part of the project's page now; old links and alerts still lead there. */
+export default async function Page({ searchParams }: { searchParams: Promise<{ project?: string | string[] }> }) {
+  toProject((await searchParams).project, 'results');
 }

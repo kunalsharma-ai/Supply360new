@@ -329,6 +329,10 @@ describe('reconciliation and rewards', () => {
     const rw = (await admin.get('/api/v1/rewards')).body;
     expect(rw.items).toHaveLength(2);
     expect(rw.totals.acknowledged).toBe(2);
+    const of = async (id: string) => (await admin.get(`/api/v1/rewards?projectId=${id}`)).body;
+    expect(await of(pid)).toEqual(rw);
+    expect(await of('00000000-0000-4000-8000-000000000000')).toEqual({ totals: {}, items: [] });
+    expect((await admin.get('/api/v1/rewards?projectId=x')).status).toBe(400);
     expect(new Set(rw.items.map((x: { idempotencyKey: string }) => x.idempotencyKey)).size).toBe(2);
     expect((await analyst.post('/api/v1/rewards/sync').set(csrf).send({})).status).toBe(403);
     expect((await admin.post('/api/v1/rewards/sync').set(csrf).send({})).body).toEqual({

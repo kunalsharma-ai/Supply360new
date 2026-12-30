@@ -22,8 +22,10 @@ export interface ModuleDef {
   phase: number;
   permission: Permission;
   ready?: boolean;
-  /** Not in the menu, because its work is done on the project page. Still opens from links and the command palette. */
-  hidden?: boolean;
+  /** Not in the menu: the module it is reached from. It still opens from links and the command palette. */
+  under?: 'execution' | 'audience-finder' | 'reports' | 'settings' | 'topbar';
+  /** Its work is a tab of each project, so its own address only leads to the project. */
+  onProject?: boolean;
   summary: string;
 }
 
@@ -45,6 +47,7 @@ export const MODULES: ModuleDef[] = [
   {
     n: 2,
     key: 'super-admin',
+    under: 'settings',
     name: 'Super Admin',
     group: 'Platform',
     href: '/admin',
@@ -56,6 +59,7 @@ export const MODULES: ModuleDef[] = [
   {
     n: 3,
     key: 'samptrek',
+    under: 'settings',
     name: 'Samptrek Integration',
     group: 'Integrations',
     href: '/integrations/samptrek',
@@ -67,6 +71,7 @@ export const MODULES: ModuleDef[] = [
   {
     n: 4,
     key: 'sampcloud',
+    under: 'settings',
     name: 'SampCloud Integration',
     group: 'Integrations',
     href: '/integrations/sampcloud',
@@ -77,6 +82,7 @@ export const MODULES: ModuleDef[] = [
   {
     n: 5,
     key: 'madp',
+    under: 'settings',
     name: 'MADP Integration',
     group: 'Integrations',
     href: '/integrations/madp',
@@ -111,6 +117,7 @@ export const MODULES: ModuleDef[] = [
   {
     n: 9,
     key: 'segments',
+    under: 'audience-finder',
     name: 'Audience Segmentation',
     group: 'Audience',
     href: '/audience/segments',
@@ -122,6 +129,7 @@ export const MODULES: ModuleDef[] = [
   {
     n: 10,
     key: 'audience-ai',
+    under: 'reports',
     name: 'AI Audience Intelligence',
     group: 'Intelligence',
     href: '/intelligence/audience',
@@ -133,6 +141,7 @@ export const MODULES: ModuleDef[] = [
   {
     n: 11,
     key: 'delivery-ai',
+    under: 'execution',
     name: 'AI Delivery Intelligence',
     group: 'Intelligence',
     href: '/intelligence/delivery',
@@ -144,6 +153,8 @@ export const MODULES: ModuleDef[] = [
   {
     n: 12,
     key: 'allocation',
+    under: 'execution',
+    onProject: true,
     name: 'Smart Sample Allocation',
     group: 'Audience',
     href: '/allocation',
@@ -155,6 +166,8 @@ export const MODULES: ModuleDef[] = [
   {
     n: 13,
     key: 'quotas',
+    under: 'execution',
+    onProject: true,
     name: 'Quota Management',
     group: 'Audience',
     href: '/quotas',
@@ -166,11 +179,12 @@ export const MODULES: ModuleDef[] = [
   {
     n: 14,
     key: 'invitations',
+    under: 'execution',
+    onProject: true,
     name: 'Survey Invitation Engine',
     group: 'Dispatch',
     href: '/invitations',
     phase: 4,
-    hidden: true,
     ready: true,
     permission: 'projects.read',
     summary: 'Bounded batches through MADP delivery, recontact of past participants and reinvites of dropouts.',
@@ -178,11 +192,11 @@ export const MODULES: ModuleDef[] = [
   {
     n: 15,
     key: 'reminders',
+    under: 'execution',
     name: 'Automatic Reminder Engine',
     group: 'Dispatch',
     href: '/reminders',
     phase: 4,
-    hidden: true,
     ready: true,
     permission: 'projects.read',
     summary: 'Reminders only to the invited who have not clicked.',
@@ -190,6 +204,7 @@ export const MODULES: ModuleDef[] = [
   {
     n: 16,
     key: 'scheduling',
+    under: 'execution',
     name: 'Scheduling Engine',
     group: 'Dispatch',
     href: '/schedule',
@@ -201,6 +216,7 @@ export const MODULES: ModuleDef[] = [
   {
     n: 17,
     key: 'router',
+    under: 'settings',
     name: 'Survey Router',
     group: 'Dispatch',
     href: '/router',
@@ -212,6 +228,8 @@ export const MODULES: ModuleDef[] = [
   {
     n: 18,
     key: 'participation',
+    under: 'execution',
+    onProject: true,
     name: 'Participation Tracker',
     group: 'Fieldwork',
     href: '/participation',
@@ -223,6 +241,7 @@ export const MODULES: ModuleDef[] = [
   {
     n: 19,
     key: 'redirects',
+    under: 'settings',
     name: 'Redirect Management',
     group: 'Fieldwork',
     href: '/redirects',
@@ -234,6 +253,7 @@ export const MODULES: ModuleDef[] = [
   {
     n: 20,
     key: 'live',
+    under: 'execution',
     name: 'Live Fieldwork Monitoring',
     group: 'Fieldwork',
     href: '/live',
@@ -245,6 +265,8 @@ export const MODULES: ModuleDef[] = [
   {
     n: 21,
     key: 'ir',
+    under: 'execution',
+    onProject: true,
     name: 'IR Intelligence',
     group: 'Fieldwork',
     href: '/ir',
@@ -256,6 +278,8 @@ export const MODULES: ModuleDef[] = [
   {
     n: 22,
     key: 'loi',
+    under: 'execution',
+    onProject: true,
     name: 'LOI Intelligence',
     group: 'Fieldwork',
     href: '/loi',
@@ -267,6 +291,7 @@ export const MODULES: ModuleDef[] = [
   {
     n: 23,
     key: 'quality',
+    under: 'execution',
     name: 'Quality Intelligence',
     group: 'Fieldwork',
     href: '/quality',
@@ -278,6 +303,7 @@ export const MODULES: ModuleDef[] = [
   {
     n: 24,
     key: 'copilot',
+    under: 'topbar',
     name: 'AI Supply Copilot',
     group: 'Intelligence',
     href: '/copilot',
@@ -300,6 +326,7 @@ export const MODULES: ModuleDef[] = [
   {
     n: 26,
     key: 'sampintel',
+    under: 'settings',
     name: 'SampIntel AI Integration',
     group: 'Integrations',
     href: '/integrations/sampintel',
@@ -311,6 +338,8 @@ export const MODULES: ModuleDef[] = [
   {
     n: 27,
     key: 'reconciliation',
+    under: 'execution',
+    onProject: true,
     name: 'Project Reconciliation',
     group: 'Close-out',
     href: '/reconciliation',
@@ -322,6 +351,7 @@ export const MODULES: ModuleDef[] = [
   {
     n: 28,
     key: 'rewards',
+    under: 'execution',
     name: 'Reward Event Synchronization',
     group: 'Close-out',
     href: '/rewards',
@@ -344,6 +374,7 @@ export const MODULES: ModuleDef[] = [
   {
     n: 30,
     key: 'notifications',
+    under: 'topbar',
     name: 'Notifications Centre',
     group: 'Platform',
     href: '/notifications',
@@ -355,6 +386,7 @@ export const MODULES: ModuleDef[] = [
   {
     n: 31,
     key: 'api',
+    under: 'settings',
     name: 'API and Webhook Management',
     group: 'Platform',
     href: '/developers',
@@ -366,6 +398,7 @@ export const MODULES: ModuleDef[] = [
   {
     n: 32,
     key: 'users',
+    under: 'settings',
     name: 'User and Role Management',
     group: 'Platform',
     href: '/users',
@@ -377,6 +410,7 @@ export const MODULES: ModuleDef[] = [
   {
     n: 33,
     key: 'security',
+    under: 'settings',
     name: 'Security Centre',
     group: 'Platform',
     href: '/security',
@@ -388,6 +422,7 @@ export const MODULES: ModuleDef[] = [
   {
     n: 34,
     key: 'audit',
+    under: 'settings',
     name: 'Activity and Audit Logs',
     group: 'Platform',
     href: '/audit',
@@ -399,7 +434,7 @@ export const MODULES: ModuleDef[] = [
   {
     n: 35,
     key: 'settings',
-    name: 'System Settings',
+    name: 'Settings',
     group: 'Platform',
     href: '/settings',
     phase: 1,
@@ -410,11 +445,11 @@ export const MODULES: ModuleDef[] = [
   {
     n: 36,
     key: 'sample-requests',
+    under: 'execution',
     name: 'Sample Requests',
     group: 'Projects',
     href: '/sample-requests',
     phase: 7,
-    hidden: true,
     permission: 'projects.read',
     ready: true,
     summary: "Audiences launched from SampTrek's Marketplace: MADP matching and every batch, Automatic or Manual.",
@@ -432,17 +467,45 @@ export const MODULES: ModuleDef[] = [
   },
 ];
 
-export const GROUPS = [
-  'Command',
-  'Integrations',
-  'Projects',
-  'Audience',
-  'Dispatch',
-  'Fieldwork',
-  'Intelligence',
-  'Close-out',
-  'Platform',
-] as const;
+/** The menu: everything else is reached from one of these. */
+export const MENU = [
+  'command-centre',
+  'execution',
+  'audience-finder',
+  'survey-questions',
+  'automation',
+  'reports',
+  'settings',
+].map((k) => MODULES.find((m) => m.key === k)!);
+
+/** Pages that share one menu entry, as tabs at the top of each of them. */
+export const PAGE_TABS: { label: string; tabs: { href: string; label: string }[] }[] = [
+  {
+    label: 'All projects',
+    tabs: [
+      { href: '/projects', label: 'Projects' },
+      { href: '/live', label: 'Live' },
+      { href: '/intelligence/delivery', label: 'Forecast' },
+      { href: '/schedule', label: 'Schedule' },
+      { href: '/quality', label: 'Quality flags' },
+      { href: '/rewards', label: 'Rewards' },
+    ],
+  },
+  {
+    label: 'Audience',
+    tabs: [
+      { href: '/audience/finder', label: 'Find an audience' },
+      { href: '/audience/segments', label: 'Saved audiences' },
+    ],
+  },
+  {
+    label: 'Reports',
+    tabs: [
+      { href: '/reports', label: 'Exports' },
+      { href: '/intelligence/audience', label: 'Panel performance' },
+    ],
+  },
+];
 
 export function moduleForPath(path: string): ModuleDef | undefined {
   return [...MODULES]

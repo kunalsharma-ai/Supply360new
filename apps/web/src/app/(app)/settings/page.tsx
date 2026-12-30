@@ -1,21 +1,65 @@
 'use client';
 import type { TenantSettings } from '@s360/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Save } from 'lucide-react';
+import { ChevronRight, Save } from 'lucide-react';
+import Link from 'next/link';
 import type { FormEvent } from 'react';
 import { toast } from 'sonner';
 import { PageHeader } from '@/components/page-header';
 import { useTheme } from '@/components/providers';
-import { useCan } from '@/components/session';
+import { useCan, useSession } from '@/components/session';
+import { ModuleIcon } from '@/components/shell/icons';
 import { Button } from '@/components/ui/button';
 import { Card, CardBody, CardHeader } from '@/components/ui/card';
 import { Input, Label, Select } from '@/components/ui/input';
 import { ErrorState, Loading, NoPermission } from '@/components/ui/states';
 import { api, ApiError } from '@/lib/api';
+import { MODULES } from '@/lib/modules';
 import { THEMES, type ThemeId } from '@/lib/themes';
 import { cn } from '@/lib/cn';
 
 const ZONES = typeof Intl.supportedValuesOf === 'function' ? Intl.supportedValuesOf('timeZone') : ['UTC'];
+
+const SETUP = [
+  { title: 'Connections', keys: ['samptrek', 'sampcloud', 'madp', 'sampintel'] },
+  { title: 'Links and API', keys: ['redirects', 'router', 'api'] },
+  { title: 'People and safety', keys: ['users', 'security', 'audit', 'super-admin'] },
+];
+
+/** The setup pages, which nobody needs every day. */
+function SetupLinks() {
+  const { permissions } = useSession();
+  return (
+    <div className="mb-6 grid items-start gap-6 lg:grid-cols-3">
+      {SETUP.map((g) => {
+        const mods = g.keys
+          .map((k) => MODULES.find((m) => m.key === k)!)
+          .filter((m) => permissions.includes(m.permission));
+        if (!mods.length) return null;
+        return (
+          <Card key={g.title}>
+            <CardHeader title={g.title} />
+            <ul className="space-y-1 p-3">
+              {mods.map((m) => (
+                <li key={m.key}>
+                  <Link
+                    href={m.href}
+                    className="group flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium hover:bg-surface-2"
+                  >
+                    <ModuleIcon k={m.key} className="size-4 shrink-0 text-accent" />
+                    <span className="min-w-0 flex-1">{m.name}</span>
+                    {!m.ready && <span className="text-xs font-normal text-muted">Not connected yet</span>}
+                    <ChevronRight className="size-4 shrink-0 text-muted group-hover:text-text" aria-hidden />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </Card>
+        );
+      })}
+    </div>
+  );
+}
 
 export default function SettingsPage() {
   const can = useCan('settings.read');
@@ -51,13 +95,11 @@ export default function SettingsPage() {
 
   return (
     <>
-      <PageHeader
-        title="System settings"
-        description="Workspace defaults. Every change is versioned and recorded in the audit log."
-      />
+      <PageHeader title="Settings" description="Connections, people and safety, and the defaults of this workspace." />
+      <SetupLinks />
       <div className="grid gap-6 xl:grid-cols-3">
         <Card className="xl:col-span-2">
-          <CardHeader title="Workspace" />
+          <CardHeader title="Workspace" description="Every change is kept in the audit log." />
           {q.isLoading ? (
             <Loading />
           ) : q.error ? (
