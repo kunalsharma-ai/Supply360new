@@ -21,7 +21,9 @@ export function useBatchActions() {
   const canDispatch = useCan('invitations.dispatch');
   const [pending, setPending] = useState<{ b: BatchRow; d: keyof typeof VERB } | null>(null);
   const [reason, setReason] = useState('');
-  const refresh = () => void qc.invalidateQueries({ queryKey: ['execution'] });
+  const refresh = () => {
+    for (const k of ['execution', 'invited']) void qc.invalidateQueries({ queryKey: [k] });
+  };
   const report = (b: BatchRow) =>
     b.status === 'sent'
       ? toast.success(`Sent ${b.sent} invitations${b.refused ? `, ${b.refused} refused by MADP` : ''}`)

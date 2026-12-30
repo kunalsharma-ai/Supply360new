@@ -21,7 +21,7 @@ export function BatchesTable({
         <thead>
           <tr className="border-b border-border text-left text-xs text-muted">
             {showProject && <th className="py-2 pr-3 font-medium">Project</th>}
-            <th className="py-2 pr-3 font-medium">Cell</th>
+            <th className="py-2 pr-3 font-medium">Quota</th>
             <th className="px-3 py-2 font-medium">Status</th>
             <th className="px-3 py-2 font-medium">From</th>
             <th className="px-3 py-2 text-right font-medium">Size</th>

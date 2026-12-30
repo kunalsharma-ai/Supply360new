@@ -160,14 +160,14 @@ fieldwork reads (Phase 5).
   the refusal level at which automation escalates. Nothing has a default value: no policy, no sending. Automatic mode
   needs `execution.approve`. Changing the mode cancels batches the system proposed under the old mode and keeps every
   invitation, reminder and audit record.
-- **Batches** (`/invitations`, `/schedule`): every send happens under the project row lock and rechecks, in order, the
+- **Batches** (project page, `/schedule`): every send happens under the project row lock and rechecks, in order, the
   tenant emergency stop, the project and market (live here and at SampTrek, entry link approved), the cell, quiet hours,
   the daily maximum and MADP consent, then authorises with MADP (`invitations/authorize`, idempotency key per request).
   One invitation per MADP reference per project (unique index). Hand-off to delivery is a second step with an
   idempotency key per invitation, so a crash or a concurrent send never sends twice. People MADP refuses leave the hold.
 - **Delivery**: MADP has no send endpoint yet. FIXTURE uses a labelled DEMO channel that sends nothing anywhere. LIVE
   answers "unavailable", so the batch stops as blocked, a person is notified, and automation stops proposing.
-- **Reminders** (`/reminders`): planned at send time from the policy, only for people who have not clicked. Each one locks
+- **Reminders** (project page; `/reminders` lists all): planned at send time from the policy, only for people who have not clicked. Each one locks
   its invitation row and rechecks the project, quiet hours and consent; a click locks the same row and cancels every
   pending reminder, so a click and a reminder can never both win.
 - **Survey router** (`GET /api/v1/i/{tenant}/{token}`, `/router`): the token is 44 URL-safe characters (invitation id and

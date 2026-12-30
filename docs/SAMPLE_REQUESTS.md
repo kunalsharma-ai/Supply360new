@@ -14,7 +14,8 @@ A person needs only the project's own page. Its first card shows four steps and 
 4. **Invitations** (sending plan): how many people to invite, over how many days, and who sends the batches.
 
 The Sample requests page is an overview with the settings below. It is not in the menu; the Project Execution Centre
-links to it and lists the requests that wait for a person.
+links to it and lists the requests that wait for a person. Reminders, separate batches, recontact and reinvite are on the
+project page too; `/invitations?project=` leads there, and `/reminders` keeps the list over all projects without a menu entry.
 
 **Sending plan.** Invitations still needed = (completes missing − completes expected from invitations still open) ÷
 completes per invitation, spread over the days, one batch a day per quota. The rate is an estimate from SampTrek's
@@ -84,7 +85,7 @@ A match is kept per panel attribute (`attribute_matches`), so the next request w
 
 ## Invited people and follow-up
 
-Survey Invitation Engine → Invited people lists everyone the survey went to, by country. Each person is shown by a
+Invited people, on the project page below the sending plan, lists everyone the survey went to, by country. Each person is shown by a
 short **member code** such as `T2O-3FA9-C21B`: the panel and the first 8 hex digits of SHA-256 of the MADP reference.
 MADP shows the same code on its Supply360 project page and finds the member by it, so a person here and the member in
 MADP can be matched; names and e-mails never leave MADP. Search takes the code (with or without the panel and

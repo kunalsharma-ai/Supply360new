@@ -483,20 +483,39 @@ await axe('workflow automation');
 await shot('23-automation');
 
 await page.goto(`${BASE}/invitations?project=${pid}`);
-await page.getByRole('heading', { name: 'New batch' }).waitFor();
+await page.waitForURL(projectUrl);
+check('an old invitations link opens the project page', true);
+const more = page.getByText('Earlier batches and other ways to invite');
+await more.click();
 await page.fill('#b-size', '5');
 await page.fill('#b-reason', 'E2E first batch');
 await page.getByRole('button', { name: 'Send', exact: true }).click();
 await page.getByText(/^Sent \d+ invitations/).waitFor();
 await page.getByRole('cell', { name: 'sent', exact: true }).first().waitFor();
+const invitedPeople = page.getByRole('heading', { name: 'Invited people' });
+await invitedPeople.waitFor();
+check(
+  'invited people and reminders are on the project page',
+  await page.getByRole('button', { name: /^Remind all/ }).isVisible(),
+);
 check(
   'a manual batch is sent after its checks',
   (await page.getByRole('cell', { name: 'sent', exact: true }).count()) > 0,
 );
 await page.mouse.move(5, 5); // a hovered toast never times out
 await page.locator('[data-sonner-toast]').first().waitFor({ state: 'detached', timeout: 15000 });
-await axe('invitation engine');
+await fitsEverywhere('project page with invited people');
+await axe('project page with invited people');
 await shot('24-invitations');
+await invitedPeople.scrollIntoViewIfNeeded();
+await shot('24b-invited-people');
+check(
+  'invitations and reminders have no menu entry of their own',
+  (await page
+    .getByRole('complementary')
+    .getByText(/Invitation Engine|Reminder Engine/)
+    .count()) === 0,
+);
 
 const visitor = await ctx.newPage();
 await visitor.goto(`${BASE}/api/v1/i/demo/${'x'.repeat(44)}`);

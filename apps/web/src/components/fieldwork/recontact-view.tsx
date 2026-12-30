@@ -10,6 +10,7 @@ import {
 } from '@s360/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { ProjectPicker, useProjectParam } from '@/components/audience/project-picker';
@@ -66,6 +67,7 @@ function useSelection() {
 }
 
 export function RecontactView() {
+  const from = useSearchParams().get('project');
   const [tab, setTab] = useState<'recontact' | 'reinvite'>('recontact');
   return (
     <>
@@ -74,7 +76,7 @@ export function RecontactView() {
         description="Invite people who took part before into a new project, or invite dropouts again to finish the same survey. Supply360 only handles MADP references; MADP rechecks consent and contact rules before anyone is contacted."
         actions={
           <Button asChild>
-            <Link href="/invitations">Back to invitations</Link>
+            <Link href={from ? `/projects/${from}` : '/projects'}>{from ? 'Back to the project' : 'All projects'}</Link>
           </Button>
         }
       />
@@ -424,8 +426,8 @@ function Recontact() {
             {target && (
               <p className="mt-3 text-xs text-muted">
                 Then send from{' '}
-                <Link className="underline" href={`/invitations?project=${target}`}>
-                  Invitations
+                <Link className="underline" href={`/projects/${target}`}>
+                  the project&apos;s page
                 </Link>
                 , or let the project&apos;s mode pick them up.
               </p>
