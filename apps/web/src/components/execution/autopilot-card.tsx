@@ -138,7 +138,7 @@ export function AutopilotCard({ projectId }: { projectId: string }) {
     <Card className="relative overflow-hidden">
       <span
         aria-hidden
-        className="pointer-events-none absolute -top-16 -right-16 size-48 rounded-full bg-gradient-to-br from-violet-400 via-pink-400 to-amber-300 opacity-20 blur-2xl"
+        className="pointer-events-none absolute -top-16 -right-16 size-48 rounded-full bg-gradient-to-br from-sky-400 via-cyan-300 to-amber-300 opacity-20 blur-2xl"
       />
       <CardHeader
         title={
@@ -153,7 +153,7 @@ export function AutopilotCard({ projectId }: { projectId: string }) {
         {v.status === 'paused' && (
           <div
             role="alert"
-            className="flex items-start gap-2 rounded-lg border border-warning/30 bg-warning/10 p-3 text-sm text-warning"
+            className="flex items-start gap-2 rounded-lg border border-amber-500/40 bg-amber-400/20 p-3 text-sm text-warning"
           >
             <PauseCircle className="mt-0.5 size-4 shrink-0" />
             <span>
@@ -167,7 +167,7 @@ export function AutopilotCard({ projectId }: { projectId: string }) {
             <ProgressRing value={pct} id="ring-autopilot" size={96} stroke={10}>
               <span className="text-center text-xs leading-tight font-bold">
                 <CountUp value={v.progress.completes} />
-                <span className="block text-[10px] font-medium text-muted">of {v.progress.target}</span>
+                <span className="block text-xs font-medium text-muted">of {v.progress.target}</span>
               </span>
             </ProgressRing>
             <div className="space-y-1 text-sm">
@@ -428,7 +428,7 @@ function Stat({
       <p className="mt-1 text-xl font-extrabold">
         <CountUp value={value} />
       </p>
-      <p className="text-[11px] text-muted">
+      <p className="text-xs text-muted">
         {label}
         {hint ? ` · ${hint}` : ''}
       </p>

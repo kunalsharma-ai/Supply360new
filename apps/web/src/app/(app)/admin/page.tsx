@@ -11,7 +11,7 @@ export default function SuperAdminPage() {
   return (
     <>
       <PageHeader
-        title="Super Admin"
+        title="Platform admin"
         description="Platform administration. There is no silent cross-tenant access: provisioning runs as an audited command-line step with the owner database role."
       />
       <div className="grid gap-6 lg:grid-cols-2">

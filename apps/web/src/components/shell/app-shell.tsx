@@ -11,7 +11,9 @@ import { MENU } from '@/lib/modules';
 import { useSession } from '../session';
 import { CommandPalette } from './command-palette';
 import { CopilotDrawer } from './copilot-drawer';
-import { ModuleIcon } from './icons';
+import { HowItWorks } from './how-it-works';
+import { ModuleTile } from './icons';
+import { Logo } from './logo';
 import { PageTabs } from './page-tabs';
 import { Sidebar } from './sidebar';
 import { Topbar } from './topbar';
@@ -22,6 +24,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [collapsed, setCollapsed] = useState(false);
   const [palette, setPalette] = useState(false);
   const [copilot, setCopilot] = useState(false);
+  const [help, setHelp] = useState(false);
   const [mobileNav, setMobileNav] = useState(false);
   const router = useRouter();
   const qc = useQueryClient();
@@ -87,36 +90,39 @@ export function AppShell({ children }: { children: ReactNode }) {
         <Topbar
           onOpenPalette={() => setPalette(true)}
           onOpenCopilot={() => setCopilot(true)}
+          onOpenHelp={() => setHelp(true)}
           onOpenMobileNav={() => setMobileNav(true)}
           onSignOut={signOut}
         />
-        <main id="main" className="flex-1 px-4 py-6 md:px-8">
+        <main id="main" className="mx-auto w-full max-w-[96rem] flex-1 px-4 py-6 md:px-8 md:py-8">
           <PageTabs />
           {children}
         </main>
       </div>
       <CommandPalette open={palette} onOpenChange={setPalette} onSignOut={signOut} />
+      <HowItWorks open={help} onOpenChange={setHelp} />
       <CopilotDrawer open={copilot} onOpenChange={setCopilot} />
       <D.Root open={mobileNav} onOpenChange={setMobileNav}>
         <D.Portal>
           <D.Overlay className="fixed inset-0 z-40 bg-black/50 md:hidden" />
-          <D.Content className="fixed inset-y-0 left-0 z-50 w-72 overflow-y-auto border-r border-border bg-surface p-3 md:hidden">
-            <div className="mb-2 flex items-center justify-between">
-              <D.Title className="text-sm font-semibold">Navigation</D.Title>
-              <D.Description className="sr-only">All modules</D.Description>
-              <D.Close aria-label="Close navigation" className="rounded p-1 text-muted">
+          <D.Content className="shell-nav fixed inset-y-0 left-0 z-50 w-72 overflow-y-auto border-r border-border bg-surface p-4 md:hidden">
+            <div className="mb-4 flex items-center justify-between">
+              <Logo />
+              <D.Title className="sr-only">Navigation</D.Title>
+              <D.Description className="sr-only">Pages of Supply360</D.Description>
+              <D.Close aria-label="Close navigation" className="rounded-lg border border-border p-2 text-muted">
                 <X className="size-4" />
               </D.Close>
             </div>
-            <ul>
+            <ul className="space-y-1">
               {MENU.filter((m) => permissions.includes(m.permission)).map((m) => (
                 <li key={m.key}>
                   <Link
                     href={m.href}
                     onClick={() => setMobileNav(false)}
-                    className="flex items-center gap-2.5 rounded-md px-2 py-2 text-sm text-muted hover:bg-surface-2 hover:text-text"
+                    className="flex items-center gap-3 rounded-xl px-2 py-2 text-base font-medium text-muted hover:bg-surface-2 hover:text-text"
                   >
-                    <ModuleIcon k={m.key} className="size-4" /> {m.name}
+                    <ModuleTile k={m.key} /> {m.name}
                   </Link>
                 </li>
               ))}

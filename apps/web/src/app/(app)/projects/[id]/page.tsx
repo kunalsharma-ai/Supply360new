@@ -1,8 +1,9 @@
 'use client';
 import { type LifecycleAction, supplyCode } from '@s360/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CheckCircle2, Copy, CopyPlus, BookmarkPlus, Link2, OctagonX, Pause, Play, Rocket } from 'lucide-react';
+import { BookmarkPlus, CheckCircle2, Copy, CopyPlus, Ellipsis, Link2, OctagonX, Pause } from 'lucide-react';
 import { useParams } from 'next/navigation';
+import { DropdownMenu } from 'radix-ui';
 import { useState, type FormEvent } from 'react';
 import { toast } from 'sonner';
 import { InvitedPeople } from '@/components/execution/invited-people';
@@ -20,6 +21,7 @@ import { Dialog } from '@/components/ui/dialog';
 import { Input, Label } from '@/components/ui/input';
 import { ErrorState, Loading, NoPermission } from '@/components/ui/states';
 import { api } from '@/lib/api';
+import { cn } from '@/lib/cn';
 import {
   ACTION_LABELS,
   countryName,
@@ -30,13 +32,8 @@ import {
   type ProjectDetail,
 } from '@/lib/ingestion';
 
-const ICONS: Record<LifecycleAction, typeof Play> = {
-  mark_ready: CheckCircle2,
-  launch: Rocket,
-  pause: Pause,
-  resume: Play,
-  close: OctagonX,
-};
+const MENU_ITEM =
+  'flex cursor-pointer items-start gap-3 rounded-lg px-3 py-2.5 text-sm font-semibold outline-none data-[highlighted]:bg-surface-2';
 
 /** What an action does to members who were already invited. */
 const MEMBER_EFFECT: Partial<Record<LifecycleAction, string>> = {
@@ -105,6 +102,8 @@ export default function ProjectPage() {
   if (p.error || !p.data) return <ErrorState error={p.error} />;
   const d = p.data;
 
+  const can = (a: LifecycleAction) => d.actions.some((x) => x.action === a && x.allowed);
+
   const onAct = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     move.mutate({ action: acting!, reason: String(new FormData(e.currentTarget).get('reason')) });
@@ -120,139 +119,156 @@ export default function ProjectPage() {
       <FlowCard
         d={d}
         onLaunch={() => setLaunching(true)}
-        onResume={d.actions.some((a) => a.action === 'resume' && a.allowed) ? () => setActing('resume') : undefined}
+        footer={
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
+            {d.members && (
+              <p role="status" className="min-w-0 flex-1 basis-72 text-sm text-muted">
+                <span className="font-medium text-text">Invited members: </span>
+                {d.members.state === d.members.wanted
+                  ? `${MEMBER_STATE[d.members.wanted]}${d.members.name ? ` as “${d.members.name}”` : ''}.`
+                  : d.members.error
+                    ? `MADP has not taken the last change yet (${d.members.error}). Supply360 keeps trying.`
+                    : 'Telling MADP about the last change; this takes about a minute.'}
+              </p>
+            )}
+            <div role="toolbar" aria-label="Project actions" className="ml-auto flex flex-wrap gap-2">
+              {can('pause') && (
+                <Button onClick={() => setActing('pause')}>
+                  <Pause /> Pause
+                </Button>
+              )}
+              <DropdownMenu.Root>
+                <DropdownMenu.Trigger asChild>
+                  <Button>
+                    <Ellipsis /> More
+                  </Button>
+                </DropdownMenu.Trigger>
+                <DropdownMenu.Portal>
+                  <DropdownMenu.Content
+                    align="end"
+                    sideOffset={8}
+                    className="z-50 w-72 rounded-xl border border-border bg-surface p-1.5 shadow-xl"
+                  >
+                    <DropdownMenu.Item className={MENU_ITEM} onSelect={() => setCopying(true)}>
+                      <CopyPlus className="mt-0.5 size-4 shrink-0 text-accent" />
+                      <span>
+                        Copy setup
+                        <span className="block text-xs text-muted">
+                          Use the limits of another project or a template
+                        </span>
+                      </span>
+                    </DropdownMenu.Item>
+                    {canManage && (
+                      <DropdownMenu.Item className={MENU_ITEM} onSelect={() => setSaving(true)}>
+                        <BookmarkPlus className="mt-0.5 size-4 shrink-0 text-accent" />
+                        <span>
+                          Save as template
+                          <span className="block text-xs text-muted">Use this setup again later</span>
+                        </span>
+                      </DropdownMenu.Item>
+                    )}
+                    {can('close') && (
+                      <>
+                        <DropdownMenu.Separator className="my-1.5 h-px bg-border" />
+                        <DropdownMenu.Item className={cn(MENU_ITEM, 'text-danger')} onSelect={() => setActing('close')}>
+                          <OctagonX className="mt-0.5 size-4 shrink-0" />
+                          <span>
+                            Close project
+                            <span className="block text-xs text-muted">Ends it for good</span>
+                          </span>
+                        </DropdownMenu.Item>
+                      </>
+                    )}
+                  </DropdownMenu.Content>
+                </DropdownMenu.Portal>
+              </DropdownMenu.Root>
+            </div>
+          </div>
+        }
+        onResume={can('resume') ? () => setActing('resume') : undefined}
       />
 
-      <div role="toolbar" aria-label="Project actions" className="mb-6 flex flex-wrap gap-2">
-        {d.actions
-          // Only what can be done now. Getting ready is part of Launch, which has its own card below.
-          .filter((a) => a.action !== 'mark_ready' && a.action !== 'launch')
-          .filter((a) => a.action !== 'resume' && a.allowed)
-          .map((a) => {
-            const Icon = ICONS[a.action];
-            return (
-              <Button
-                key={a.action}
-                variant={a.action === 'close' ? 'danger' : 'secondary'}
-                size="sm"
-                disabled={!a.allowed}
-                title={a.reason ?? undefined}
-                onClick={() => setActing(a.action)}
-              >
-                <Icon /> {ACTION_LABELS[a.action]}
-              </Button>
-            );
-          })}
-        <span className="mx-1 hidden w-px bg-border sm:block" aria-hidden />
-        <Button
-          size="sm"
-          onClick={() => setCopying(true)}
-          title="Copy policy, reminders, allocation and cell criteria from another project or a template"
-        >
-          <CopyPlus /> Copy setup
-        </Button>
-        {canManage && (
-          <Button size="sm" variant="secondary" onClick={() => setSaving(true)}>
-            <BookmarkPlus /> Save as template
-          </Button>
-        )}
-      </div>
       <CopySetupDialog open={copying} onOpenChange={setCopying} projectId={id} projectCode={d.projectCode} />
       <SaveTemplateDialog open={saving} onOpenChange={setSaving} projectId={id} />
-      {d.members && (
-        <p role="status" className="mb-6 text-sm text-muted">
-          <span className="font-medium text-text">Invited members: </span>
-          {d.members.state === d.members.wanted
-            ? `${MEMBER_STATE[d.members.wanted]}${d.members.name ? ` as “${d.members.name}”` : ''}.`
-            : d.members.error
-              ? `MADP has not taken the last change yet (${d.members.error}). Supply360 keeps trying.`
-              : 'Telling MADP about the last change; this takes about a minute.'}
-        </p>
-      )}
       {!d.launch && (
         <div className="mb-6 empty:hidden">
           <InvitedPeople projectId={id} />
         </div>
       )}
-      <div className="grid items-start gap-6 lg:grid-cols-3">
-        <div className="min-w-0 space-y-6 lg:col-span-2">
-          <BriefCard d={d} />
-          <Card>
-            <CardHeader title="Countries" description="What is needed in each country, and Supply360's share." />
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b border-border text-left text-xs text-muted">
-                    <th className="px-5 py-3 font-medium">Country</th>
-                    <th className="px-3 py-3 font-medium">Who</th>
-                    <th className="px-3 py-3 font-medium">Survey</th>
-                    <th className="px-3 py-3 text-right font-medium">Completes</th>
-                    <th className="px-5 py-3 font-medium">Entry link</th>
+      <div className="space-y-6">
+        <BriefCard d={d} />
+        <Card>
+          <CardHeader title="Countries" description="What is needed in each country, and Supply360's share." />
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b border-border text-left text-xs text-muted">
+                  <th className="px-5 py-3 font-medium">Country</th>
+                  <th className="px-3 py-3 font-medium">Who</th>
+                  <th className="px-3 py-3 font-medium">Survey</th>
+                  <th className="px-3 py-3 text-right font-medium">Completes</th>
+                  <th className="px-5 py-3 font-medium">Entry link</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border">
+                {d.markets.map((m) => (
+                  <tr key={m.countryCode}>
+                    <td className="px-5 py-3">
+                      <p className="font-medium">{countryName(m.countryCode)}</p>
+                      <p className="mt-0.5 flex items-center gap-1.5 text-xs text-muted">
+                        <span className="font-mono whitespace-nowrap">
+                          {m.countryCode}
+                          {m.language ? ` · ${m.language}` : ''}
+                        </span>
+                        <Badge tone={sourceTone(m.sourceStatus)}>{m.sourceStatus}</Badge>
+                      </p>
+                    </td>
+                    <td className="max-w-56 px-3 py-3">{m.targetGroup ?? <span className="text-muted">—</span>}</td>
+                    <td className="px-3 py-3 text-xs whitespace-nowrap tabular-nums">
+                      {m.loiMinutes ?? '—'} min · {m.irPercent ?? '—'}% qualify
+                    </td>
+                    <td className="px-3 py-3 text-right tabular-nums">
+                      {m.isSupply360Vendor ? (
+                        <>
+                          {m.vendorCompletes ?? 0} <span className="text-muted">/ {m.vendorTarget ?? 0}</span>
+                        </>
+                      ) : (
+                        <span className="text-xs text-muted">Not a vendor</span>
+                      )}
+                    </td>
+                    <td className="px-5 py-3 text-xs whitespace-nowrap">
+                      {m.entryUrl ? (
+                        <span className="inline-flex items-center gap-1 text-success" title={m.entryUrl}>
+                          <CheckCircle2 className="size-3.5" />
+                          {m.entryFrom === 'person' ? 'Added' : `From ${sourceName(d)}`}
+                        </span>
+                      ) : m.isSupply360Vendor ? (
+                        <span className="text-muted">
+                          {d.source === 'sampcode' ? 'Not sent by SampCode yet' : 'Paste it when you launch'}
+                        </span>
+                      ) : (
+                        <span className="text-muted">—</span>
+                      )}
+                      {canManage && m.isSupply360Vendor && m.entryFrom === 'person' && (
+                        <Button size="sm" variant="secondary" className="ml-2" onClick={() => setLinking(m)}>
+                          <Link2 /> Change
+                        </Button>
+                      )}
+                    </td>
                   </tr>
-                </thead>
-                <tbody className="divide-y divide-border">
-                  {d.markets.map((m) => (
-                    <tr key={m.countryCode}>
-                      <td className="px-5 py-3">
-                        <p className="font-medium">{countryName(m.countryCode)}</p>
-                        <p className="mt-0.5 flex items-center gap-1.5 text-xs text-muted">
-                          <span className="font-mono whitespace-nowrap">
-                            {m.countryCode}
-                            {m.language ? ` · ${m.language}` : ''}
-                          </span>
-                          <Badge tone={sourceTone(m.sourceStatus)}>{m.sourceStatus}</Badge>
-                        </p>
-                      </td>
-                      <td className="max-w-56 px-3 py-3">{m.targetGroup ?? <span className="text-muted">—</span>}</td>
-                      <td className="px-3 py-3 text-xs whitespace-nowrap tabular-nums">
-                        {m.loiMinutes ?? '—'} min · {m.irPercent ?? '—'}% qualify
-                      </td>
-                      <td className="px-3 py-3 text-right tabular-nums">
-                        {m.isSupply360Vendor ? (
-                          <>
-                            {m.vendorCompletes ?? 0} <span className="text-muted">/ {m.vendorTarget ?? 0}</span>
-                          </>
-                        ) : (
-                          <span className="text-xs text-muted">Not a vendor</span>
-                        )}
-                      </td>
-                      <td className="px-5 py-3 text-xs whitespace-nowrap">
-                        {m.entryUrl ? (
-                          <span className="inline-flex items-center gap-1 text-success" title={m.entryUrl}>
-                            <CheckCircle2 className="size-3.5" />
-                            {m.entryFrom === 'person' ? 'Added' : `From ${sourceName(d)}`}
-                          </span>
-                        ) : m.isSupply360Vendor ? (
-                          <span className="text-muted">
-                            {d.source === 'sampcode' ? 'Not sent by SampCode yet' : 'Paste it when you launch'}
-                          </span>
-                        ) : (
-                          <span className="text-muted">—</span>
-                        )}
-                        {canManage && m.isSupply360Vendor && m.entryFrom === 'person' && (
-                          <Button size="sm" variant="secondary" className="ml-2" onClick={() => setLinking(m)}>
-                            <Link2 /> Change
-                          </Button>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </Card>
-        </div>
-
-        <div className="min-w-0 space-y-6">
-          <SyntheticQaCard projectId={id} />
-        </div>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Card>
+        <SyntheticQaCard projectId={id} show="used" />
 
         {(requests.data?.data.length ?? 0) > 0 && (
-          <details className="min-w-0 lg:col-span-3">
-            <summary className="cursor-pointer rounded-md px-1 text-sm font-medium text-muted hover:text-text">
+          <details className="fold min-w-0 rounded-2xl border border-border bg-surface">
+            <summary className="text-sm font-semibold hover:bg-surface-2">
               Sample request from SampTrek&apos;s Marketplace: {requests.data!.data.map((r) => r.code).join(', ')}
             </summary>
-            <div className="mt-4 space-y-4">
+            <div className="space-y-4 border-t border-border p-5">
               {requests.data!.data.map((r) => (
                 // Read only here: the next step above has the button.
                 <RequestCard key={r.id} r={r} canApply={false} />
@@ -261,11 +277,9 @@ export default function ProjectPage() {
           </details>
         )}
 
-        <details className="min-w-0 lg:col-span-3">
-          <summary className="cursor-pointer rounded-md px-1 text-sm font-medium text-muted hover:text-text">
-            Technical details: launch checks{d.source === 'samptrek' ? ', redirect URLs' : ''} and versions
-          </summary>
-          <div className="mt-4 grid grid-cols-1 items-start gap-6 lg:grid-cols-3">
+        <details className="fold min-w-0 rounded-2xl border border-border bg-surface">
+          <summary className="text-sm font-semibold hover:bg-surface-2">Technical details</summary>
+          <div className="grid grid-cols-1 items-start gap-6 border-t border-border p-5 lg:grid-cols-3">
             <ChecksCard d={d} />
             {d.source === 'samptrek' && (
               <Card className="lg:col-span-2">
@@ -317,6 +331,9 @@ export default function ProjectPage() {
                 )}
               </CardBody>
             </Card>
+            <div className="min-w-0 empty:hidden lg:col-span-3">
+              <SyntheticQaCard projectId={id} show="unused" />
+            </div>
           </div>
         </details>
       </div>
@@ -340,7 +357,7 @@ export default function ProjectPage() {
         open={!!acting}
         onOpenChange={(o) => !o && setActing(null)}
         title={acting ? `${ACTION_LABELS[acting]} ${supplyCode(d.projectCode)}` : ''}
-        description="Every change is written to the audit log with your reason."
+        description="Say why, in a few words. It is kept in the activity log."
       >
         <form onSubmit={onAct} className="space-y-4">
           {acting && MEMBER_EFFECT[acting] && <p className="text-sm">{MEMBER_EFFECT[acting]}</p>}

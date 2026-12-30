@@ -28,7 +28,7 @@ export default function PlannedModule() {
   if (!allowed) return <NoPermission permission={m.permission} />;
   return (
     <>
-      <PageHeader eyebrow={<Badge tone="neutral">Module {m.n} of 35</Badge>} title={m.name} description={m.summary} />
+      <PageHeader title={m.name} description={m.summary} />
       <Card>
         <CardBody className="flex flex-col gap-6 md:flex-row">
           <div className="flex-1">

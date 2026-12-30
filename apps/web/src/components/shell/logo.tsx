@@ -1,7 +1,7 @@
 export function Logo({ compact = false }: { compact?: boolean }) {
   return (
-    <div className="flex items-center gap-2">
-      <svg viewBox="0 0 32 32" className="size-7 shrink-0" aria-hidden>
+    <div className="flex items-center gap-2.5">
+      <svg viewBox="0 0 32 32" className="size-8 shrink-0" aria-hidden>
         <defs>
           <linearGradient id="s360g" x1="0" x2="1" y1="0" y2="1">
             <stop offset="0" stopColor="var(--accent)" />
@@ -21,8 +21,8 @@ export function Logo({ compact = false }: { compact?: boolean }) {
         <circle cx="16" cy="16" r="5" fill="url(#s360g)" />
       </svg>
       {!compact && (
-        <span className="text-[15px] font-semibold tracking-tight">
-          Supply<span className="text-accent">360</span>
+        <span className="font-display text-xl font-extrabold tracking-tight">
+          Supply<span className="text-info">360</span>
         </span>
       )}
     </div>

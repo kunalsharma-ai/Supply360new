@@ -9,7 +9,7 @@ import { useSession } from '../session';
 export function LinkTabs({ label, tabs }: { label: string; tabs: { href: string; label: string }[] }) {
   const path = usePathname();
   return (
-    <nav aria-label={label} className="mb-6 flex flex-wrap gap-2">
+    <nav aria-label={label} className="mb-7 flex flex-wrap gap-x-7 border-b border-border">
       {tabs.map((t) => {
         const on = path === t.href;
         return (
@@ -18,10 +18,10 @@ export function LinkTabs({ label, tabs }: { label: string; tabs: { href: string;
             href={t.href}
             aria-current={on ? 'page' : undefined}
             className={cn(
-              'inline-flex h-9 items-center rounded-full border px-4 text-sm font-medium transition-colors',
+              '-mb-px inline-flex h-11 items-center border-b-[3px] text-base transition-colors',
               on
-                ? 'border-accent bg-accent text-accent-contrast'
-                : 'border-border bg-surface text-muted hover:border-accent/50 hover:text-text',
+                ? 'border-accent font-semibold text-accent'
+                : 'border-transparent font-medium text-muted hover:border-border hover:text-text',
             )}
           >
             {t.label}

@@ -13,6 +13,7 @@ import { Dialog } from '@/components/ui/dialog';
 import { Input, Label, Select } from '@/components/ui/input';
 import { Empty, ErrorState, Loading } from '@/components/ui/states';
 import { api } from '@/lib/api';
+import { cn } from '@/lib/cn';
 import { ESCALATION_TEXT, when, type Overview, type Policy } from '@/lib/execution';
 import { AutopilotCard } from './autopilot-card';
 import { BatchesTable } from './batches-table';
@@ -20,9 +21,9 @@ import { SendState, useProjectExecution } from './send-state';
 import { errMsg, useBatchActions } from './use-batch-actions';
 
 const MODE_HELP: Record<ExecutionMode, string> = {
-  manual: 'A person creates and sends every batch.',
-  semi_auto: 'Supply360 proposes batches at each review; a person with approval rights approves each one.',
-  auto: 'Supply360 sends batches on its own within these limits, and stops and asks a person when something looks wrong.',
+  manual: 'You press a button for every batch. Good for the first project.',
+  semi_auto: 'Supply360 prepares each batch. It goes out only after a person approves it.',
+  auto: 'Supply360 sends by itself within these limits, and stops when something looks wrong.',
 };
 
 type Form = Omit<Policy, 'escalatedAt' | 'escalationReason' | 'version' | 'lastReviewAt' | 'updatedAt'> & {
@@ -122,10 +123,14 @@ export function AutomationView() {
   const ov = useQuery({ queryKey: ['execution', 'overview'], queryFn: () => api<Overview>('/execution/overview') });
   const { actions, dialog } = useBatchActions();
   const [draft, setDraft] = useState<Draft>(EMPTY);
+  const [more, setMore] = useState(false);
   const [stopOpen, setStopOpen] = useState(false);
   const [stopReason, setStopReason] = useState('');
   useEffect(() => {
-    if (q.data) setDraft(q.data.policy ? fromPolicy(q.data.policy) : EMPTY);
+    if (!q.data) return;
+    setDraft(q.data.policy ? fromPolicy(q.data.policy) : EMPTY);
+    // Nothing is filled in for a new project, so everything a person has to set is in view.
+    setMore(!q.data.policy);
   }, [q.data]);
   const save = useMutation({
     mutationFn: () =>
@@ -160,8 +165,8 @@ export function AutomationView() {
   return (
     <>
       <PageHeader
-        title="Workflow Automation"
-        description="Execution mode and limits per project, the approval queue, and the emergency stop."
+        title="Automation"
+        description="Choose who sends the invitations of a project, and the limits they keep to."
         actions={
           canStop && (
             <Button variant={halted ? 'primary' : 'danger'} onClick={() => setStopOpen(true)}>
@@ -191,7 +196,7 @@ export function AutomationView() {
           {d.policy?.escalatedAt && (
             <div
               role="alert"
-              className="flex items-start gap-2 rounded-lg border border-warning/30 bg-warning/10 p-4 text-sm text-warning"
+              className="flex items-start gap-2 rounded-lg border border-amber-500/40 bg-amber-400/20 p-4 text-sm text-warning"
             >
               <AlertTriangle className="mt-0.5 size-4 shrink-0" />
               <span>
@@ -203,7 +208,7 @@ export function AutomationView() {
           )}
           <Card>
             <CardHeader
-              title="Mode and limits"
+              title="How invitations go out"
               description={
                 d.policy
                   ? `Version ${d.policy.version}, saved ${when(d.policy.updatedAt)}`
@@ -219,26 +224,32 @@ export function AutomationView() {
                 }}
               >
                 <fieldset className="grid gap-2 sm:grid-cols-3" disabled={!canManage}>
-                  <legend className="mb-1.5 text-xs font-medium text-muted">Mode</legend>
+                  <legend className="mb-2 text-base font-bold">1. Who sends the invitations?</legend>
                   {ExecutionMode.options.map((m) => (
-                    <label key={m} className="flex gap-2 rounded-md border border-border p-3 text-sm">
+                    <label
+                      key={m}
+                      className={cn(
+                        'flex cursor-pointer items-start gap-3 rounded-xl border-2 p-4 text-sm',
+                        draft.mode === m ? 'border-accent bg-accent/10' : 'border-border',
+                      )}
+                    >
                       <input
                         type="radio"
                         name="mode"
                         checked={draft.mode === m}
                         disabled={m === 'auto' && !canApprove}
                         onChange={() => setDraft((x) => ({ ...x, mode: m }))}
-                        className="mt-0.5 accent-[var(--accent)]"
+                        className="mt-1 size-4 shrink-0 accent-[var(--accent)]"
                       />
                       <span>
-                        <span className="font-medium">{MODE_LABELS[m]}</span>
+                        <span className="text-base font-bold">{MODE_LABELS[m]}</span>
                         <span className="mt-0.5 block text-xs text-muted">{MODE_HELP[m]}</span>
                       </span>
                     </label>
                   ))}
                 </fieldset>
                 <fieldset className="grid gap-3 sm:grid-cols-4" disabled={!canManage}>
-                  <legend className="mb-1.5 text-xs font-medium text-muted">What members see</legend>
+                  <legend className="mb-2 text-base font-bold">2. What do members see?</legend>
                   <div className="sm:col-span-3">
                     <Label htmlFor="p-title">Survey name (never the client or a health topic)</Label>
                     <Input
@@ -265,170 +276,196 @@ export function AutomationView() {
                     invited keep the points they were offered; a new name reaches them too, within a minute or so.
                   </p>
                 </fieldset>
-                <fieldset className="grid gap-3 sm:grid-cols-4" disabled={!canManage}>
+                <fieldset className="grid gap-3 sm:grid-cols-2" disabled={!canManage}>
+                  <legend className="mb-2 text-base font-bold">3. How many people?</legend>
                   <Num
                     id="p-batch"
-                    label="Batch size"
+                    label="People in one batch"
                     value={draft.batchSize}
                     onChange={set('batchSize')}
                     min={1}
                     max={5000}
                   />
-                  <Num id="p-daily" label="Daily maximum" value={draft.dailyMax} onChange={set('dailyMax')} min={1} />
                   <Num
-                    id="p-review"
-                    label="Review every (minutes)"
-                    value={draft.reviewIntervalMinutes}
-                    onChange={set('reviewIntervalMinutes')}
-                    min={5}
-                    max={1440}
-                  />
-                  <Num
-                    id="p-esc"
-                    label="Escalate above refusal %"
-                    value={draft.escalateRefusalPercent}
-                    onChange={set('escalateRefusalPercent')}
+                    id="p-daily"
+                    label="Most people in one day"
+                    value={draft.dailyMax}
+                    onChange={set('dailyMax')}
                     min={1}
-                    max={100}
                   />
-                  <Num
-                    id="p-qs"
-                    label="Quiet hours from (hour)"
-                    value={draft.quietStartHour}
-                    onChange={set('quietStartHour')}
-                    min={0}
-                    max={23}
-                  />
-                  <Num
-                    id="p-qe"
-                    label="Quiet hours until (hour)"
-                    value={draft.quietEndHour}
-                    onChange={set('quietEndHour')}
-                    min={0}
-                    max={23}
-                  />
-                  <div>
-                    <Label htmlFor="p-tz">Time zone</Label>
-                    <Input id="p-tz" value={draft.timezone} onChange={set('timezone')} required />
-                  </div>
-                  <Num
-                    id="p-link"
-                    label="Link valid (days)"
-                    value={draft.linkValidDays}
-                    onChange={set('linkValidDays')}
-                    min={1}
-                    max={60}
-                  />
-                  <div>
-                    <Label htmlFor="p-speed">Flag completes faster than (% of expected LOI, empty for off)</Label>
-                    <Input
-                      id="p-speed"
-                      type="number"
+                </fieldset>
+                <details
+                  className="fold rounded-xl border border-border"
+                  open={more}
+                  onToggle={(e) => setMore(e.currentTarget.open)}
+                  // A field that is not filled in can't be shown while this is closed, so it opens by itself.
+                  onInvalidCapture={() => setMore(true)}
+                >
+                  <summary className="text-base font-bold hover:bg-surface-2">
+                    <span>
+                      4. Times, reminders and safety limits
+                      <span className="block text-sm font-normal text-muted">
+                        {d.policy ? 'Already set. Open to change them.' : 'Fill these in once.'}
+                      </span>
+                    </span>
+                  </summary>
+                  <fieldset
+                    className="grid gap-4 border-t border-border p-5 sm:grid-cols-2 xl:grid-cols-4"
+                    disabled={!canManage}
+                  >
+                    <Num
+                      id="p-review"
+                      label="Check progress every (minutes)"
+                      value={draft.reviewIntervalMinutes}
+                      onChange={set('reviewIntervalMinutes')}
+                      min={5}
+                      max={1440}
+                    />
+                    <Num
+                      id="p-esc"
+                      label="Stop when more than this % refuse"
+                      value={draft.escalateRefusalPercent}
+                      onChange={set('escalateRefusalPercent')}
                       min={1}
                       max={100}
-                      value={draft.speederPercent}
-                      onChange={set('speederPercent')}
-                      placeholder="Off"
                     />
-                  </div>
-                  <div>
-                    <Label htmlFor="p-qby">Quiet hours by</Label>
-                    <Select
-                      id="p-qby"
-                      value={draft.quietHoursBy}
-                      onChange={(e) => setDraft((x) => ({ ...x, quietHoursBy: e.target.value }))}
-                    >
-                      <option value="project">The time zone above</option>
-                      <option value="country">Each country&apos;s own local time</option>
-                    </Select>
-                  </div>
-                  {draft.quietHoursBy === 'country' && (
+                    <Num
+                      id="p-qs"
+                      label="Send nothing from (hour, 0 to 23)"
+                      value={draft.quietStartHour}
+                      onChange={set('quietStartHour')}
+                      min={0}
+                      max={23}
+                    />
+                    <Num
+                      id="p-qe"
+                      label="Until (hour, 0 to 23)"
+                      value={draft.quietEndHour}
+                      onChange={set('quietEndHour')}
+                      min={0}
+                      max={23}
+                    />
                     <div>
-                      <Label htmlFor="p-mtz">Other zone for a country (e.g. US=America/Chicago)</Label>
+                      <Label htmlFor="p-tz">Time zone</Label>
+                      <Input id="p-tz" value={draft.timezone} onChange={set('timezone')} required />
+                    </div>
+                    <Num
+                      id="p-link"
+                      label="Survey link works for (days)"
+                      value={draft.linkValidDays}
+                      onChange={set('linkValidDays')}
+                      min={1}
+                      max={60}
+                    />
+                    <div>
+                      <Label htmlFor="p-speed">Flag answers faster than (% of the survey length)</Label>
                       <Input
-                        id="p-mtz"
-                        value={draft.marketTimezones}
-                        onChange={set('marketTimezones')}
-                        placeholder="Usual zone of each country"
+                        id="p-speed"
+                        type="number"
+                        min={1}
+                        max={100}
+                        value={draft.speederPercent}
+                        onChange={set('speederPercent')}
+                        placeholder="Off"
                       />
                     </div>
-                  )}
-                  <Num
-                    id="p-drip"
-                    label="Send a batch in parts of (empty: all at once)"
-                    value={draft.dripSize}
-                    onChange={set('dripSize')}
-                    min={1}
-                    max={5000}
-                    required={false}
-                  />
-                  <Num
-                    id="p-drip-every"
-                    label="One part every (minutes)"
-                    value={draft.dripEveryMinutes}
-                    onChange={set('dripEveryMinutes')}
-                    min={5}
-                    max={1440}
-                    required={!!draft.dripSize.trim()}
-                    disabled={!draft.dripSize.trim()}
-                  />
-                  <div>
-                    <Label htmlFor="p-channel">MADP sends invitations by</Label>
-                    <Select
-                      id="p-channel"
-                      value={draft.deliveryChannel}
-                      onChange={(e) => setDraft((x) => ({ ...x, deliveryChannel: e.target.value }))}
-                    >
-                      <option value="email">E-mail</option>
-                      <option value="sms">SMS</option>
-                    </Select>
-                  </div>
-                  <div className="sm:col-span-2">
-                    <Label htmlFor="p-rem">
-                      Reminders, hours after the invitation (comma separated, empty for none)
-                    </Label>
-                    <Input
-                      id="p-rem"
-                      value={draft.reminderOffsetsHours}
-                      onChange={set('reminderOffsetsHours')}
-                      placeholder="e.g. 24, 72"
-                    />
-                  </div>
-                  <fieldset className="sm:col-span-2">
-                    <legend className="mb-1.5 text-xs font-medium text-muted">Panels allowed</legend>
-                    <div className="flex flex-wrap gap-2">
-                      {PanelCode.options.map((pc) => (
-                        <label
-                          key={pc}
-                          className="flex items-center gap-2 rounded-md border border-border px-3 py-2 text-sm"
-                        >
-                          <input
-                            type="checkbox"
-                            checked={draft.allowedPanels.includes(pc)}
-                            onChange={(e) =>
-                              setDraft((x) => ({
-                                ...x,
-                                allowedPanels: e.target.checked
-                                  ? [...x.allowedPanels, pc]
-                                  : x.allowedPanels.filter((y) => y !== pc),
-                              }))
-                            }
-                            className="accent-[var(--accent)]"
-                          />
-                          {PANEL_LABELS[pc]}
-                        </label>
-                      ))}
+                    <div>
+                      <Label htmlFor="p-qby">Whose clock</Label>
+                      <Select
+                        id="p-qby"
+                        value={draft.quietHoursBy}
+                        onChange={(e) => setDraft((x) => ({ ...x, quietHoursBy: e.target.value }))}
+                      >
+                        <option value="project">The time zone above</option>
+                        <option value="country">Each country&apos;s own local time</option>
+                      </Select>
                     </div>
+                    {draft.quietHoursBy === 'country' && (
+                      <div>
+                        <Label htmlFor="p-mtz">Other zone for a country (e.g. US=America/Chicago)</Label>
+                        <Input
+                          id="p-mtz"
+                          value={draft.marketTimezones}
+                          onChange={set('marketTimezones')}
+                          placeholder="Usual zone of each country"
+                        />
+                      </div>
+                    )}
+                    <Num
+                      id="p-drip"
+                      label="Send a batch in parts of (empty: all at once)"
+                      value={draft.dripSize}
+                      onChange={set('dripSize')}
+                      min={1}
+                      max={5000}
+                      required={false}
+                    />
+                    <Num
+                      id="p-drip-every"
+                      label="One part every (minutes)"
+                      value={draft.dripEveryMinutes}
+                      onChange={set('dripEveryMinutes')}
+                      min={5}
+                      max={1440}
+                      required={!!draft.dripSize.trim()}
+                      disabled={!draft.dripSize.trim()}
+                    />
+                    <div>
+                      <Label htmlFor="p-channel">Send by</Label>
+                      <Select
+                        id="p-channel"
+                        value={draft.deliveryChannel}
+                        onChange={(e) => setDraft((x) => ({ ...x, deliveryChannel: e.target.value }))}
+                      >
+                        <option value="email">E-mail</option>
+                        <option value="sms">SMS</option>
+                      </Select>
+                    </div>
+                    <div className="sm:col-span-2">
+                      <Label htmlFor="p-rem">Reminders, hours after the invitation (empty for none)</Label>
+                      <Input
+                        id="p-rem"
+                        value={draft.reminderOffsetsHours}
+                        onChange={set('reminderOffsetsHours')}
+                        placeholder="e.g. 24, 72"
+                      />
+                    </div>
+                    <fieldset className="sm:col-span-2">
+                      <legend className="mb-1.5 text-sm font-medium">Which panels</legend>
+                      <div className="flex flex-wrap gap-2">
+                        {PanelCode.options.map((pc) => (
+                          <label
+                            key={pc}
+                            className="flex items-center gap-2 rounded-md border border-border px-3 py-2 text-sm"
+                          >
+                            <input
+                              type="checkbox"
+                              checked={draft.allowedPanels.includes(pc)}
+                              onChange={(e) =>
+                                setDraft((x) => ({
+                                  ...x,
+                                  allowedPanels: e.target.checked
+                                    ? [...x.allowedPanels, pc]
+                                    : x.allowedPanels.filter((y) => y !== pc),
+                                }))
+                              }
+                              className="accent-[var(--accent)]"
+                            />
+                            {PANEL_LABELS[pc]}
+                          </label>
+                        ))}
+                      </div>
+                    </fieldset>
                   </fieldset>
-                </fieldset>
+                </details>
                 {canManage && (
                   <div className="flex flex-wrap items-end gap-3">
                     <div className="min-w-64 flex-1">
-                      <Label htmlFor="p-reason">Reason for this change</Label>
+                      <Label htmlFor="p-reason">Why this change?</Label>
                       <Input id="p-reason" value={draft.reason} onChange={set('reason')} minLength={3} required />
                     </div>
                     <Button type="submit" variant="primary" disabled={save.isPending}>
-                      Save policy
+                      Save
                     </Button>
                   </div>
                 )}

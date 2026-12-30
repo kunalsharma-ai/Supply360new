@@ -1,9 +1,9 @@
 export const THEMES = [
   {
     id: 'adventure',
-    name: 'Adventure Park',
-    hint: 'Bright, playful and colourful, with 3D motion',
-    swatch: ['#fff3d6', '#c026d3'],
+    name: 'Bright',
+    hint: 'White pages, a navy menu and cheerful colours',
+    swatch: ['#121c55', '#2340e0'],
   },
   {
     id: 'glass',

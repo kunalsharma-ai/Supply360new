@@ -36,8 +36,8 @@ export default function RedirectsPage() {
   return (
     <>
       <PageHeader
-        title="Redirect Management"
-        description="One Supply360 endpoint per SampTrek outcome. Respondents always land on Supply360's own page: the destination never comes from the link, so it cannot be used as an open redirect. SampCode's end links are on its own page."
+        title="End pages"
+        description="Where people land when a SampTrek survey ends. Always a page of Supply360, whatever the link says. SampCode's end links are on its own page."
       />
       <Card className="mb-6">
         <CardBody className="flex items-start gap-3 text-sm text-muted">

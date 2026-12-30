@@ -137,7 +137,7 @@ fieldwork reads (Phase 5).
 ### SampCode projects
 
 SampCode is the second source, on the same tables, project page and lifecycle (`kind: 'sampcode'`, screen
-_SampCode Integration_). A survey becomes project `SC-…` when Supply360 is a vendor of it; its entry link, country
+_Settings, SampCode_). A survey becomes project `SC-…` when Supply360 is a vendor of it; its entry link, country
 targets and quotas are read by `apps/api/src/ingestion/sampcode`. Status and outcomes arrive at
 `POST /api/v1/webhooks/sampcode/:tenant/:connection` (`X-Zapx-Signature`), respondents return through
 `/api/v1/r/:tenant/sampcode/:outcome?uid=[UID]`, and reconciliation reads the newest 500 responses. Set-up, limits and
@@ -151,11 +151,14 @@ yet against a live one.
   signing (`x-madp-client`, `x-madp-timestamp`, `x-madp-nonce`, `x-madp-signature: v1=…`), a fresh nonce per call and an
   `idempotency-key` on reservations. The client secret is sealed at rest. LIVE has only been run against a local stub
   that verifies signatures the way MADP does, because no service client has been issued yet.
-- **Menu**: seven entries (Command Centre, Projects, Audience Finder, Survey Questions, Workflow Automation, Reports,
+- **Menu**: seven entries (Home, Projects, Find people, Member questions, Automation, Reports,
   Settings). A project's quotas, results, quality and rewards are tabs of its own page; the setup pages open from Settings.
   Old addresses such as `/quotas?project=` still lead to the right tab. See `MENU` and `under` in
-  `apps/web/src/lib/modules.ts`.
-- **Audience Finder and Segments** (`/audience/*`; the old filter page is part of the finder): counts from MADP. Supply360 plans with `uniquePeople`, which
+  `apps/web/src/lib/modules.ts`; a page's older name (`also`) still finds it in the search.
+- **Look**: the default theme, Bright, keeps the id `adventure`. Its colours and the menu's own values are tokens in
+  `globals.css`. Home shows one list of what waits for a person (`useTodo`) and the set-up guide, which leaves once every step
+  is done; demo connections do not count as done.
+- **Find people and Saved audiences** (`/audience/*`; the old filter page is part of the finder): counts from MADP. Supply360 plans with `uniquePeople`, which
   counts a person in two panels once; memberships are shown beside it, never added up. Special-category (health)
   attributes are never offered and are refused by the API.
 - **Quota cells** come from SampTrek's `GET /projects/{ref}/quotas` for Supply360's own markets; a market without cells

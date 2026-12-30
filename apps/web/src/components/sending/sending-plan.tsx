@@ -45,9 +45,9 @@ function Numbers({ v }: { v: SendingPlanView }) {
   return (
     <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
       {items.map(([k, x]) => (
-        <div key={k} className="rounded-lg border border-border bg-surface-2 px-4 py-3">
-          <dt className="text-xs text-muted">{k}</dt>
-          <dd className="mt-0.5 text-lg font-semibold tabular-nums">{x}</dd>
+        <div key={k} className="rounded-xl border border-border bg-surface-2 px-4 py-3">
+          <dt className="text-sm text-muted">{k}</dt>
+          <dd className="font-display mt-0.5 text-xl font-extrabold tabular-nums">{x}</dd>
         </div>
       ))}
     </dl>
@@ -163,7 +163,7 @@ function PlanForm({
         start.mutate();
       }}
     >
-      <p className="text-sm">
+      <p className="max-w-3xl text-base">
         To reach {fmtN(v.target)} completes, invite <strong data-testid="plan-need">about {people(v.need)}</strong>.
         Over {days} day{days === 1 ? '' : 's'}, that is <strong>{fmtN(v.next)} a day</strong>.
         {v.estimated && (
@@ -216,14 +216,14 @@ function PlanForm({
         </p>
       </div>
       <fieldset>
-        <legend className="mb-2 text-sm font-medium">Who sends the batches?</legend>
+        <legend className="mb-2 text-base font-bold">Who sends the batches?</legend>
         <div className="grid gap-2 lg:grid-cols-3">
           {(Object.keys(WAYS) as ExecutionMode[]).map((m) => (
             <label
               key={m}
               className={cn(
-                'flex items-start gap-2.5 rounded-lg border p-3 text-sm',
-                can[m] ? 'cursor-pointer' : 'opacity-60',
+                'flex items-start gap-2.5 rounded-xl border-2 p-4 text-sm',
+                can[m] ? 'cursor-pointer' : 'cursor-not-allowed',
                 way === m ? 'border-accent bg-accent/10' : 'border-border bg-surface',
               )}
             >
@@ -236,7 +236,7 @@ function PlanForm({
                 onChange={() => setWay(m)}
               />
               <span>
-                <span className="font-medium">{MODE_LABELS[m]}</span>
+                <span className="text-base font-bold">{MODE_LABELS[m]}</span>
                 <span className="mt-0.5 block text-xs text-muted">{WAYS[m]}</span>
               </span>
             </label>
@@ -346,7 +346,10 @@ function Running({
         </span>
       </p>
       {v.memberPoints === null && (
-        <p role="status" className="rounded-lg border border-warning/30 bg-warning/10 px-4 py-3 text-sm text-warning">
+        <p
+          role="status"
+          className="rounded-lg border border-amber-500/40 bg-amber-400/20 px-4 py-3 text-sm text-warning"
+        >
           Points are not set, so people get only the mail and no points. Set them in Change the plan.
         </p>
       )}
@@ -449,7 +452,7 @@ export function SendingPlan({ projectId }: { projectId: string }) {
           <p
             key={t as string}
             role="status"
-            className="flex items-start gap-2 rounded-lg border border-warning/30 bg-warning/10 px-4 py-3 text-sm text-warning"
+            className="flex items-start gap-2 rounded-lg border border-amber-500/40 bg-amber-400/20 px-4 py-3 text-sm text-warning"
           >
             <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden /> {t}
           </p>

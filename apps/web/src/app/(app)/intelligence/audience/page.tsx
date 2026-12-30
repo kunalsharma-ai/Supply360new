@@ -37,9 +37,9 @@ function PerfTable({ title, rows, keyLabel }: { title: string; rows: Perf[]; key
                 <Th right>Started</Th>
                 <Th right>Start rate</Th>
                 <Th right>Completes</Th>
-                <Th right>Incidence</Th>
+                <Th right>Qualify</Th>
                 <Th right>Completes / invite</Th>
-                <Th right>Median LOI</Th>
+                <Th right>Usual length</Th>
               </>
             }
           >
@@ -81,8 +81,8 @@ export default function AudienceIntelligencePage() {
   return (
     <>
       <PageHeader
-        title="AI Audience Intelligence"
-        description="How each panel, country and quota segment has performed on Supply360's own invitations. Every rate shows what it is out of; small samples are marked and never ranked."
+        title="Panel performance"
+        description="Which panels, countries and quotas answer best, measured on your own invitations. Small samples are marked."
       />
       <div className="mb-4 w-48">
         <Label htmlFor="ai-days">Period</Label>

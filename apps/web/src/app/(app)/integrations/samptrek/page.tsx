@@ -16,6 +16,7 @@ import Link from 'next/link';
 import { useState, type FormEvent } from 'react';
 import { toast } from 'sonner';
 import { SecretForm } from '@/components/integrations/secret-form';
+import { ConnectSteps } from '@/components/setup/connect-steps';
 import { PageHeader } from '@/components/page-header';
 import { useCan } from '@/components/session';
 import { Badge } from '@/components/ui/badge';
@@ -23,7 +24,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardBody, CardHeader } from '@/components/ui/card';
 import { Dialog } from '@/components/ui/dialog';
 import { Input, Label, Select } from '@/components/ui/input';
-import { Empty, ErrorState, Loading, NoPermission } from '@/components/ui/states';
+import { ErrorState, Loading, NoPermission } from '@/components/ui/states';
 import { api, ApiError } from '@/lib/api';
 import { fmtTime, type Connection, type ProjectSummary } from '@/lib/ingestion';
 
@@ -138,10 +139,11 @@ export default function SampTrekPage() {
   return (
     <>
       <PageHeader
-        title="SampTrek Integration"
-        description="Supply360 reads projects from SampTrek's public API and listens for its signed webhooks. It never writes to SampTrek."
+        title="SampTrek"
+        description="Where projects come from. Connect it once and new projects arrive by themselves. Supply360 only reads: it never changes SampTrek."
         actions={
-          canManage && (
+          canManage &&
+          !!list.data?.items.length && (
             <Button variant="primary" onClick={() => setAdding(true)}>
               <Plus /> Add connection
             </Button>
@@ -154,10 +156,24 @@ export default function SampTrekPage() {
         <ErrorState error={list.error} />
       ) : !list.data?.items.length ? (
         <Card>
-          <Empty title="No SampTrek connection yet">
-            Start in FIXTURE mode to load labelled sample projects. Switch to LIVE once SampTrek issues a read-only key
-            with projects:read, sessions:read, quotas:read and marketplace:read.
-          </Empty>
+          <ConnectSteps
+            title="Connect SampTrek in three steps"
+            steps={[
+              'In SampTrek, make a read-only API key that may read projects, sessions, quotas and marketplace.',
+              "Press Add connection, choose LIVE, and paste SampTrek's address and the key.",
+              'Copy the webhook address and the callback address you then see here into SampTrek. New projects arrive by themselves from then on.',
+            ]}
+            action={
+              canManage && (
+                <>
+                  <Button variant="primary" size="lg" onClick={() => setAdding(true)}>
+                    <Plus /> Add connection
+                  </Button>
+                  <p className="text-sm text-muted">Only looking around? Choose demo data in the window.</p>
+                </>
+              )
+            }
+          />
         </Card>
       ) : (
         <div className="space-y-6">
@@ -167,7 +183,7 @@ export default function SampTrekPage() {
                 title={
                   <span className="flex flex-wrap items-center gap-2">
                     {c.name}
-                    {c.mode === 'fixture' ? <Badge tone="demo">FIXTURE</Badge> : <Badge tone="accent">LIVE</Badge>}
+                    {c.mode === 'fixture' ? <Badge tone="demo">Demo data</Badge> : <Badge tone="accent">LIVE</Badge>}
                     {!c.enabled && <Badge tone="danger">Off</Badge>}
                   </span>
                 }
@@ -205,7 +221,7 @@ export default function SampTrekPage() {
                   )
                 }
               />
-              <CardBody className="grid gap-6 md:grid-cols-2">
+              <CardBody className="grid grid-cols-1 gap-6 md:grid-cols-2">
                 <div className="space-y-3 text-sm">
                   <div>
                     <p className="text-xs font-medium text-muted">Webhook URL for SampTrek</p>
@@ -362,7 +378,7 @@ export default function SampTrekPage() {
                   onChange={() => setMode(m)}
                   className="accent-[var(--accent)]"
                 />
-                {m === 'fixture' ? 'FIXTURE (sample data)' : 'LIVE (real SampTrek)'}
+                {m === 'fixture' ? 'Demo data (made up)' : 'LIVE (real SampTrek)'}
               </label>
             ))}
           </fieldset>
@@ -481,7 +497,7 @@ function SimulatePanel({
     onSend(String(f.get('projectCode')), String(f.get('status')));
   };
   return (
-    <form onSubmit={onSubmit} className="rounded-lg border border-warning/30 bg-warning/5 p-4 md:col-span-2">
+    <form onSubmit={onSubmit} className="rounded-lg border border-amber-500/40 bg-warning/5 p-4 md:col-span-2">
       <p className="flex items-center gap-2 text-sm font-medium">
         <FlaskConical className="size-4 text-warning" /> FIXTURE: simulate a SampTrek change
       </p>
@@ -492,7 +508,7 @@ function SimulatePanel({
       <div className="mt-3 flex flex-wrap items-end gap-2">
         <div>
           <Label htmlFor="sim-project">Project</Label>
-          <Select id="sim-project" name="projectCode" required className="w-64">
+          <Select id="sim-project" name="projectCode" required className="w-full max-w-64">
             {projects.map((p) => (
               <option key={p.id} value={p.projectCode}>
                 {supplyCode(p.projectCode)} · {p.name.replace('FIXTURE · ', '')}

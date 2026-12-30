@@ -79,10 +79,10 @@ export default function ReportsPage() {
   return (
     <>
       <PageHeader
-        title="Reports and Analytics"
-        description="Exports are built in the background, kept for 24 hours, and only you can download yours. Times are written in the time zone you pick; spreadsheet formulas in text are neutralised."
+        title="Reports"
+        description="Download results as Excel, CSV or JSON. A file is ready in a moment, stays for 24 hours, and only you can open it."
       />
-      <div className="grid gap-6 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         {canExport && (
           <Card>
             <CardHeader title="New export" />

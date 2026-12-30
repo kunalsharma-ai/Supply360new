@@ -86,12 +86,12 @@ export function AudienceExplorer() {
   return (
     <>
       <PageHeader
-        title="Audience Finder"
+        title="Find people"
         description="Describe who you need and see how many people can be reached. This only counts: nobody is held or contacted."
         actions={
           catalogue.data &&
           (catalogue.data.source.mode === 'fixture' ? (
-            <Badge tone="demo">MADP FIXTURE</Badge>
+            <Badge tone="demo">Demo data</Badge>
           ) : (
             <Badge tone="accent">MADP LIVE</Badge>
           ))
@@ -109,7 +109,7 @@ export function AudienceExplorer() {
               </Button>
             }
           >
-            Counts come from MADP. Start with a FIXTURE connection to use the labelled DEMO population.
+            Counts come from MADP. Connect it in Settings first, or start with demo data.
           </Empty>
         </Card>
       ) : catalogue.error ? (

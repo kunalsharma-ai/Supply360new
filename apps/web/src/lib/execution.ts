@@ -1,3 +1,4 @@
+import { fmtTime } from './ingestion';
 import type { ExecutionMode } from '@s360/contracts';
 
 export interface Policy {
@@ -96,4 +97,4 @@ export const ESCALATION_TEXT: Record<string, string> = {
 };
 
 export const hh = (h: number) => `${String(h).padStart(2, '0')}:00`;
-export const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString() : '—');
+export const when = fmtTime;

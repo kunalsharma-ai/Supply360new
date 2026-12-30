@@ -11,10 +11,12 @@ export function Loading({ label = 'Loading' }: { label?: string }) {
 export function Empty({ title, children, action }: { title: string; children?: ReactNode; action?: ReactNode }) {
   return (
     <div className="flex flex-col items-center justify-center gap-2 p-10 text-center">
-      <Inbox className="size-8 text-muted/60" aria-hidden />
-      <p className="text-sm font-medium">{title}</p>
-      {children && <p className="max-w-md text-sm text-muted">{children}</p>}
-      {action}
+      <span className="mb-2 grid size-14 place-items-center rounded-2xl bg-accent/10 text-accent" aria-hidden>
+        <Inbox className="size-7" />
+      </span>
+      <p className="text-base font-semibold">{title}</p>
+      {children && <p className="max-w-md text-sm text-pretty text-muted">{children}</p>}
+      {action && <div className="mt-3">{action}</div>}
     </div>
   );
 }
@@ -32,8 +34,10 @@ export function ErrorState({ error }: { error: unknown }) {
 export function NoPermission({ permission }: { permission: string }) {
   return (
     <div className="flex flex-col items-center gap-2 p-10 text-center">
-      <Lock className="size-8 text-muted/60" aria-hidden />
-      <p className="text-sm font-medium">You do not have access to this</p>
+      <span className="mb-2 grid size-14 place-items-center rounded-2xl bg-amber-400/20 text-warning" aria-hidden>
+        <Lock className="size-7" />
+      </span>
+      <p className="text-base font-semibold">You do not have access to this</p>
       <p className="text-sm text-muted">
         It needs the <code className="rounded bg-surface-3 px-1 font-mono text-xs">{permission}</code> permission. Ask a
         tenant admin.

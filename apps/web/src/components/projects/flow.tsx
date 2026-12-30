@@ -20,11 +20,11 @@ import { cn } from '@/lib/cn';
 import { countryName, sourceName, stepOf, type ProjectDetail } from '@/lib/ingestion';
 import { Panel } from './parts';
 
-const STEPS = ['Audience', 'Launch', 'Invitations'] as const;
+const STEPS = ['People', 'Launch', 'Invitations'] as const;
 
 function Stepper({ at, from }: { at: number; from: string }) {
   return (
-    <ol className="grid grid-cols-4 border-b border-border" aria-label="Steps of this project">
+    <ol className="grid grid-cols-4 bg-surface-2 px-2 pt-5 pb-4 sm:px-6" aria-label="Steps of this project">
       {[`From ${from}`, ...STEPS].map((label, i) => {
         const done = i < at;
         const now = i === at;
@@ -33,21 +33,30 @@ function Stepper({ at, from }: { at: number; from: string }) {
             key={label}
             aria-current={now ? 'step' : undefined}
             className={cn(
-              'flex min-w-0 flex-col items-center gap-1.5 border-b-2 px-1 py-3 text-center text-xs sm:flex-row sm:justify-center sm:gap-2.5 sm:text-sm',
-              now ? 'border-accent font-semibold text-text' : 'border-transparent text-muted',
+              'relative flex min-w-0 flex-col items-center gap-2 px-1 text-center text-xs sm:text-sm',
+              now ? 'font-bold text-accent' : done ? 'font-medium text-text' : 'font-medium text-muted',
             )}
           >
+            {i > 0 && (
+              <span
+                aria-hidden
+                className={cn(
+                  'absolute top-[1.2rem] right-[calc(50%+1.6rem)] left-[calc(-50%+1.6rem)] h-1 rounded-full',
+                  i <= at ? 'bg-emerald-500' : 'bg-surface-3',
+                )}
+              />
+            )}
             <span
               className={cn(
-                'grid size-7 shrink-0 place-items-center rounded-full text-xs font-bold',
+                'grid size-11 shrink-0 place-items-center rounded-full text-base font-bold',
                 done
                   ? 'bg-emerald-700 text-white'
                   : now
-                    ? 'bg-accent text-accent-contrast'
-                    : 'border border-border bg-surface-2 text-muted',
+                    ? 'bg-accent text-accent-contrast ring-4 ring-accent/20'
+                    : 'border-2 border-border bg-surface text-muted',
               )}
             >
-              {done ? <Check className="size-4" aria-label="Done" /> : i + 1}
+              {done ? <Check className="size-5" aria-label="Done" /> : i + 1}
             </span>
             {label}
           </li>
@@ -59,9 +68,9 @@ function Stepper({ at, from }: { at: number; from: string }) {
 
 function Head({ title, children }: { title: string; children?: ReactNode }) {
   return (
-    <div className="mb-4">
-      <h2 className="text-lg font-semibold tracking-tight">{title}</h2>
-      {children && <p className="mt-1 max-w-3xl text-sm text-muted">{children}</p>}
+    <div className="mb-5">
+      <h2 className="text-2xl font-extrabold tracking-tight">{title}</h2>
+      {children && <p className="mt-1.5 max-w-3xl text-base text-muted">{children}</p>}
     </div>
   );
 }
@@ -73,9 +82,9 @@ function AudienceStep({ id, waiting }: { id: string; waiting: SampleRequest[] })
   const other = [...new Set(waiting.filter((r) => r.state !== 'needs_matching').flatMap((r) => r.blockers))];
   return (
     <>
-      <Head title={matching.length ? 'Match the audience with MADP' : 'Waiting for SampTrek'}>
+      <Head title={matching.length ? 'Tell us who these people are' : 'Waiting for SampTrek'}>
         {matching.length
-          ? 'SampTrek and MADP call these differently. Choose the MADP name for each one. You do it once; the next project uses it by itself.'
+          ? 'SampTrek and MADP use different names for the same people. Choose the matching MADP name for each line. You do it once; the next project uses it by itself.'
           : undefined}
       </Head>
       {other.length > 0 && (
@@ -88,9 +97,7 @@ function AudienceStep({ id, waiting }: { id: string; waiting: SampleRequest[] })
       {matching.length > 0 &&
         (m.data ? (
           <>
-            {!m.data.madpConnected && (
-              <p className="mb-3 text-sm text-warning">Connect MADP first (Integrations, MADP).</p>
-            )}
+            {!m.data.madpConnected && <p className="mb-3 text-sm text-warning">Connect MADP first, under Settings.</p>}
             <MatchTable m={m.data} codes={matching.map((r) => r.code)} />
           </>
         ) : (
@@ -136,7 +143,17 @@ function NewBatch({ r }: { r: SampleRequest }) {
 }
 
 /** The whole way from arrival to invitations on one card, with one thing to press at a time. */
-export function FlowCard({ d, onLaunch, onResume }: { d: ProjectDetail; onLaunch: () => void; onResume?: () => void }) {
+export function FlowCard({
+  d,
+  onLaunch,
+  onResume,
+  footer,
+}: {
+  d: ProjectDetail;
+  onLaunch: () => void;
+  onResume?: () => void;
+  footer: ReactNode;
+}) {
   const q = useSampleRequests(true, d.id);
   const requests = q.data?.data ?? [];
   const at = stepOf(d, requests);
@@ -145,7 +162,7 @@ export function FlowCard({ d, onLaunch, onResume }: { d: ProjectDetail; onLaunch
   return (
     <Panel aria-label="Next step" data-testid="flow" className="mb-6 overflow-hidden">
       <Stepper at={at} from={sourceName(d)} />
-      <div className="p-5">
+      <div className="border-t border-border p-5 sm:p-7">
         {at === 4 && (
           <Head title="This project is closed">Its completes stay on record. There is nothing more to do here.</Head>
         )}
@@ -199,7 +216,7 @@ export function FlowCard({ d, onLaunch, onResume }: { d: ProjectDetail; onLaunch
                     <NewBatch key={r.id} r={r} />
                   ))}
                 {waiting.length > 0 && (
-                  <details className="mb-5 rounded-lg border border-warning/30 bg-warning/10 px-4 py-3">
+                  <details className="mb-5 rounded-lg border border-amber-500/40 bg-amber-400/20 px-4 py-3">
                     <summary className="cursor-pointer text-sm font-medium">
                       Sample request {waiting.map((r) => r.code).join(', ')} is not on this project yet
                     </summary>
@@ -214,6 +231,7 @@ export function FlowCard({ d, onLaunch, onResume }: { d: ProjectDetail; onLaunch
           </>
         )}
       </div>
+      <div className="border-t border-border bg-surface-2 px-5 py-3 sm:px-7">{footer}</div>
     </Panel>
   );
 }

@@ -39,8 +39,8 @@ export function QualityView() {
   return (
     <>
       <PageHeader
-        title="Quality Intelligence"
-        description="Flags are context for a person, never an automatic rejection. Accepting or dismissing one is recorded with a reason; neither changes the outcome that was reported."
+        title="Quality flags"
+        description="Answers that look wrong. You decide on each one: nothing is rejected by itself."
       />
       <QualityCard />
     </>
@@ -266,10 +266,10 @@ export function Reconciliation({ id }: { id: string }) {
         {src && canSim && (
           <>
             <Button onClick={() => approve.mutate('APPROVED')} disabled={approve.isPending || !code}>
-              Play client: approve 5 <Badge tone="demo">FIXTURE</Badge>
+              Play client: approve 5 <Badge tone="demo">Demo data</Badge>
             </Button>
             <Button onClick={() => approve.mutate('REJECTED')} disabled={approve.isPending || !code}>
-              Play client: reject 5 <Badge tone="demo">FIXTURE</Badge>
+              Play client: reject 5 <Badge tone="demo">Demo data</Badge>
             </Button>
           </>
         )}
@@ -391,8 +391,8 @@ export function RewardsView() {
   return (
     <>
       <PageHeader
-        title="Reward Event Synchronization"
-        description="Once the client approves a complete, MADP has the panel add the points that person was offered, once. A rejected complete gets none. This runs by itself; Supply360 never credits a wallet."
+        title="Rewards"
+        description="Members get their points once the client approves their complete. This runs by itself."
         actions={
           canSync && (
             <Button variant="primary" onClick={() => sync.mutate()} disabled={sync.isPending}>

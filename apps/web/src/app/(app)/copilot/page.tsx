@@ -12,7 +12,7 @@ export default function CopilotPage() {
   return (
     <>
       <PageHeader
-        title="AI Supply Copilot"
+        title="Copilot"
         description="Ask in English, Hindi or Hinglish. Questions become typed, validated queries checked against your role. It never runs SQL or commands, and anything that would send invitations is proposed for a person to approve. Every answer records its version and reasoning."
       />
       <Card>

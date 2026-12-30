@@ -103,12 +103,12 @@ export default function SampIntelPage() {
   return (
     <>
       <PageHeader
-        title="SampIntel AI Integration"
-        description="Supply360 reads a synthetic QA summary from SampIntel AI and shows it beside human sample. It is never added to quotas, IR, LOI, rewards, invoices or delivery."
+        title="SampIntel AI"
+        description="Test runs with made-up people, shown beside real answers and never added to them."
       />
       <div
         role="note"
-        className="mb-5 flex items-start gap-2 rounded-lg border border-warning/30 bg-warning/10 px-4 py-2.5 text-xs text-warning"
+        className="mb-5 flex items-start gap-2 rounded-lg border border-amber-500/40 bg-amber-400/20 px-4 py-2.5 text-xs text-warning"
       >
         <FlaskConical className="mt-0.5 size-4 shrink-0" aria-hidden />
         <span>
@@ -128,7 +128,7 @@ export default function SampIntelPage() {
               title={
                 <span className="flex flex-wrap items-center gap-2">
                   Connection
-                  {c?.mode === 'fixture' && <Badge tone="demo">FIXTURE</Badge>}
+                  {c?.mode === 'fixture' && <Badge tone="demo">Demo data</Badge>}
                   {c?.mode === 'live' && <Badge tone="accent">LIVE</Badge>}
                   {c && !c.enabled && <Badge tone="danger">Off</Badge>}
                 </span>

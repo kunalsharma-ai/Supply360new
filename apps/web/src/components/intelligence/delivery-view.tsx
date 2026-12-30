@@ -101,7 +101,7 @@ export function ProjectForecastView({ id }: { id: string }) {
           </dl>
           {f.assumptionsUsed.length > 0 && (
             <p
-              className="mt-4 rounded-md border border-warning/30 bg-warning/10 px-3 py-2 text-xs text-warning"
+              className="mt-4 rounded-md border border-amber-500/40 bg-amber-400/20 px-3 py-2 text-xs text-warning"
               role="note"
             >
               Uses labelled values until there is enough data: {f.assumptionsUsed.join('; ')}.
@@ -294,8 +294,8 @@ export function DeliveryView() {
   return (
     <>
       <PageHeader
-        title="AI Delivery Intelligence"
-        description="How many invitations each project still needs, whether it will make its field end date, and which quota cells are behind. Recommendations only: execution limits decide what is sent."
+        title="Forecast"
+        description="How many people each project still needs to invite, and which ones may be late. These are suggestions: nothing is sent from here."
       />
       <div className="space-y-6">
         <Card>
@@ -333,7 +333,7 @@ export function DeliveryView() {
                     </Td>
                     <Td>
                       <Badge tone={RISK_TONE[r.risk]}>{r.riskLabel}</Badge>
-                      {r.usesAssumptions && <span className="block text-[11px] text-muted">uses assumptions</span>}
+                      {r.usesAssumptions && <span className="block text-xs text-muted">uses assumptions</span>}
                     </Td>
                     <Td right>
                       {fmtN(r.complete)} / {fmtN(r.target)}

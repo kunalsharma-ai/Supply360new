@@ -13,8 +13,8 @@ A person needs only the project's own page. Its first card shows four steps and 
 3. **Launch**: puts the waiting sample requests on the project, holds people and goes live. Nobody is invited.
 4. **Invitations** (sending plan): how many people to invite, over how many days, and who sends the batches.
 
-The Sample requests page is an overview with the settings below. It is not in the menu; the Project Execution Centre
-links to it and lists the requests that wait for a person. Reminders, separate batches, recontact and reinvite are on the
+The Sample requests page is an overview with the settings below. It is not in the menu; the Projects page
+links to it, and Home lists the requests that wait for a person under What to do next. Reminders, separate batches, recontact and reinvite are on the
 project page too; `/invitations?project=` leads there, and `/reminders` keeps the list over all projects without a menu entry.
 
 **Sending plan.** Invitations still needed = (completes missing − completes expected from invitations still open) ÷

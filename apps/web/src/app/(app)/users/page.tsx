@@ -12,6 +12,7 @@ import { Card, CardHeader } from '@/components/ui/card';
 import { Dialog } from '@/components/ui/dialog';
 import { Input, Label } from '@/components/ui/input';
 import { Empty, ErrorState, Loading, NoPermission } from '@/components/ui/states';
+import { fmtTime } from '@/lib/ingestion';
 import { api, ApiError } from '@/lib/api';
 import { cn } from '@/lib/cn';
 
@@ -119,8 +120,8 @@ export default function UsersPage() {
   return (
     <>
       <PageHeader
-        title="Users and roles"
-        description="Who can use this workspace and what each role may do. The server enforces the same matrix you see here."
+        title="People and roles"
+        description="Who can sign in, and what each person may do."
         actions={
           canManage && (
             <Button variant="primary" onClick={() => setCreating(true)}>
@@ -197,9 +198,9 @@ export default function UsersPage() {
                         )}
                       </td>
                       <td className="px-3 py-3 text-xs text-muted tabular-nums">
-                        {u.lastSignInAt ? new Date(u.lastSignInAt).toLocaleString() : 'Never'}
+                        {u.lastSignInAt ? fmtTime(u.lastSignInAt) : 'Never'}
                       </td>
-                      <td className="px-5 py-3 text-right whitespace-nowrap">
+                      <td className="space-x-2 px-5 py-3 text-right whitespace-nowrap">
                         {canManage && u.id !== me.user.id && u.roles.every(grantable) && (
                           <>
                             <Button
@@ -254,7 +255,7 @@ export default function UsersPage() {
                   <p className="text-sm font-medium">{r.label}</p>
                   <div className="mt-2 flex flex-wrap gap-1">
                     {r.permissions.map((p) => (
-                      <code key={p} className="rounded bg-surface-2 px-1.5 py-0.5 font-mono text-[11px] text-muted">
+                      <code key={p} className="rounded bg-surface-2 px-1.5 py-0.5 font-mono text-xs text-muted">
                         {p}
                       </code>
                     ))}

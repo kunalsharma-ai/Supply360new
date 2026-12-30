@@ -6,7 +6,7 @@
 2. Supply360 hands each authorised invitation to MADP: `POST /api/v1/supply360/invitations/send` (scope
    `invitations.send`, service signing v1, idempotency key per call). It sends the MADP invitation id, its own
    participation link, `kind` (invitation, reminder, reinvite), `channel` (the policy's "MADP sends invitations by")
-   and the survey length and close date, plus the survey name for members and their points (Workflow Automation → What
+   and the survey length and close date, plus the survey name for members and their points (Automation → What
    members see). No personal names, e-mail addresses or phone numbers travel either way.
 3. MADP checks consent, opt-outs, minors, bounces, caps and quiet hours again, renders the brand's message and sends it
    through the provider set up in MADP.
@@ -45,7 +45,7 @@ Every scheduler pass compares each invited project with what MADP last confirmed
 
 | In Supply360                                            | At MADP and on the panels                                     |
 | ------------------------------------------------------- | ------------------------------------------------------------- |
-| New survey name (Workflow Automation, What members see) | Open cards get the new name; the mail never holds the name    |
+| New survey name (Automation, What members see) | Open cards get the new name; the mail never holds the name    |
 | Pause, or HOLD at SampTrek                              | `hold`: cards go off the Surveys page, waiting mails are kept |
 | Resume                                                  | `open`: both return, for members whose hold has not ended     |
 | Close, or CLOSED / INVOICED at SampTrek                 | `closed`, final: cards go, waiting mails are dropped          |
@@ -57,7 +57,7 @@ without this route answers 404: nothing else changes, the project page shows the
 
 ## Autopilot
 
-Per project, off by default, on the Workflow Automation page. Turning it on needs `execution.approve` and the project
+Per project, off by default, on the Automation page. Turning it on needs `execution.approve` and the project
 in **Automatic** mode. It never creates respondents or answers; it only sizes and orders the invitations of real
 members inside the execution policy (batch size, daily maximum, quiet hours, kill switch).
 
