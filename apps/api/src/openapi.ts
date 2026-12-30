@@ -81,7 +81,12 @@ export function buildOpenApi() {
         get: op('Project source connections (SampTrek)', 'integrations.read'),
         post: op('Add a connection; returns the webhook secret once', 'integrations.manage', SourceConnectionCreate),
       },
-      '/sources/{id}': { patch: op('Turn a connection on or off', 'integrations.manage') },
+      '/sources/{id}': {
+        patch: op(
+          'Turn a connection on or off, or replace its SampTrek key ({"apiKey":"pjx_…"})',
+          'integrations.manage',
+        ),
+      },
       '/sources/{id}/sync': {
         post: op('Poll changed projects, or backfill with {"full":true}', 'integrations.manage'),
       },
