@@ -56,6 +56,17 @@ interface Attr {
   complete: boolean;
   suggestion: Match | null;
 }
+/** What the last sync of each SampTrek connection said about sample requests. */
+interface SourceState {
+  id: string;
+  name: string;
+  mode: 'fixture' | 'live';
+  lastSyncAt: string | null;
+  ok: boolean | null;
+  sampleRequests: number | null;
+  notes: string[];
+  errors: number;
+}
 interface Madp {
   key: string;
   label: string;
@@ -76,6 +87,63 @@ const TONE: Record<SampleRequestState, 'neutral' | 'accent' | 'success' | 'warni
 const TYPE: Record<Request['launchType'], string> = { full: 'Full launch', soft: 'Soft launch', batch: 'Batch launch' };
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'Something went wrong');
 const n = (v: number) => v.toLocaleString('en-US');
+
+/**
+ * Says why sample requests may be missing: a note from the last sync (no marketplace:read, an old SampTrek), a failed
+ * sync (requests are read only after a clean one), no sync yet, or read fine with nothing launched at SampTrek yet.
+ */
+function SourceNotes({ sources }: { sources: SourceState[] }) {
+  if (!sources.length)
+    return (
+      <p className="rounded-md border border-warning/30 bg-warning/10 px-3 py-2 text-sm text-warning">
+        No SampTrek connection is on. Add or turn one on in{' '}
+        <Link className="underline underline-offset-2" href="/integrations/samptrek">
+          Samptrek Integration
+        </Link>
+        .
+      </p>
+    );
+  return (
+    <div className="space-y-2">
+      {sources.map((c) => {
+        const problem = c.notes.length > 0 || c.ok === false || !c.lastSyncAt;
+        const when = c.lastSyncAt ? new Date(c.lastSyncAt).toLocaleString() : null;
+        return (
+          <div
+            key={c.id}
+            className={cn(
+              'flex items-start gap-2 rounded-md border px-3 py-2 text-sm',
+              problem ? 'border-warning/30 bg-warning/10 text-warning' : 'border-border text-muted',
+            )}
+          >
+            {problem ? (
+              <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
+            ) : (
+              <Check className="mt-0.5 size-4 shrink-0" aria-hidden />
+            )}
+            <div>
+              <span className="font-medium">{c.name}: </span>
+              {!when
+                ? 'not synced yet.'
+                : c.ok === false
+                  ? `the last sync (${when}) had ${c.errors} problem${c.errors === 1 ? '' : 's'}, so sample requests were not read. `
+                  : c.notes.length
+                    ? c.notes.join(' ')
+                    : c.sampleRequests === null
+                      ? `last synced ${when}.`
+                      : `last sync ${when} read ${c.sampleRequests} new or changed sample request${c.sampleRequests === 1 ? '' : 's'} from SampTrek.`}{' '}
+              {problem && (
+                <Link className="underline underline-offset-2" href="/integrations/samptrek">
+                  Open Samptrek Integration
+                </Link>
+              )}
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
 
 function ModeCard({
   title,
@@ -373,7 +441,7 @@ export function SampleRequestsView() {
   const qc = useQueryClient();
   const list = useQuery({
     queryKey: ['sample-requests'],
-    queryFn: () => api<{ settings: MarketplaceSettings; data: Request[] }>('/sample-requests'),
+    queryFn: () => api<{ settings: MarketplaceSettings; data: Request[]; sources?: SourceState[] }>('/sample-requests'),
     enabled: canRead,
     refetchInterval: 30_000,
   });
@@ -427,6 +495,8 @@ export function SampleRequestsView() {
           manual="A person presses Launch on the project."
         />
       </div>
+
+      <SourceNotes sources={list.data!.sources ?? []} />
 
       {list.data!.data.length === 0 ? (
         <Empty title="No sample requests yet">

@@ -8,7 +8,14 @@ through MADP, and invites them. SampTrek has no MADP connection of its own.
 
 The SampTrek connection (Integrations, SampTrek) reads sample requests on every sync. Its `pjx_` key needs the
 **marketplace:read** permission besides `projects:read`, `sessions:read` and `quotas:read`. Without it the sync still
-works and says so in its result (`notes`). A SampTrek without the Marketplace is skipped quietly.
+works and says so in its result (`notes`). A SampTrek without the Marketplace (no `/sample-requests` endpoint) also
+gives a note. Both notes show on the SampTrek Integration card and at the top of the Sample Requests page, together
+with how many sample requests the last sync read, so an empty page says why it is empty.
+
+A SampTrek key's scopes cannot be changed. To add marketplace:read, create a new key in SampTrek and paste it with
+**Replace key** on the connection card (`PATCH /sources/:id {"apiKey":"pjx_…"}`). Keep the same connection: projects
+and sample requests are tied to the connection that imported them, so a second connection would not link its sample
+requests to projects the first one imported.
 
 Supply360 must be a vendor of the project in each market at SampTrek, as for any project (entry link, S2S callback).
 

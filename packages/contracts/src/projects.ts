@@ -82,7 +82,7 @@ export const SourceConnectionCreate = z
       .url({ protocol: /^https?$/ })
       .max(300)
       .optional(),
-    /** `pjx_` key with projects:read sessions:read quotas:read. Sealed at rest, never returned. */
+    /** `pjx_` key with projects:read sessions:read quotas:read marketplace:read. Sealed at rest, never returned. */
     apiKey: z
       .string()
       .regex(/^pjx_[A-Za-z0-9_-]{32}$/, 'A SampTrek key looks like pjx_ followed by 32 characters')
@@ -98,6 +98,19 @@ export const SourceConnectionCreate = z
     path: ['apiKey'],
   });
 export type SourceConnectionCreate = z.infer<typeof SourceConnectionCreate>;
+
+/** Change a connection: turn it on or off, or replace its SampTrek key (a SampTrek key's scopes cannot be edited). */
+export const SourceConnectionPatch = z
+  .object({
+    enabled: z.boolean().optional(),
+    apiKey: z
+      .string()
+      .trim()
+      .regex(/^pjx_[A-Za-z0-9_-]{32}$/, 'A SampTrek key looks like pjx_ followed by 32 characters')
+      .optional(),
+  })
+  .refine((v) => v.enabled !== undefined || v.apiKey !== undefined, { message: 'Nothing to change' });
+export type SourceConnectionPatch = z.infer<typeof SourceConnectionPatch>;
 
 export const EntryLinkApproval = z.object({
   /**

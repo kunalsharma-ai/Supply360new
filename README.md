@@ -106,8 +106,9 @@ fieldwork reads (Phase 5).
 ## Phase 2: SampTrek project ingestion
 
 - **Sources** (`/sources`, screen _SampTrek Integration_): a connection is FIXTURE (labelled sample projects shaped
-  exactly like SampTrek's public API) or LIVE (`pjx_` key with `projects:read sessions:read quotas:read`, sealed at
-  rest). Supply360 never calls SampTrek's write endpoints.
+  exactly like SampTrek's public API) or LIVE (`pjx_` key with `projects:read sessions:read quotas:read` and
+  `marketplace:read` for sample requests, sealed at rest; **Replace key** swaps it on the same connection). Supply360
+  never calls SampTrek's write endpoints.
 - **Polling and backfill**: `POST /sources/:id/sync` (`{"full":true}` for a backfill) and a poller every
   `SOURCE_POLL_SECONDS`, guarded by a Postgres advisory lock. The `updatedSince` checkpoint only moves after a clean run.
 - **Signed webhooks**: `POST /api/v1/webhooks/samptrek/:tenant/:connection`, verified with SampTrek's

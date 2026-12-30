@@ -15,6 +15,7 @@ import {
   reservedRefs,
   sampleRequests,
   settings,
+  sourceConnections,
   tenants,
   withTenant,
   type Db,
@@ -96,6 +97,12 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stri
  * automatically or waits for a person, per the tenant's settings. Invitations then go out through the project's own
  * execution mode; nothing here sends anything.
  */
+/** Why a sync read no sample requests although it worked. Shown on the SampTrek Integration and Sample Requests pages. */
+export const NO_SCOPE_NOTE =
+  'The SampTrek key has no marketplace:read permission, so sample requests are not read. Create a new key in SampTrek with marketplace:read and paste it with Replace key.';
+export const NO_ENDPOINT_NOTE =
+  'This SampTrek has no sample requests endpoint yet (it runs a version from before the Marketplace), so sample requests are not read. Update SampTrek.';
+
 @Injectable()
 export class SampleRequestsService {
   private readonly log = new Logger('SampleRequests');
@@ -160,11 +167,11 @@ export class SampleRequestsService {
       if (e instanceof SourceError && e.status === 403)
         return {
           seen: 0,
-          note: 'The SampTrek key has no marketplace:read permission, so sample requests are not read.',
+          note: NO_SCOPE_NOTE,
         };
       throw e;
     }
-    if (!list) return { seen: 0, note: null };
+    if (!list) return { seen: 0, note: NO_ENDPOINT_NOTE };
     for (const r of list) await withTenant(this.db, conn.tenantId, (tx) => this.upsert(tx, conn, r));
     await this.link(conn.tenantId);
     await this.runAutomatic(conn.tenantId);
@@ -479,6 +486,38 @@ export class SampleRequestsService {
       return {
         settings: await this.settingsOf(tx),
         data: await Promise.all(rows.map((r) => this.view(tx, r, matches))),
+        sources: await this.sourcesOf(tx),
+      };
+    });
+  }
+
+  /**
+   * What the last sync of each SampTrek connection that is on said about sample requests, so an empty page says why:
+   * not synced yet, sync failed (sample requests are read only after a clean sync), a note (no marketplace:read, an
+   * old SampTrek), or read fine and SampTrek simply has no launch yet.
+   */
+  private async sourcesOf(tx: Tx) {
+    const rows = await tx
+      .select()
+      .from(sourceConnections)
+      .where(eq(sourceConnections.enabled, true))
+      .orderBy(desc(sourceConnections.createdAt));
+    return rows.map((c) => {
+      const r = (c.lastSyncResult ?? null) as {
+        ok?: boolean;
+        sampleRequests?: number;
+        notes?: string[];
+        errors?: string[];
+      } | null;
+      return {
+        id: c.id,
+        name: c.name,
+        mode: c.mode,
+        lastSyncAt: c.lastSyncAt?.toISOString() ?? null,
+        ok: r ? r.ok === true : null,
+        sampleRequests: r?.sampleRequests ?? null,
+        notes: r?.notes ?? [],
+        errors: r?.errors?.length ?? 0,
       };
     });
   }

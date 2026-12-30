@@ -107,6 +107,10 @@ export interface Connection {
     created: number;
     updated: number;
     unchanged: number;
+    /** Sample requests read from SampTrek's Marketplace in this sync. */
+    sampleRequests?: number;
+    /** Things to know that did not fail the sync, e.g. the key has no marketplace:read. */
+    notes?: string[];
     errors: string[];
   } | null;
   rejectedCount: number;

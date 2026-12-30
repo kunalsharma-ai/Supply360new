@@ -460,6 +460,8 @@ describe('redirect endpoints', () => {
 describe('LIVE connection over HTTP', () => {
   let server: Server;
   let up = true;
+  /** How the stub's SampTrek answers sample requests for the first key: an old SampTrek (404) or no scope (403). */
+  let marketplace: 'old' | 'no-scope' = 'old';
   const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(24)]);
   beforeAll(async () => {
     const p = fixtureProjects()[0]!;
@@ -473,6 +475,15 @@ describe('LIVE connection over HTTP', () => {
       res.setHeader('content-type', 'application/json');
       if (!up) {
         res.statusCode = 503;
+        return res.end('{}');
+      }
+      // A second key, made with marketplace:read, replaces the first one on the same connection.
+      if (req.headers.authorization === `Bearer pjx_${'m'.repeat(32)}`) {
+        if (req.url?.startsWith('/api/v1/public/sample-requests?'))
+          return res.end(JSON.stringify({ data: [], nextCursor: null }));
+        req.headers.authorization = `Bearer pjx_${'k'.repeat(32)}`;
+      } else if (req.url?.startsWith('/api/v1/public/sample-requests?') && marketplace === 'no-scope') {
+        res.statusCode = 403;
         return res.end('{}');
       }
       if (req.headers.authorization !== `Bearer pjx_${'k'.repeat(32)}`) {
@@ -549,5 +560,74 @@ describe('LIVE connection over HTTP', () => {
     const failed = ev.body.items.find((x: { eventId: string }) => x.eventId === 'evt_live_new');
     const retry = await admin.post(`/api/v1/sources/events/${failed.id}/retry`).set(csrf).send({});
     expect(retry.body.status).toBe('failed');
+  });
+
+  it('says why sample requests are not read, and takes a new key on the same connection', async () => {
+    const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    const c = await admin
+      .post('/api/v1/sources')
+      .set(csrf)
+      .send({
+        kind: 'samptrek',
+        name: 'SampTrek keys',
+        mode: 'live',
+        baseUrl: base,
+        apiKey: `pjx_${'k'.repeat(32)}`,
+        vendorCode: 'S360',
+      });
+    expect(c.status).toBe(201);
+    const id = c.body.id as string;
+    const state = async () =>
+      (
+        (await admin.get('/api/v1/sample-requests')).body.sources as {
+          id: string;
+          notes: string[];
+          sampleRequests: number | null;
+        }[]
+      ).find((x) => x.id === id);
+
+    // An old SampTrek without the Marketplace: the sync is fine and says so.
+    marketplace = 'old';
+    const old = await admin.post(`/api/v1/sources/${id}/sync`).set(csrf).send({ full: true });
+    expect(old.body.ok).toBe(true);
+    expect(old.body.notes?.[0]).toMatch(/no sample requests endpoint/);
+    expect((await state())?.notes[0]).toMatch(/no sample requests endpoint/);
+
+    // A key without marketplace:read.
+    marketplace = 'no-scope';
+    const noScope = await admin.post(`/api/v1/sources/${id}/sync`).set(csrf).send({});
+    expect(noScope.body.ok).toBe(true);
+    expect(noScope.body.notes?.[0]).toMatch(/no marketplace:read/);
+    const list = await admin.get('/api/v1/sources');
+    expect(list.body.items.find((x: { id: string }) => x.id === id).lastSyncResult.notes[0]).toMatch(
+      /no marketplace:read/,
+    );
+
+    // Replacing the key: a bad one is refused, a FIXTURE connection has none, a reader cannot, and the old key is gone.
+    expect((await admin.patch(`/api/v1/sources/${id}`).set(csrf).send({ apiKey: 'nope' })).status).toBe(400);
+    expect((await admin.patch(`/api/v1/sources/${id}`).set(csrf).send({})).status).toBe(400);
+    const fx = (await admin.get('/api/v1/sources')).body.items.find((x: { mode: string }) => x.mode === 'fixture');
+    if (fx)
+      expect(
+        (
+          await admin
+            .patch(`/api/v1/sources/${fx.id}`)
+            .set(csrf)
+            .send({ apiKey: `pjx_${'m'.repeat(32)}` })
+        ).status,
+      ).toBe(400);
+    const put = await admin
+      .patch(`/api/v1/sources/${id}`)
+      .set(csrf)
+      .send({ apiKey: `pjx_${'m'.repeat(32)}` });
+    expect(put.status).toBe(200);
+    expect(put.body).toMatchObject({ id, hasApiKey: true, enabled: true });
+    expect(JSON.stringify(put.body)).not.toContain('mmmm');
+    const fixed = await admin.post(`/api/v1/sources/${id}/sync`).set(csrf).send({});
+    expect(fixed.body).toMatchObject({ ok: true, sampleRequests: 0 });
+    expect(fixed.body.notes).toBeUndefined();
+    expect(await state()).toMatchObject({ notes: [], sampleRequests: 0 });
+    const audit = await admin.get('/api/v1/audit').query({ targetId: id });
+    if (audit.status === 200) expect(JSON.stringify(audit.body)).not.toContain('mmmmmmmmmmmm');
   });
 });
