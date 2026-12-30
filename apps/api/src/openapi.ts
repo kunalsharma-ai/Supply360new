@@ -79,12 +79,12 @@ export function buildOpenApi() {
       '/notifications': { get: op('Notifications for me and my tenant', 'notifications.read') },
       '/notifications/{id}/read': { post: op('Mark read', 'notifications.read') },
       '/sources': {
-        get: op('Project source connections (SampTrek and SampCloud)', 'integrations.read'),
+        get: op('Project source connections (SampTrek and SampCode)', 'integrations.read'),
         post: op('Add a connection; returns the webhook secret once', 'integrations.manage', SourceConnectionCreate),
       },
       '/sources/{id}': {
         patch: op(
-          'Turn a connection on or off, or replace its key ({"apiKey":"pjx_…"} for SampTrek, "zapx_…" for SampCloud)',
+          'Turn a connection on or off, or replace its key ({"apiKey":"pjx_…"} for SampTrek, "zapx_…" for SampCode)',
           'integrations.manage',
         ),
       },
@@ -100,8 +100,8 @@ export function buildOpenApi() {
       '/webhooks/samptrek/{tenant}/{connection}': {
         post: { ...op('SampTrek event webhook, verified by X-Projexa-Signature', 'HMAC signature'), security: [] },
       },
-      '/webhooks/sampcloud/{tenant}/{connection}': {
-        post: { ...op('SampCloud event webhook, verified by X-Zapx-Signature', 'HMAC signature'), security: [] },
+      '/webhooks/sampcode/{tenant}/{connection}': {
+        post: { ...op('SampCode event webhook, verified by X-Zapx-Signature', 'HMAC signature'), security: [] },
       },
       '/s2s/samptrek/{tenant}/{connection}': {
         get: {
@@ -249,7 +249,7 @@ export function buildOpenApi() {
       '/sources/{id}/callback': { get: op('SampTrek S2S callback URL template for the vendor', 'integrations.read') },
       '/sources/{id}/callback-secret': {
         put: op(
-          "Set SampTrek's vendor callback secret, or SampCloud's webhook secret",
+          "Set SampTrek's vendor callback secret, or SampCode's webhook secret",
           'integrations.manage',
           CallbackSecret,
         ),

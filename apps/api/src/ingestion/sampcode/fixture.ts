@@ -1,7 +1,7 @@
 import type { ProjectSource } from '../adapter.js';
 import { toProject, toQuotas, type ScCountries, type ScLinks, type ScQuotas, type ScSurvey } from './types.js';
 
-/** FIXTURE mode: two labelled sample surveys in SampCloud's own shapes. Nothing here is real client data. */
+/** FIXTURE mode: two labelled sample surveys in SampCode's own shapes. Nothing here is real client data. */
 const ago = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
 
 interface Sample {
@@ -53,12 +53,12 @@ const linksOf = (x: Sample, vendorCode: string): ScLinks => {
     integration: 'DIRECT',
     idParam: 'uid',
     status: 'ACTIVE' as const,
-    template: `https://sampcloud.example/s/${x.survey.id}?vid=${vendorCode}${cc ? `&cc=${cc}` : ''}&uid=`,
+    template: `https://sampcode.example/s/${x.survey.id}?vid=${vendorCode}${cc ? `&cc=${cc}` : ''}&uid=`,
   });
   return { live: [link()], countries: { list: x.countries.list.map((c) => ({ code: c.code, live: [link(c.code)] })) } };
 };
 
-export class FixtureSampCloud implements ProjectSource {
+export class FixtureSampCode implements ProjectSource {
   readonly mode = 'fixture' as const;
   constructor(private readonly vendorCode: string) {}
 

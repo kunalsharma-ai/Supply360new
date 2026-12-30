@@ -135,7 +135,7 @@ export const notifications = pgTable(
 // ───────────────────────────── Phase 2: project ingestion ─────────────────────────────
 // Supply360 stores projects, markets and events only: no respondent identities, answers, health data or prices.
 
-export const sourceKind = pgEnum('source_kind', ['samptrek', 'sampcloud']);
+export const sourceKind = pgEnum('source_kind', ['samptrek', 'sampcode']);
 export const adapterMode = pgEnum('adapter_mode', ['fixture', 'live']);
 export const lifecycle = pgEnum('project_lifecycle', ['imported', 'ready', 'live', 'paused', 'source_hold', 'closed']);
 

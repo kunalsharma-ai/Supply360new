@@ -161,11 +161,11 @@ await page.getByLabel('Display name').waitFor();
 const menuItems = page.getByRole('complementary', { name: 'Main navigation' }).getByRole('link');
 check('the menu has seven entries', (await menuItems.count()) === 7, (await menuItems.allInnerTexts()).join(', '));
 check(
-  'Settings leads to every setup page, SampCloud included',
+  'Settings leads to every setup page, SampCode included',
   (await page.getByRole('main').getByRole('listitem').getByRole('link').count()) === 10 &&
     (await page
       .getByRole('main')
-      .getByRole('link', { name: /SampCloud Integration/ })
+      .getByRole('link', { name: /SampCode Integration/ })
       .isVisible()),
 );
 await axe('settings');
@@ -864,40 +864,40 @@ await axe('copilot AI');
 await aiCard.scrollIntoViewIfNeeded();
 await shot('47-copilot-ai');
 
-await page.goto(`${BASE}/integrations/sampcloud`);
-await page.getByText('No SampCloud connection yet').waitFor();
+await page.goto(`${BASE}/integrations/sampcode`);
+await page.getByText('No SampCode connection yet').waitFor();
 await page.getByRole('button', { name: 'Add connection' }).click();
-await page.getByLabel('SampCloud API key').fill('not-a-key');
+await page.getByLabel('SampCode API key').fill('not-a-key');
 check(
-  'SampCloud takes only its own kind of key',
-  await page.getByLabel('SampCloud API key').evaluate((i) => i.validity.patternMismatch),
+  'SampCode takes only its own kind of key',
+  await page.getByLabel('SampCode API key').evaluate((i) => i.validity.patternMismatch),
 );
 await page.getByText('FIXTURE (sample data)').click();
-await axe('SampCloud connection window');
+await axe('SampCode connection window');
 await page.getByRole('dialog').getByRole('button', { name: 'Add connection' }).click();
-const cloud = page.getByTestId('sampcloud-connection');
-await cloud.getByText('2 checked, 2 new').waitFor();
-await axe('SampCloud integration');
-await fitsEverywhere('SampCloud integration');
-await shot('48-sampcloud');
+const sampCode = page.getByTestId('sampcode-connection');
+await sampCode.getByText('2 checked, 2 new').waitFor();
+await axe('SampCode integration');
+await fitsEverywhere('SampCode integration');
+await shot('48-sampcode');
 // The LIVE card has the set-up steps; nothing answers at this address, which the card must say too.
 await page.getByRole('button', { name: 'Add connection' }).click();
-await page.getByText('LIVE (real SampCloud)').click();
-await page.getByLabel('SampCloud address').fill('https://sampcloud.example.invalid');
-await page.getByLabel('SampCloud API key').fill(`zapx_${'a'.repeat(12)}_${'k'.repeat(32)}`);
+await page.getByText('LIVE (real SampCode)').click();
+await page.getByLabel('SampCode address').fill('https://sampcode.example.invalid');
+await page.getByLabel('SampCode API key').fill(`zapx_${'a'.repeat(12)}_${'k'.repeat(32)}`);
 await page.getByRole('dialog').getByRole('button', { name: 'Add connection' }).click();
-const liveCloud = cloud.filter({ hasText: 'sampcloud.example.invalid' });
-await liveCloud.getByText('1 problem').waitFor();
+const liveCode = sampCode.filter({ hasText: 'sampcode.example.invalid' });
+await liveCode.getByText('1 problem').waitFor();
 check(
-  'the LIVE card lists what to do in SampCloud',
-  (await liveCloud.getByRole('button', { name: /^Copy .* link$/ }).count()) === 4 &&
-    (await liveCloud.getByLabel('Signing secret').isVisible()),
+  'the LIVE card lists what to do in SampCode',
+  (await liveCode.getByRole('button', { name: /^Copy .* link$/ }).count()) === 4 &&
+    (await liveCode.getByLabel('Signing secret').isVisible()),
 );
-await axe('SampCloud set-up');
-await fitsEverywhere('SampCloud set-up');
-await shot('50-sampcloud-setup');
-await liveCloud.getByRole('button', { name: 'Turn off' }).click();
-await liveCloud.getByRole('button', { name: 'Turn on' }).waitFor();
+await axe('SampCode set-up');
+await fitsEverywhere('SampCode set-up');
+await shot('50-sampcode-setup');
+await liveCode.getByRole('button', { name: 'Turn off' }).click();
+await liveCode.getByRole('button', { name: 'Turn on' }).waitFor();
 await page.goto(`${BASE}/projects`);
 await rows.first().waitFor();
 await rows
@@ -906,17 +906,17 @@ await rows
   .getByRole('link')
   .first()
   .click();
-await page.getByTestId('flow').getByText('From SampCloud').waitFor();
+await page.getByTestId('flow').getByText('From SampCode').waitFor();
 check(
-  'a SampCloud survey opens on the same project page, its link already there',
-  (await page.getByRole('cell', { name: 'From SampCloud' }).isVisible()) &&
+  'a SampCode survey opens on the same project page, its link already there',
+  (await page.getByRole('cell', { name: 'From SampCode' }).isVisible()) &&
     (await page.getByRole('button', { name: 'Launch', exact: true }).isVisible()),
 );
-check('it names SampCloud, not SampTrek', !/SampTrek/.test(await page.getByRole('main').innerText()));
-await noClient('SampCloud project');
-await axe('SampCloud project');
-await fitsEverywhere('SampCloud project');
-await shot('49-sampcloud-project');
+check('it names SampCode, not SampTrek', !/SampTrek/.test(await page.getByRole('main').innerText()));
+await noClient('SampCode project');
+await axe('SampCode project');
+await fitsEverywhere('SampCode project');
+await shot('49-sampcode-project');
 
 const done = await ctx.newPage();
 await done.goto(`${BASE}/done/quota-full`);

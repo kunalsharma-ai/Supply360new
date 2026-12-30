@@ -224,7 +224,7 @@ export default function ProjectPage() {
                           </span>
                         ) : m.isSupply360Vendor ? (
                           <span className="text-muted">
-                            {d.source === 'sampcloud' ? 'Not sent by SampCloud yet' : 'Paste it when you launch'}
+                            {d.source === 'sampcode' ? 'Not sent by SampCode yet' : 'Paste it when you launch'}
                           </span>
                         ) : (
                           <span className="text-muted">—</span>

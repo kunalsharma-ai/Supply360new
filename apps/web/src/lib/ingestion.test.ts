@@ -21,9 +21,9 @@ describe('project list', () => {
     expect(nextStep({ lifecycle: 'live', sourceStatus: 'LIVE' })).toBe('open');
   });
   it('names the source a project came from', () => {
-    expect(lifecycleLabel('source_hold', 'sampcloud')).toBe('On hold by SampCloud');
+    expect(lifecycleLabel('source_hold', 'sampcode')).toBe('On hold by SampCode');
     expect(updateText({ kind: 'state', to: 'source_hold', source: 'samptrek' })).toBe('Put on hold by SampTrek');
-    expect(updateText({ kind: 'imported', to: null, source: 'sampcloud' })).toBe('New project from SampCloud');
+    expect(updateText({ kind: 'imported', to: null, source: 'sampcode' })).toBe('New project from SampCode');
   });
   it('puts every state in one of five groups', () => {
     expect(groupOf('ready').label).toBe('Not launched');

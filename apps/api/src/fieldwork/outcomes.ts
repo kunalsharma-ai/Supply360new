@@ -4,7 +4,7 @@ import { OUTCOMES, type Outcome } from '@s360/contracts';
 /** Pure participation rules, unit-tested without a database. */
 
 export type EventKind = Outcome | 'started' | 'client_approved' | 'client_rejected';
-export type Source = 'samptrek_callback' | 'samptrek_sessions' | 'sampcloud_webhook' | 'sampcloud_sessions';
+export type Source = 'samptrek_callback' | 'samptrek_sessions' | 'sampcode_webhook' | 'sampcode_sessions';
 
 /** SampTrek status (callback `{status}` is lowercase, the sessions API is uppercase) to a participation event kind. */
 export function kindOf(status: string): EventKind | null {
@@ -69,7 +69,7 @@ export function derive(cur: Current, kind: EventKind, source: Source, at: Date):
     kind: 'conflicting_outcome',
     detail: { had: cur.outcome, hadFrom: cur.outcomeSource, got: kind, from: source },
   };
-  if (source === 'samptrek_sessions' || source === 'sampcloud_sessions')
+  if (source === 'samptrek_sessions' || source === 'sampcode_sessions')
     return { effect: 'conflict', patch: { ...outcome, approval: null, approvalAt: null }, flag };
   return { effect: 'conflict', patch: {}, flag };
 }

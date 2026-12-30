@@ -38,9 +38,10 @@ export class WebhookController {
   }
 }
 
-/** SampCloud's webhooks: one address for the organization, signed with `X-Zapx-Signature`. Same answers as above. */
-@Controller('webhooks/sampcloud')
-export class SampCloudWebhookController {
+/** SampCode's webhooks: one address for the organization, signed with `X-Zapx-Signature`. Same answers as above. */
+// The second address is the one shown before SampCloud was renamed to SampCode.
+@Controller(['webhooks/sampcode', 'webhooks/sampcloud'])
+export class SampCodeWebhookController {
   constructor(private readonly ingestion: IngestionService) {}
 
   @Post(':tenant/:connection')
@@ -59,7 +60,7 @@ export class SampCloudWebhookController {
       { signature: req.get('x-zapx-signature'), delivery: req.get('x-zapx-delivery') },
       req.rawBody,
       req.correlationId,
-      'sampcloud',
+      'sampcode',
     );
   }
 }

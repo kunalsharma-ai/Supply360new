@@ -29,7 +29,7 @@ interface M {
  * other vendors. `audience` is the quota mapping and reservation checks (audience/quotas.ts audienceChecks).
  */
 export function launchChecks(p: P, markets: M[], audience: LaunchCheck[], now = new Date()): LaunchCheck[] {
-  const cloud = p.source === 'sampcloud';
+  const sampCode = p.source === 'sampcode';
   const from = SOURCE_NAMES[p.source ?? 'samptrek'];
   const mine = markets.filter((m) => m.vendorLinkId);
   const missing = (pred: (m: M) => boolean) =>
@@ -56,12 +56,12 @@ export function launchChecks(p: P, markets: M[], audience: LaunchCheck[], now = 
     },
     per('vendor_link_active', "Supply360's vendor link is ACTIVE", (m) => m.vendorLinkStatus === 'ACTIVE'),
     per('target', 'Target completes are set', (m) => (m.vendorTarget ?? m.targetCompletes) > 0),
-    // SampCloud has no expected length or incidence. Both are measured here once people take the survey.
-    ...(cloud
+    // SampCode has no expected length or incidence. Both are measured here once people take the survey.
+    ...(sampCode
       ? []
       : [per('loi_ir', 'LOI and IR are set', (m) => m.loiMinutes != null && m.loiMinutes > 0 && m.irPercent != null)]),
-    cloud
-      ? cloudLink(per('entry_link', 'Survey entry link is in place', (m) => !!m.entryUrl))
+    sampCode
+      ? sampCodeLink(per('entry_link', 'Survey entry link is in place', (m) => !!m.entryUrl))
       : { ...per('entry_link', 'Survey entry link is in place', (m) => !!m.entryUrl), fix: 'link' as const },
     {
       key: 'field_dates',
@@ -73,12 +73,12 @@ export function launchChecks(p: P, markets: M[], audience: LaunchCheck[], now = 
   ];
 }
 
-/** Nobody can paste a SampCloud link, so the check says what makes SampCloud's own link unusable. */
-const cloudLink = (c: LaunchCheck): LaunchCheck =>
+/** Nobody can paste a SampCode link, so the check says what makes SampCode's own link unusable. */
+const sampCodeLink = (c: LaunchCheck): LaunchCheck =>
   c.detail
     ? {
         ...c,
-        detail: `${c.detail}. In SampCloud, open the vendor Supply360 and turn off signed entry links and dynamic redirects; the survey link must be https`,
+        detail: `${c.detail}. In SampCode, open the vendor Supply360 and turn off signed entry links and dynamic redirects; the survey link must be https`,
       }
     : c;
 

@@ -2,7 +2,7 @@ import { z } from 'zod';
 import type { SourceSession, StProject, StQuotas } from '../samptrek/types.js';
 
 /**
- * SampCloud is SampCode (github.com/kunalsharma-ai/SampCode). These are the parts of its studio API that Supply360
+ * SampCode (github.com/kunalsharma-ai/SampCode) as Supply360 reads it. These are the parts of its studio API that Supply360
  * reads with an organization key (surveys.controller.ts, survey-countries.ts). One survey there is one project here:
  * the survey, not SampCode's project, has the countries, the targets, the links and the status.
  *
@@ -114,10 +114,10 @@ const STATUS: Record<string, string> = {
   CLOSED: 'CLOSED',
   INVOICING: 'INVOICED',
 };
-/** SampCloud's survey status in SampTrek's words, which the lifecycle rules use. Anything unknown stops sending. */
+/** SampCode's survey status in SampTrek's words, which the lifecycle rules use. Anything unknown stops sending. */
 export const statusOf = (s: string) => STATUS[s] ?? 'HOLD';
 
-/** SampCloud surveys have no number of their own, so the end of the survey's id stands in for one. */
+/** SampCode surveys have no number of their own, so the end of the survey's id stands in for one. */
 export const codeOf = (surveyId: string) => `SC-${surveyId.slice(-8).toUpperCase()}`;
 
 /**
@@ -156,7 +156,7 @@ export function toProject(
       updatedAt: s.lastModified,
       client: s.client ? { name: s.client } : null,
       markets: countries.list.map((c) => {
-        // Every vendor of a country works towards the same target there; SampCloud has no target per vendor.
+        // Every vendor of a country works towards the same target there; SampCode has no target per vendor.
         const target = c.target ?? (only ? (s.target ?? 0) : 0);
         const link = links.countries.list.find((x) => x.code === c.code)?.live.find((l) => same(l.code, vendorCode));
         return {
@@ -191,8 +191,8 @@ export function variablesOf(condition: string): string[] {
 }
 
 /**
- * Quota cells. SampCloud counts a quota over the whole survey, so it says how many are needed in a country only when
- * the survey runs in one. In several countries each country is one cell, and SampCloud's own quotas still decide at
+ * Quota cells. SampCode counts a quota over the whole survey, so it says how many are needed in a country only when
+ * the survey runs in one. In several countries each country is one cell, and SampCode's own quotas still decide at
  * the end of the survey. Quotas on the same variables are alternatives (male, female), so they form one group.
  */
 export function toQuotas(s: ScSurvey, p: StProject, quotas: ScQuotas): StQuotas {
@@ -208,7 +208,7 @@ export function toQuotas(s: ScSurvey, p: StProject, quotas: ScQuotas): StQuotas 
             id: q.id,
             group: variablesOf(q.condition).join(' + '),
             name: q.label,
-            conditions: [{ source: 'sampcloud', expression: q.condition }],
+            conditions: [{ source: 'sampcode', expression: q.condition }],
             target: q.target,
             completes: q.count,
             isOpen: q.count < q.target,
@@ -219,7 +219,7 @@ export function toQuotas(s: ScSurvey, p: StProject, quotas: ScQuotas): StQuotas 
 }
 
 /**
- * A response as a session. SampCloud has no client approval; its quality review comes closest. An accepted complete
+ * A response as a session. SampCode has no client approval; its quality review comes closest. An accepted complete
  * is approved and a rejected one rejected. One nobody had to review counts as approved once the survey is being
  * invoiced, because that is when the completes are final; until then it waits, and so do the member's points.
  */

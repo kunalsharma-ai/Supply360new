@@ -1,8 +1,8 @@
 import type { SourceSession, StListItem, StProject, StQuotas, StSampleRequest } from './samptrek/types.js';
 
 /**
- * A project source. SampTrek and SampCloud implement it in FIXTURE and LIVE mode. SampTrek's API shapes are the common
- * form: SampCloud's surveys are turned into the same project shape, so everything after this interface is shared.
+ * A project source. SampTrek and SampCode implement it in FIXTURE and LIVE mode. SampTrek's API shapes are the common
+ * form: SampCode's surveys are turned into the same project shape, so everything after this interface is shared.
  */
 export interface ProjectSource {
   readonly mode: 'fixture' | 'live';

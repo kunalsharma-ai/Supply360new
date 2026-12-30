@@ -2,22 +2,22 @@ import { z } from 'zod';
 import type { AudienceCriteria } from './audience.js';
 
 /**
- * Phase 2: project sources (SampTrek, and SampCloud, which is SampCode in its own repository and API),
+ * Phase 2: project sources (SampTrek, and SampCode, in its own repository and API),
  * the local project lifecycle, launch validation and redirect outcomes.
  */
 
-export const SourceKind = z.enum(['samptrek', 'sampcloud']);
+export const SourceKind = z.enum(['samptrek', 'sampcode']);
 export type SourceKind = z.infer<typeof SourceKind>;
 /** What people call each source on screen. */
-export const SOURCE_NAMES: Record<SourceKind, string> = { samptrek: 'SampTrek', sampcloud: 'SampCloud' };
+export const SOURCE_NAMES: Record<SourceKind, string> = { samptrek: 'SampTrek', sampcode: 'SampCode' };
 
-/** API key formats: SampTrek's public API key and SampCloud's organization key (SampCode docs/modules/access-and-api-keys.md). */
+/** API key formats: SampTrek's public API key and SampCode's organization key (its docs/modules/access-and-api-keys.md). */
 // "\\-" because the pattern is also used in the browser's input fields, where a bare hyphen is an error.
 export const SOURCE_KEYS: Record<SourceKind, { pattern: string; hint: string }> = {
   samptrek: { pattern: 'pjx_[A-Za-z0-9_\\-]{32}', hint: 'A SampTrek key looks like pjx_ followed by 32 characters' },
-  sampcloud: {
+  sampcode: {
     pattern: 'zapx_[0-9a-f]{12}_[A-Za-z0-9_\\-]{32}',
-    hint: 'A SampCloud key looks like zapx_, 12 characters, _ and 32 characters',
+    hint: 'A SampCode key looks like zapx_, 12 characters, _ and 32 characters',
   },
 };
 export const isSourceKey = (kind: SourceKind, key: string) => new RegExp(`^${SOURCE_KEYS[kind].pattern}$`).test(key);
@@ -97,7 +97,7 @@ export const SourceConnectionCreate = z
       .max(300)
       .optional(),
     /**
-     * SampTrek: a `pjx_` key with projects:read sessions:read quotas:read marketplace:read. SampCloud: a `zapx_` key
+     * SampTrek: a `pjx_` key with projects:read sessions:read quotas:read marketplace:read. SampCode: a `zapx_` key
      * with the viewer role. Sealed at rest, never returned.
      */
     apiKey: z.string().trim().max(200).optional(),
@@ -116,7 +116,7 @@ export const SourceConnectionCreate = z
 export type SourceConnectionCreate = z.infer<typeof SourceConnectionCreate>;
 
 /**
- * The signing secret SampTrek or SampCloud showed when its webhook endpoint for Supply360 was added. Both draw the
+ * The signing secret SampTrek or SampCode showed when its webhook endpoint for Supply360 was added. Both draw the
  * secret themselves and cannot take one from Supply360, so it is pasted here.
  */
 export const WebhookSecret = z.object({ secret: z.string().trim().min(16).max(200) });
@@ -129,7 +129,7 @@ export const SourceConnectionPatch = z
     apiKey: z
       .string()
       .trim()
-      .refine((k) => SourceKind.options.some((s) => isSourceKey(s, k)), 'This is not a SampTrek or SampCloud key')
+      .refine((k) => SourceKind.options.some((s) => isSourceKey(s, k)), 'This is not a SampTrek or SampCode key')
       .optional(),
   })
   .refine((v) => v.enabled !== undefined || v.apiKey !== undefined, { message: 'Nothing to change' });

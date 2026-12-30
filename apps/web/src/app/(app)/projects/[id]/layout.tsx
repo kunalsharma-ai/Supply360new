@@ -50,8 +50,8 @@ export default function ProjectLayout({ children }: { children: ReactNode }) {
         description={
           <>
             <span className="font-mono">{supplyCode(d.projectCode)}</span> ·{' '}
-            {/* The SC- code is made here, so SampCloud would not know it. */}
-            {d.source === 'sampcloud' ? 'from SampCloud' : `${d.projectCode} in SampTrek`}
+            {/* The SC- code is made here, so SampCode would not know it. */}
+            {d.source === 'sampcode' ? 'from SampCode' : `${d.projectCode} in SampTrek`}
           </>
         }
       />

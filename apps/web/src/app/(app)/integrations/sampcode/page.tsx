@@ -31,8 +31,8 @@ import { fmtTime, type Connection } from '@/lib/ingestion';
 const errMsg = (e: unknown) => (e instanceof ApiError ? (e.problem.detail ?? e.message) : 'Request failed');
 const copy = (t: string) => void navigator.clipboard.writeText(t).then(() => toast.success('Copied'));
 const KEY_HELP =
-  'Make it in SampCloud under Settings, API keys, with the Viewer role. Stored sealed, never shown again.';
-/** SampCloud will not add a vendor to a survey without these four; the others fall back to its own pages. */
+  'Make it in SampCode under Settings, API keys, with the Viewer role. Stored sealed, never shown again.';
+/** SampCode will not add a vendor to a survey without these four; the others fall back to its own pages. */
 const NEEDED = ['COMPLETE', 'TERMINATE', 'QUOTA_FULL', 'SECURITY_REJECT'];
 
 function CopyLine({ label, text }: { label: string; text: string }) {
@@ -51,13 +51,13 @@ function CopyLine({ label, text }: { label: string; text: string }) {
 function KeyField({ id }: { id: string }) {
   return (
     <div>
-      <Label htmlFor={id}>SampCloud API key</Label>
+      <Label htmlFor={id}>SampCode API key</Label>
       <Input
         id={id}
         name="apiKey"
         required
-        pattern={SOURCE_KEYS.sampcloud.pattern}
-        title={SOURCE_KEYS.sampcloud.hint}
+        pattern={SOURCE_KEYS.sampcode.pattern}
+        title={SOURCE_KEYS.sampcode.hint}
         autoComplete="off"
         placeholder="zapx_…"
       />
@@ -82,7 +82,7 @@ function Step({ done, title, children }: { done: boolean; title: string; childre
   );
 }
 
-/** What a person does in SampCloud, once, in order. */
+/** What a person does in SampCode, once, in order. */
 function Setup({ c, canManage, onSaved }: { c: Connection; canManage: boolean; onSaved: () => void }) {
   const save = useMutation({
     mutationFn: (secret: string) => api(`/sources/${c.id}/webhook-secret`, { method: 'PUT', body: { secret } }),
@@ -96,10 +96,10 @@ function Setup({ c, canManage, onSaved }: { c: Connection; canManage: boolean; o
   const r = c.lastSyncResult;
   const vendor = !!r && r.created + r.updated + r.unchanged > 0;
   return (
-    <ol className="space-y-6" aria-label="Set up SampCloud">
-      <Step done={vendor} title="Add Supply360 as a vendor in SampCloud">
+    <ol className="space-y-6" aria-label="Set up SampCode">
+      <Step done={vendor} title="Add Supply360 as a vendor in SampCode">
         <p className="text-sm text-muted">
-          On SampCloud&apos;s Companies page, add Supply360 with the vendor ID <strong>{c.vendorCode}</strong> and these
+          On SampCode&apos;s Companies page, add Supply360 with the vendor ID <strong>{c.vendorCode}</strong> and these
           end links. Then add it to each survey Supply360 should fill: only those surveys come here.
         </p>
         <ul className="space-y-1.5">
@@ -116,9 +116,9 @@ function Setup({ c, canManage, onSaved }: { c: Connection; canManage: boolean; o
             ))}
         </ul>
       </Step>
-      <Step done={c.hasWebhookSecret} title="Add the webhook in SampCloud">
+      <Step done={c.hasWebhookSecret} title="Add the webhook in SampCode">
         <p className="text-sm text-muted">
-          In SampCloud&apos;s Settings, Webhooks, add this address with the events {c.webhookEvents.join(', ')}. Without
+          In SampCode&apos;s Settings, Webhooks, add this address with the events {c.webhookEvents.join(', ')}. Without
           it, changes and completes still arrive, only later.
         </p>
         <CopyLine label="webhook address" text={c.webhookUrl} />
@@ -126,7 +126,7 @@ function Setup({ c, canManage, onSaved }: { c: Connection; canManage: boolean; o
           <SecretForm
             id={`wh-${c.id}`}
             label={c.hasWebhookSecret ? 'Replace the signing secret' : 'Signing secret'}
-            hint="SampCloud shows it once, right after you add the webhook."
+            hint="SampCode shows it once, right after you add the webhook."
             placeholder="whsec_…"
             pending={save.isPending}
             onSave={(secret) => save.mutate(secret)}
@@ -182,7 +182,7 @@ function SyncFacts({ c }: { c: Connection }) {
   );
 }
 
-export default function SampCloudPage() {
+export default function SampCodePage() {
   const canRead = useCan('integrations.read');
   const canManage = useCan('integrations.manage');
   const qc = useQueryClient();
@@ -192,7 +192,7 @@ export default function SampCloudPage() {
   const list = useQuery({
     queryKey: ['sources'],
     queryFn: () => api<{ items: Connection[] }>('/sources'),
-    select: (d) => ({ items: d.items.filter((c) => c.kind === 'sampcloud') }),
+    select: (d) => ({ items: d.items.filter((c) => c.kind === 'sampcode') }),
     enabled: canRead,
   });
   const refresh = () => {
@@ -236,8 +236,8 @@ export default function SampCloudPage() {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
     create.mutate({
-      kind: 'sampcloud',
-      name: 'SampCloud',
+      kind: 'sampcode',
+      name: 'SampCode',
       mode,
       vendorCode: f.get('vendorCode'),
       ...(mode === 'live' ? { baseUrl: f.get('baseUrl'), apiKey: f.get('apiKey') } : {}),
@@ -247,8 +247,8 @@ export default function SampCloudPage() {
   return (
     <>
       <PageHeader
-        title="SampCloud Integration"
-        description="Surveys that have Supply360 as a vendor in SampCloud arrive as projects, next to SampTrek's, with their survey link already filled in. Supply360 never writes to SampCloud."
+        title="SampCode Integration"
+        description="Surveys that have Supply360 as a vendor in SampCode arrive as projects, next to SampTrek's, with their survey link already filled in. Supply360 never writes to SampCode."
         actions={
           canManage && (
             <Button variant="primary" onClick={() => setAdding(true)}>
@@ -263,14 +263,14 @@ export default function SampCloudPage() {
         <ErrorState error={list.error} />
       ) : !list.data?.items.length ? (
         <Card>
-          <Empty title="No SampCloud connection yet">
-            You need SampCloud&apos;s address and an API key from its Settings. Want to look first? Choose sample data.
+          <Empty title="No SampCode connection yet">
+            You need SampCode&apos;s address and an API key from its Settings. Want to look first? Choose sample data.
           </Empty>
         </Card>
       ) : (
         <div className="space-y-6">
           {list.data.items.map((c) => (
-            <Card key={c.id} data-testid="sampcloud-connection">
+            <Card key={c.id} data-testid="sampcode-connection">
               <CardHeader
                 title={
                   <span className="flex flex-wrap items-center gap-2">
@@ -326,7 +326,7 @@ export default function SampCloudPage() {
                   <Setup c={c} canManage={canManage} onSaved={refresh} />
                 ) : (
                   <p className="text-sm text-muted">
-                    These samples show how SampCloud surveys look here. Add a LIVE connection for real ones; its set-up
+                    These samples show how SampCode surveys look here. Add a LIVE connection for real ones; its set-up
                     steps appear on its card.
                   </p>
                 )}
@@ -337,7 +337,7 @@ export default function SampCloudPage() {
         </div>
       )}
 
-      <Dialog open={adding} onOpenChange={setAdding} title="Add SampCloud connection">
+      <Dialog open={adding} onOpenChange={setAdding} title="Add SampCode connection">
         <form onSubmit={onCreate} className="space-y-4">
           <fieldset className="grid grid-cols-2 gap-2">
             <legend className="mb-1.5 text-xs font-medium text-muted">Mode</legend>
@@ -350,21 +350,21 @@ export default function SampCloudPage() {
                   onChange={() => setMode(m)}
                   className="accent-[var(--accent)]"
                 />
-                {m === 'fixture' ? 'FIXTURE (sample data)' : 'LIVE (real SampCloud)'}
+                {m === 'fixture' ? 'FIXTURE (sample data)' : 'LIVE (real SampCode)'}
               </label>
             ))}
           </fieldset>
           {mode === 'live' && (
             <>
               <div>
-                <Label htmlFor="baseUrl">SampCloud address</Label>
-                <Input id="baseUrl" name="baseUrl" type="url" required placeholder="https://sampcloud.example.com" />
+                <Label htmlFor="baseUrl">SampCode address</Label>
+                <Input id="baseUrl" name="baseUrl" type="url" required placeholder="https://sampcode.example.com" />
               </div>
               <KeyField id="apiKey" />
             </>
           )}
           <div>
-            <Label htmlFor="vendorCode">Supply360&apos;s vendor ID in SampCloud</Label>
+            <Label htmlFor="vendorCode">Supply360&apos;s vendor ID in SampCode</Label>
             <Input id="vendorCode" name="vendorCode" required pattern="[A-Za-z0-9_\-]{2,40}" defaultValue="S360" />
           </div>
           <div className="flex justify-end gap-2">
@@ -381,7 +381,7 @@ export default function SampCloudPage() {
       <Dialog
         open={!!replacing}
         onOpenChange={(o) => !o && setReplacing(null)}
-        title="Replace SampCloud key"
+        title="Replace SampCode key"
         description="Keeps this connection and everything it imported. Only the key changes."
       >
         <form

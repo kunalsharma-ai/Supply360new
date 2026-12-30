@@ -207,7 +207,7 @@ function Hero({ name, children }: { name: string; children: ReactNode }) {
             </span>
           </h1>
           <p className="mt-2 max-w-xl text-sm text-muted">
-            Everything here comes from this workspace’s own records. Fieldwork figures appear as SampTrek, SampCloud and
+            Everything here comes from this workspace’s own records. Fieldwork figures appear as SampTrek, SampCode and
             MADP data arrives; FIXTURE data is always labelled.
           </p>
           <div className="mt-4 flex flex-wrap items-center gap-4">{children}</div>
@@ -332,10 +332,10 @@ export default function CommandCentre() {
       href: '/integrations/samptrek',
     },
     {
-      name: 'SampCloud',
+      name: 'SampCode',
       icon: Cloud,
-      ...sourceHealth('sampcloud', sources.data?.items, canSources),
-      href: '/integrations/sampcloud',
+      ...sourceHealth('sampcode', sources.data?.items, canSources),
+      href: '/integrations/sampcode',
     },
     ...INTEGRATIONS,
   ];
@@ -349,7 +349,7 @@ export default function CommandCentre() {
   const anySource = sources.data ? sources.data.items.some((c) => c.enabled) : null;
   const quests: Quest[] = [
     {
-      title: 'Connect SampTrek or SampCloud',
+      title: 'Connect SampTrek or SampCode',
       hint: 'Add a source so projects can flow in',
       href: '/settings',
       done: canSources ? anySource : null,
@@ -426,7 +426,7 @@ export default function CommandCentre() {
   ) : (
     <CardBody>
       <Empty title="No projects yet">
-        Connect SampTrek or SampCloud and run a backfill. FIXTURE mode loads labelled sample projects.
+        Connect SampTrek or SampCode and run a backfill. FIXTURE mode loads labelled sample projects.
       </Empty>
     </CardBody>
   );
@@ -481,7 +481,7 @@ export default function CommandCentre() {
           hint={
             projects.data
               ? `${items.length} imported, ${dispatching} allowed to dispatch`
-              : 'Projects come from SampTrek and SampCloud'
+              : 'Projects come from SampTrek and SampCode'
           }
           icon={Rocket}
           tint="violet"
@@ -563,7 +563,7 @@ export default function CommandCentre() {
               content: (
                 <>
                   <p className="px-5 pt-3 text-xs text-muted">
-                    Imported from SampTrek and SampCloud. Supply360 never creates projects by hand.{' '}
+                    Imported from SampTrek and SampCode. Supply360 never creates projects by hand.{' '}
                     {canProjects && (
                       <Link href="/projects" className="font-semibold text-accent hover:underline">
                         All projects

@@ -23,7 +23,7 @@ import { ZodPipe } from '../common/zod.pipe.js';
 import { ENV, type Env } from '../config.js';
 import { DB } from '../db/db.module.js';
 import { callbackContext, IngestionService, keyContext, secretContext, type Connection } from './ingestion.service.js';
-import { sampCloudRedirectPath } from './redirect.controller.js';
+import { sampCodeRedirectPath } from './redirect.controller.js';
 import { fixtureRelease, fixtureStore } from './samptrek/fixture.js';
 import { signSampTrek } from './signature.js';
 
@@ -39,7 +39,7 @@ export const webhookPath = (tenantSlug: string, id: string, kind: SourceKind = '
   `/api/v1/webhooks/${kind}/${tenantSlug}/${id}`;
 const EVENTS: Record<SourceKind, string[]> = {
   samptrek: ['project.status_changed', 'country.status_changed'],
-  sampcloud: ['survey.published', 'survey.status_changed', 'response.finished', 'response.review_decided'],
+  sampcode: ['survey.published', 'survey.status_changed', 'response.finished', 'response.review_decided'],
 };
 
 @Controller('sources')
@@ -64,18 +64,18 @@ export class SourcesController {
       enabled: c.enabled,
       webhookUrl: `${base}${webhookPath(tenantSlug, c.id, c.kind)}`,
       webhookEvents: EVENTS[c.kind],
-      // SampCloud reports outcomes through the webhook, so it needs no callback address, but it does need end links.
+      // SampCode reports outcomes through the webhook, so it needs no callback address, but it does need end links.
       callbackUrlTemplate:
         c.kind === 'samptrek' ? `${base}/api/v1/s2s/samptrek/${tenantSlug}/${c.id}?uid={uid}&status={status}` : null,
       endLinks:
-        c.kind === 'sampcloud'
+        c.kind === 'sampcode'
           ? OutcomeStatus.options.map((s) => ({
               status: s,
-              url: `${base}${sampCloudRedirectPath(tenantSlug, outcomeSlug(s))}`,
+              url: `${base}${sampCodeRedirectPath(tenantSlug, outcomeSlug(s))}`,
             }))
           : [],
       hasCallbackSecret: !!c.callbackSecretSealed || c.mode === 'fixture',
-      /** SampCloud's own secret has been pasted; SampTrek connections start with one Supply360 drew. */
+      /** SampCode's own secret has been pasted; SampTrek connections start with one Supply360 drew. */
       hasWebhookSecret: c.kind === 'samptrek' || !!c.callbackSecretSealed,
       pollCheckpoint: c.pollCheckpoint?.toISOString() ?? null,
       lastSyncAt: c.lastSyncAt?.toISOString() ?? null,
@@ -139,7 +139,7 @@ export class SourcesController {
       });
       return c!;
     });
-    // SampCloud draws its own secret, which a person pastes here afterwards.
+    // SampCode draws its own secret, which a person pastes here afterwards.
     return { ...this.view(row, ctx.tenantSlug), webhookSecret: body.kind === 'samptrek' ? secret : null };
   }
 
@@ -183,7 +183,7 @@ export class SourcesController {
           targetType: 'source_connection',
           targetId: id,
           // The part the source shows in its own key list, so the key can be found there; not enough to use it.
-          details: { keyPrefix: body.apiKey.slice(0, c.kind === 'sampcloud' ? 17 : 12) },
+          details: { keyPrefix: body.apiKey.slice(0, c.kind === 'sampcode' ? 17 : 12) },
         });
       return u!;
     });
@@ -197,7 +197,7 @@ export class SourcesController {
     if (c.kind !== 'samptrek')
       throw problem.badRequest(
         'secret_from_source',
-        'SampCloud draws this secret: make a new one there and paste it here',
+        'SampCode draws this secret: make a new one there and paste it here',
       );
     const secret = `whsec_${randomBytes(32).toString('base64url')}`;
     await withTenant(this.db, ctx.tenantId, async (tx) => {
@@ -215,7 +215,7 @@ export class SourcesController {
   }
 
   /**
-   * Takes the secret the source drew for its webhook endpoint. SampCloud's goes where a source's own secrets are kept,
+   * Takes the secret the source drew for its webhook endpoint. SampCode's goes where a source's own secrets are kept,
    * which is empty until then, so the page can say that it is still missing.
    */
   @Put(':id/webhook-secret')
@@ -232,7 +232,7 @@ export class SourcesController {
       await tx
         .update(sourceConnections)
         .set(
-          c.kind === 'sampcloud'
+          c.kind === 'sampcode'
             ? { callbackSecretSealed: seal.seal(body.secret, callbackContext(id)) }
             : { webhookSecretSealed: seal.seal(body.secret, secretContext(id)) },
         )

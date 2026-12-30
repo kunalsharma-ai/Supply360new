@@ -22,7 +22,7 @@ export default function RedirectsPage() {
     queryFn: () => api<{ items: ProjectSummary[] }>('/projects'),
     enabled: canRead,
   });
-  // SampCloud takes one set of end links for every survey, shown on its own page.
+  // SampCode takes one set of end links for every survey, shown on its own page.
   const items = list.data?.items.filter((p) => p.source === 'samptrek') ?? [];
   const id = pick || items[0]?.id || '';
   const d = useQuery({
@@ -37,7 +37,7 @@ export default function RedirectsPage() {
     <>
       <PageHeader
         title="Redirect Management"
-        description="One Supply360 endpoint per SampTrek outcome. Respondents always land on Supply360's own page: the destination never comes from the link, so it cannot be used as an open redirect. SampCloud's end links are on its own page."
+        description="One Supply360 endpoint per SampTrek outcome. Respondents always land on Supply360's own page: the destination never comes from the link, so it cannot be used as an open redirect. SampCode's end links are on its own page."
       />
       <Card className="mb-6">
         <CardBody className="flex items-start gap-3 text-sm text-muted">

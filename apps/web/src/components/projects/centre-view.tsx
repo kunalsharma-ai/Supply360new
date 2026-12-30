@@ -264,7 +264,7 @@ export function CentreView() {
     <>
       <PageHeader
         title="Project Execution Centre"
-        description="Every project from SampTrek and SampCloud. Open one and it shows the next step."
+        description="Every project from SampTrek and SampCode. Open one and it shows the next step."
         actions={
           <>
             <Button asChild>
@@ -327,7 +327,7 @@ export function CentreView() {
             <Empty title={group || text ? 'No projects match' : 'No projects yet'}>
               {group || text
                 ? 'Try another status or search.'
-                : 'Connect SampTrek or SampCloud and run a backfill to import projects. FIXTURE mode loads labelled sample projects.'}
+                : 'Connect SampTrek or SampCode and run a backfill to import projects. FIXTURE mode loads labelled sample projects.'}
             </Empty>
           )}
           {counts && items.length < counts[group] && (

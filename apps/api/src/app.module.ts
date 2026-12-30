@@ -20,7 +20,7 @@ import { SourcePoller } from './ingestion/poller.js';
 import { ProjectsController } from './ingestion/projects.controller.js';
 import { RedirectController } from './ingestion/redirect.controller.js';
 import { SourcesController } from './ingestion/sources.controller.js';
-import { SampCloudWebhookController, WebhookController } from './ingestion/webhook.controller.js';
+import { SampCodeWebhookController, WebhookController } from './ingestion/webhook.controller.js';
 import { ExecutionController } from './execution/execution.controller.js';
 import { ExecutionService } from './execution/execution.service.js';
 import { FollowUpService } from './execution/follow-up.service.js';
@@ -122,7 +122,7 @@ export class AppModule {
         NotificationsController,
         SourcesController,
         WebhookController,
-        SampCloudWebhookController,
+        SampCodeWebhookController,
         ProjectsController,
         RedirectController,
         AudienceController,

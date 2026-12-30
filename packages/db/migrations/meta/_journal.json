@@ -232,6 +232,13 @@
       "when": 1798634356256,
       "tag": "0032_project_topic",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1798652765795,
+      "tag": "0033_rename_sampcode",
+      "breakpoints": true
     }
   ]
 }

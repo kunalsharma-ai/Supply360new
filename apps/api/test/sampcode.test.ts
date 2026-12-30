@@ -4,16 +4,16 @@ import type { AddressInfo } from 'node:net';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { fixtureOutbox } from '../src/audience/delivery.js';
-import { signSampCloud } from '../src/ingestion/signature.js';
+import { signSampCode } from '../src/ingestion/signature.js';
 import { madpConnection, prepareAudience, quotas } from './audience-setup.js';
 import { signIn, startHarness, tenant, type Harness } from './harness.js';
 
 /**
- * SampCloud (SampCode) as a project source, over HTTP against a stub that serves SampCode's own shapes: which surveys
- * become projects, how they follow SampCloud's status, and outcomes from its signed webhook and response list.
+ * SampCode as a project source, over HTTP against a stub that serves SampCode's own shapes: which surveys
+ * become projects, how they follow SampCode's status, and outcomes from its signed webhook and response list.
  */
 const KEY = `zapx_${'a'.repeat(12)}_${'k'.repeat(32)}`;
-const SECRET = 'whsec_sampcloud_test_secret_0123456789';
+const SECRET = 'whsec_sampcode_test_secret_0123456789';
 const csrf = { 'x-s360-csrf': '1' };
 const BROWSER =
   'Mozilla/5.0 (Macintosh; Intel Mac OS X 15_0) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/19.0 Safari/605.1.15';
@@ -134,7 +134,7 @@ const deliver = (type: string, data: unknown, o: { id?: string; secret?: string 
   });
   return h.http
     .post(new URL(src.webhookUrl).pathname)
-    .set({ 'content-type': 'application/json', ...signSampCloud(o.secret ?? SECRET, body) })
+    .set({ 'content-type': 'application/json', ...signSampCode(o.secret ?? SECRET, body) })
     .send(body);
 };
 const finished = (n: number, status: string, o: Record<string, unknown> = {}) => ({
@@ -183,14 +183,14 @@ afterAll(async () => {
 
 describe('the connection', () => {
   const body = () => ({
-    kind: 'sampcloud',
-    name: 'SampCloud',
+    kind: 'sampcode',
+    name: 'SampCode',
     mode: 'live',
     baseUrl: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
     apiKey: KEY,
     vendorCode: 's360',
   });
-  it('takes a SampCloud key only, and gives the addresses SampCloud needs', async () => {
+  it('takes a SampCode key only, and gives the addresses SampCode needs', async () => {
     const wrong = await admin
       .post('/api/v1/sources')
       .set(csrf)
@@ -200,9 +200,9 @@ describe('the connection', () => {
     expect(r.status).toBe(201);
     src = r.body;
     expect(src).toMatchObject({ webhookSecret: null, hasWebhookSecret: false });
-    expect(src.webhookUrl).toContain(`/webhooks/sampcloud/acme/${src.id}`);
+    expect(src.webhookUrl).toContain(`/webhooks/sampcode/acme/${src.id}`);
     expect(src.endLinks).toHaveLength(8);
-    expect(src.endLinks[0]!.url).toMatch(/\/r\/acme\/sampcloud\/complete\?uid=\[UID\]$/);
+    expect(src.endLinks[0]!.url).toMatch(/\/r\/acme\/sampcode\/complete\?uid=\[UID\]$/);
     expect(JSON.stringify(r.body)).not.toContain(KEY);
     const patch = await admin
       .patch(`/api/v1/sources/${src.id}`)
@@ -217,7 +217,7 @@ describe('which surveys become projects', () => {
     const r = await sync(true);
     expect(r).toMatchObject({ ok: true, seen: 3, created: 2 });
     expect(await codes()).toEqual(['SC-00BOTH03', 'SC-00OURS01']);
-    expect(r.notes.join(' ')).toContain('1 SampCloud survey was left out');
+    expect(r.notes.join(' ')).toContain('1 SampCode survey was left out');
     // Both are vendors of one survey: a person is told, by the project's code.
     expect(r.notes.join(' ')).toContain('SC-00BOTH03-S360 also has SampTrek as a vendor');
     const list = (await admin.get('/api/v1/projects')).body.items as { id: string; projectCode: string }[];
@@ -225,14 +225,14 @@ describe('which surveys become projects', () => {
   });
   it('shows the topic, the country, the target and our link, and never the client', async () => {
     const p = await project();
-    expect(p).toMatchObject({ source: 'sampcloud', sourceStatus: 'LIVE', lifecycle: 'imported' });
+    expect(p).toMatchObject({ source: 'sampcode', sourceStatus: 'LIVE', lifecycle: 'imported' });
     expect(p.markets).toMatchObject([
       {
         countryCode: 'IN',
         targetCompletes: 200,
         vendorTarget: 200,
         entryUrl: `https://take.example/s/${OURS}?vid=s360&cc=IN&uid=[UID]`,
-        entryFrom: 'sampcloud',
+        entryFrom: 'sampcode',
       },
     ]);
     expect(JSON.stringify(p)).not.toMatch(/Secret Client|Coffee at home/);
@@ -298,7 +298,7 @@ describe('outcomes', () => {
     people = rows.map(({ id }) => ({ id, uid: fixtureOutbox(madp).get(`inv-${id}`)!.link.split('/').pop()! }));
   });
 
-  it('a click goes to the SampCloud survey with our reference', async () => {
+  it('a click goes to the SampCode survey with our reference', async () => {
     const r = await h.http.get(`/api/v1/i/acme/${people[0]!.uid}`).set('user-agent', BROWSER);
     expect(r.headers.location).toBe(`https://take.example/s/${OURS}?vid=s360&cc=IN&uid=${people[0]!.uid}`);
   });
@@ -313,6 +313,18 @@ describe('outcomes', () => {
     const body = finished(0, 'complete');
     expect((await deliver('response.finished', body, { id: 'evt-1' })).body.status).toBe('processed');
     expect((await deliver('response.finished', body, { id: 'evt-1' })).body.status).toBe('duplicate');
+    // The address shown while SampCode was called SampCloud still works.
+    const old = JSON.stringify({
+      id: 'evt-1',
+      type: 'response.finished',
+      createdAt: new Date().toISOString(),
+      data: body,
+    });
+    const viaOld = await h.http
+      .post(new URL(src.webhookUrl).pathname.replace('sampcode', 'sampcloud'))
+      .set({ 'content-type': 'application/json', ...signSampCode(SECRET, old) })
+      .send(old);
+    expect(viaOld.body.status).toBe('duplicate');
     expect(await outcome(0)).toEqual({ outcome: 'complete', approval: null });
     expect(JSON.stringify(await db('select payload from inbound_events'))).not.toContain(people[0]!.uid);
   });
@@ -371,16 +383,17 @@ describe('outcomes', () => {
     surveys[0]!.status = 'LIVE';
   });
   it('the shared end link finds the project from the respondent, and says nothing about a stranger', async () => {
-    const go = (uid: string) => h.http.get(`/api/v1/r/acme/sampcloud/complete?uid=${uid}`);
+    const go = (uid: string) => h.http.get(`/api/v1/r/acme/sampcode/complete?uid=${uid}`);
     expect((await go(people[0]!.uid)).headers.location).toMatch(/\/done\/complete$/);
     expect((await go('stranger-reference')).headers.location).toMatch(/\/done\/complete$/);
+    await h.http.get(`/api/v1/r/acme/sampcloud/complete?uid=${people[0]!.uid}`);
     const rows = await db<{ project_id: string }>('select project_id from redirect_hits');
-    expect(rows).toEqual([{ project_id: pid }]);
+    expect(rows).toEqual([{ project_id: pid }, { project_id: pid }]);
   });
 });
 
-describe('following SampCloud', () => {
-  it('a pause arrives at once by webhook, even when SampCloud cannot be read, and later reads still count', async () => {
+describe('following SampCode', () => {
+  it('a pause arrives at once by webhook, even when SampCode cannot be read, and later reads still count', async () => {
     up = false;
     const r = await deliver('survey.status_changed', { surveyId: OURS, projectId: 'p', from: 'LIVE', to: 'PAUSED' });
     expect(r.body.status).toBe('processed');
@@ -431,7 +444,7 @@ describe('FIXTURE mode', () => {
     const c = await admin
       .post('/api/v1/sources')
       .set(csrf)
-      .send({ kind: 'sampcloud', name: 'Samples', mode: 'fixture', vendorCode: 'S360' });
+      .send({ kind: 'sampcode', name: 'Samples', mode: 'fixture', vendorCode: 'S360' });
     const r = await admin.post(`/api/v1/sources/${c.body.id}/sync`).set(csrf).send({ full: true });
     expect(r.body).toMatchObject({ ok: true, created: 2 });
   });
