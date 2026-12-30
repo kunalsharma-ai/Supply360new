@@ -1,5 +1,5 @@
 'use client';
-import type { MarketplaceSettings, SampleRequestState, StepMode } from '@s360/contracts';
+import { type MarketplaceSettings, type SampleRequestState, type StepMode, supplyCode } from '@s360/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Bot, Check, Hand, Layers, Link2, Sparkles, TriangleAlert } from 'lucide-react';
 import Link from 'next/link';
@@ -27,7 +27,7 @@ interface Match {
   values: Record<string, string[]>;
   matchedBy?: string;
 }
-interface Request {
+export interface SampleRequest {
   id: string;
   code: string;
   state: SampleRequestState;
@@ -84,7 +84,11 @@ const TONE: Record<SampleRequestState, 'neutral' | 'accent' | 'success' | 'warni
   stopped: 'danger',
   completed: 'neutral',
 };
-const TYPE: Record<Request['launchType'], string> = { full: 'Full launch', soft: 'Soft launch', batch: 'Batch launch' };
+const TYPE: Record<SampleRequest['launchType'], string> = {
+  full: 'Full launch',
+  soft: 'Soft launch',
+  batch: 'Batch launch',
+};
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'Something went wrong');
 const n = (v: number) => v.toLocaleString('en-US');
 
@@ -166,8 +170,8 @@ function ModeCard({
       <div className="mt-3 grid grid-cols-2 gap-2" role="radiogroup" aria-label={title}>
         {(
           [
-            ['auto', 'Automatic', auto, Bot],
-            ['manual', 'Manual', manual, Hand],
+            ['auto', 'By itself', auto, Bot],
+            ['manual', 'Ask me', manual, Hand],
           ] as const
         ).map(([k, label, text, Icon]) => (
           <button
@@ -195,7 +199,7 @@ function ModeCard({
 }
 
 /** The batches exactly as planned at SampTrek: released or not, and whether Supply360 has put them on the project. */
-function Batches({ r }: { r: Request }) {
+function Batches({ r }: { r: SampleRequest }) {
   const label = (w: Wave) =>
     r.launchType === 'soft'
       ? w.wave === 1
@@ -229,13 +233,15 @@ function Batches({ r }: { r: Request }) {
   );
 }
 
-function RequestCard({ r, canApply }: { r: Request; canApply: boolean }) {
+export function RequestCard({ r, canApply }: { r: SampleRequest; canApply: boolean }) {
   const qc = useQueryClient();
   const apply = useMutation({
     mutationFn: () => api(`/sample-requests/${r.id}/apply`, { method: 'POST', body: {} }),
     onSuccess: () => {
-      toast.success(`${r.code} applied to ${r.project?.projectCode}`);
+      toast.success(`${r.code} applied to ${r.project ? supplyCode(r.project.projectCode) : 'the project'}`);
       void qc.invalidateQueries({ queryKey: ['sample-requests'] });
+      void qc.invalidateQueries({ queryKey: ['project'] });
+      void qc.invalidateQueries({ queryKey: ['execution'] });
     },
     onError: (e) => toast.error(errText(e)),
   });
@@ -253,10 +259,10 @@ function RequestCard({ r, canApply }: { r: Request; canApply: boolean }) {
             {TYPE[r.launchType]} · {r.audience.name} ·{' '}
             {r.project ? (
               <Link className="text-accent underline-offset-2 hover:underline" href={`/projects/${r.project.id}`}>
-                {r.project.projectCode} {r.project.name}
+                {supplyCode(r.project.projectCode)} {r.project.name}
               </Link>
             ) : (
-              `project ${r.sourceProjectCode} (not imported yet)`
+              `project ${supplyCode(r.sourceProjectCode)} (not imported yet)`
             )}
           </p>
         </div>
@@ -326,7 +332,7 @@ function RequestCard({ r, canApply }: { r: Request; canApply: boolean }) {
           {r.appliedAt && (
             <span className="text-xs text-muted">
               Last applied {new Date(r.appliedAt).toLocaleString()} by {r.appliedBy}. Invitations follow the
-              project&apos;s sending mode (manual, semi-automatic or Autopilot).
+              project&apos;s sending plan.
             </span>
           )}
         </div>
@@ -432,6 +438,65 @@ function MatchRow({ a, madp, canEdit }: { a: Attr; madp: Madp[]; canEdit: boolea
   );
 }
 
+interface Matching {
+  madpConnected: boolean;
+  madp: Madp[];
+  attributes: Attr[];
+}
+interface Listing {
+  settings: MarketplaceSettings;
+  data: SampleRequest[];
+  sources?: SourceState[];
+}
+/** The Marketplace orders of one project, or of all projects. */
+export const useSampleRequests = (enabled: boolean, projectId?: string) =>
+  useQuery({
+    queryKey: ['sample-requests', 'list', projectId ?? ''],
+    queryFn: () => api<Listing>(`/sample-requests${projectId ? `?project=${projectId}` : ''}`),
+    enabled,
+    refetchInterval: 30_000,
+  });
+export const useMatching = (enabled: boolean) =>
+  useQuery({
+    queryKey: ['sample-requests', 'attributes'],
+    queryFn: () => api<Matching>('/sample-requests/attributes'),
+    enabled,
+  });
+
+/** SampTrek's attributes beside the MADP ones. With `codes`, only what those requests still need. */
+export function MatchTable({ m, codes }: { m: Matching; codes?: string[] }) {
+  const canEdit = useCan('quotas.manage') && m.madpConnected;
+  const rows = codes
+    ? m.attributes.filter((a) => !a.complete && a.requests.some((c) => codes.includes(c)))
+    : m.attributes;
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full text-sm">
+        <thead>
+          <tr className="text-left text-xs text-muted">
+            <th className="pb-2">SampTrek attribute</th>
+            <th className="pb-2">MADP attribute</th>
+            <th className="pb-2">Answers</th>
+            <th className="pb-2">
+              <span className="sr-only">Save</span>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((a) => (
+            <MatchRow
+              key={`${a.panel}/${a.key}/${a.match?.madpKey ?? a.suggestion?.madpKey ?? ''}`}
+              a={a}
+              madp={m.madp}
+              canEdit={canEdit}
+            />
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 export function SampleRequestsView() {
   const canRead = useCan('projects.read');
   const canMatch = useCan('quotas.manage');
@@ -439,17 +504,8 @@ export function SampleRequestsView() {
   const canApply = canMatch && canAllocate;
   const canSettings = useCan('settings.manage');
   const qc = useQueryClient();
-  const list = useQuery({
-    queryKey: ['sample-requests'],
-    queryFn: () => api<{ settings: MarketplaceSettings; data: Request[]; sources?: SourceState[] }>('/sample-requests'),
-    enabled: canRead,
-    refetchInterval: 30_000,
-  });
-  const attrs = useQuery({
-    queryKey: ['sample-requests', 'attributes'],
-    queryFn: () => api<{ madpConnected: boolean; madp: Madp[]; attributes: Attr[] }>('/sample-requests/attributes'),
-    enabled: canRead,
-  });
+  const list = useSampleRequests(canRead);
+  const attrs = useMatching(canRead);
   const settings = useMutation({
     mutationFn: (s: MarketplaceSettings) => api('/sample-requests/settings', { method: 'PUT', body: s }),
     onSuccess: () => {
@@ -467,7 +523,7 @@ export function SampleRequestsView() {
     <div className="space-y-6">
       <PageHeader
         title="Sample requests"
-        description="Audiences launched from SampTrek's Marketplace. Supply360 matches their attributes with MADP, puts the audience on the project, and follows every batch SampTrek releases."
+        description="Audiences ordered in SampTrek's Marketplace, over all projects. You don't need this page to run a project: its own page shows its request and the next step. Here you choose what Supply360 does by itself."
       />
       <div className="grid gap-4 md:grid-cols-3">
         <ModeCard
@@ -521,27 +577,8 @@ export function SampleRequestsView() {
                 : 'Connect MADP first (Integrations, MADP).'
             }
           />
-          <CardBody className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="text-left text-xs text-muted">
-                  <th className="pb-2">SampTrek attribute</th>
-                  <th className="pb-2">MADP attribute</th>
-                  <th className="pb-2">Answers</th>
-                  <th />
-                </tr>
-              </thead>
-              <tbody>
-                {attrs.data.attributes.map((a) => (
-                  <MatchRow
-                    key={`${a.panel}/${a.key}/${a.match?.madpKey ?? a.suggestion?.madpKey ?? ''}`}
-                    a={a}
-                    madp={attrs.data!.madp}
-                    canEdit={canMatch && attrs.data!.madpConnected}
-                  />
-                ))}
-              </tbody>
-            </table>
+          <CardBody>
+            <MatchTable m={attrs.data} />
           </CardBody>
         </Card>
       )}

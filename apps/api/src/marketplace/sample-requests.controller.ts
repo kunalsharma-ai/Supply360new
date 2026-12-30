@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Post, Put } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Post, Put, Query } from '@nestjs/common';
 import { AttributeMatchPut, MarketplaceSettings } from '@s360/contracts';
 import { z } from 'zod';
 import { actorOf } from '../audit/audit.service.js';
@@ -8,6 +8,7 @@ import { ZodPipe } from '../common/zod.pipe.js';
 import { SampleRequestsService } from './sample-requests.service.js';
 
 const Panel = z.string().regex(/^[a-z0-9]{2,10}$/);
+const ListQuery = z.object({ project: z.uuid().optional() });
 const Key = z.string().min(1).max(200);
 
 /** SampTrek Marketplace sample requests: list, match attributes with MADP, apply to the project, Automatic or Manual. */
@@ -17,8 +18,8 @@ export class SampleRequestsController {
 
   @Get()
   @RequirePermissions('projects.read')
-  list(@Ctx() ctx: RequestContext) {
-    return this.svc.list(ctx.tenantId);
+  list(@Ctx() ctx: RequestContext, @Query(new ZodPipe(ListQuery)) q: z.infer<typeof ListQuery>) {
+    return this.svc.list(ctx.tenantId, q.project);
   }
 
   @Get('attributes')
@@ -64,6 +65,6 @@ export class SampleRequestsController {
   @HttpCode(200)
   @RequirePermissions('quotas.manage', 'allocation.manage')
   apply(@Ctx() ctx: RequestContext, @Param('id', ParseUUIDPipe) id: string) {
-    return this.svc.apply(ctx.tenantId, actorOf(ctx), id);
+    return this.svc.apply(ctx, id);
   }
 }

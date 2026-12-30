@@ -26,6 +26,8 @@ const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, d
 const page = await ctx.newPage();
 const consoleErrors = [];
 page.on('console', (m) => m.type() === 'error' && consoleErrors.push(m.text()));
+// The console only says "500"; the address tells which call it was.
+page.on('response', (r) => r.status() >= 500 && console.log(`${r.status()} ${r.request().method()} ${r.url()}`));
 
 async function axe(label) {
   // Let entrance animations (fade and pop-in) finish, so contrast is measured on what people actually see.
@@ -113,7 +115,7 @@ await shot('04-users');
 await page.goto(`${BASE}/`);
 await page.getByText('Integration health').waitFor();
 await page.getByText('PRX10001').first().waitFor();
-check('command centre lists the imported FIXTURE projects', (await page.getByText('FIXTURE ·').count()) >= 3);
+check('command centre lists the imported FIXTURE projects', (await page.getByText(/PRX\d+-S360/).count()) >= 3);
 check(
   'Adventure Park is the default theme',
   (await page.evaluate(() => document.documentElement.dataset.theme)) === 'adventure',
@@ -165,26 +167,21 @@ await shot('07-security');
 
 // 7b. Phase 2: projects from SampTrek (FIXTURE), lifecycle, signed webhooks, redirects
 await page.goto(`${BASE}/projects`);
-const clientA = page.getByTestId('client-row').filter({ hasText: 'FIXTURE Client A' });
-await clientA.waitFor();
+const rows = page.getByTestId('project-row');
+await rows.first().waitFor();
+const allProjects = await rows.count();
+check('the centre lists every imported project on one page', allProjects >= 3);
 check(
-  'clients are a list, with the number of projects in each state',
-  (await page.getByTestId('client-row').count()) >= 3 &&
-    /2 projects/.test(await clientA.innerText()) &&
-    (await clientA.getByRole('link', { name: 'FIXTURE Client A: 2 not launched' }).isVisible()),
+  'projects go by topic and by the SampTrek code with a suffix',
+  await rows.filter({ hasText: 'PRX10001-S360' }).getByRole('link', { name: 'Grocery shopping' }).isVisible(),
 );
-/** True once the picture has really been drawn, not only asked for. */
-const drawn = (scope) =>
-  scope
-    .getByTestId('client-logo')
-    .locator('img')
-    .first()
-    .evaluate(async (i) => (await i.decode().catch(() => {}), i.naturalWidth > 0));
-check('a client shows its logo from SampTrek', await drawn(clientA));
-check(
-  'a client without a logo shows its initials',
-  (await page.getByTestId('client-row').filter({ hasText: 'FIXTURE Client C' }).locator('img').count()) === 0,
-);
+/** Neither the client nor SampTrek's own project name is on the screen. */
+const noClient = async (where) =>
+  check(
+    `no client name on the ${where}`,
+    !/FIXTURE Client|shopper tracker|Medicine counselling/.test(await page.locator('body').innerText()),
+  );
+await noClient('centre');
 /** Nothing sticks out of the page, and no two cells or tiles in a row lie on top of each other. */
 const collisions = () =>
   page.evaluate(() => {
@@ -208,78 +205,43 @@ const fitsEverywhere = async (what) => {
   if (bad.length) console.log(bad.join('\n'));
   check(`${what} fits every screen width with no overlap`, bad.length === 0);
 };
-await fitsEverywhere('client list');
-await axe('client list');
-await shot('11-projects');
-await clientA.getByRole('link', { name: 'FIXTURE Client A', exact: true }).click();
-await page.getByRole('heading', { level: 1, name: 'FIXTURE Client A' }).waitFor();
 const attention = page.getByRole('region', { name: /Needs your attention/ });
-const updates = page.getByRole('region', { name: 'Latest updates' });
-await updates.getByText('New project from SampTrek').first().waitFor();
-check(
-  "a client's name opens its dashboard with only its projects",
-  (await page.getByTestId('project-row').count()) === 2 &&
-    (await drawn(page.getByTestId('client-summary'))) &&
-    (await page
-      .getByTestId('client-summary')
-      .getByRole('link', { name: /Grocery shopper tracker/ })
-      .isVisible()) &&
-    /United States/.test(await page.getByTestId('client-summary').innerText()),
-);
-check('the dashboard says what to do next', (await attention.getByText('not launched here yet').count()) >= 1);
-await fitsEverywhere('client dashboard');
-await axe('client dashboard');
-await shot('11b-client');
-await page.getByRole('button', { name: /Paused/ }).click();
-await page.getByText('No projects match').waitFor();
-check("a status on the dashboard filters that client's projects", page.url().includes('state=paused'));
-await page
-  .getByRole('region', { name: 'Clients' })
-  .getByRole('link', { name: /FIXTURE Client B/ })
-  .click();
-await page.getByRole('heading', { level: 1, name: 'FIXTURE Client B' }).waitFor();
-check('another client is one press away', page.url().includes('Client+B'));
-await page.goto(`${BASE}/projects`);
-await page.getByRole('button', { name: /All projects/ }).click();
-await page.getByTestId('project-row').first().waitFor();
-const allProjects = await page.getByTestId('project-row').count();
-check('projects list shows the imported FIXTURE projects', allProjects >= 3);
-await fitsEverywhere('project list');
-await axe('projects');
-await shot('11a-projects-flat');
+await page.getByRole('region', { name: 'Latest updates' }).getByText('New project from SampTrek').first().waitFor();
+check('the centre says what to do next', (await attention.getByText('not launched here yet').count()) >= 1);
+await fitsEverywhere('project centre');
+await axe('project centre');
+await shot('11-projects');
 const holdTab = page.getByRole('group', { name: 'Filter by status' }).getByRole('button', { name: /On hold/ });
 const held = Number((await holdTab.innerText()).match(/\d+/)[0]);
 await holdTab.click();
 await page.waitForFunction((n) => document.querySelectorAll('[data-testid=project-row]').length === n, held);
-check('a status shows its count and filters to exactly those projects', held > 0 && held < allProjects);
-await page.getByRole('button', { name: /^Clients/ }).click();
-const heldClients = page.getByTestId('client-row');
-await heldClients.first().waitFor();
 check(
-  'a status keeps only the clients that have such projects',
-  (await heldClients.count()) === (await heldClients.getByRole('link', { name: /\d+ on hold$/ }).count()),
+  'a status shows its count and filters to exactly those projects',
+  held > 0 && held < allProjects && page.url().includes('state=hold'),
 );
 
-/** Finds a project by searching, from any client. */
-const openProject = async (name) => {
+/** Finds a project by the code people see. */
+const openProject = async (code) => {
   await page.goto(`${BASE}/projects`);
-  await page.getByLabel('Search client, project or code').fill(name);
-  await page.getByRole('link', { name }).click();
+  await page.getByLabel('Search topic or project code').fill(code);
+  await page.waitForFunction(() => document.querySelectorAll('[data-testid=project-row]').length === 1);
+  await rows.getByRole('link').click();
+  await page.getByTestId('flow').waitFor();
 };
-await openProject('Grocery shopper tracker Q1');
-await page.getByRole('heading', { name: 'Launch checks' }).waitFor();
-const brief = page.getByTestId('client-brief');
+await openProject('PRX10001-S360');
+const brief = page.getByTestId('brief');
 check(
-  'the project page opens with the client and what they need',
-  (await brief.getByText('FIXTURE Client A').isVisible()) &&
-    (await brief.getByText('Adults 18+, main grocery shopper').isVisible()) &&
+  'the project page opens with what is needed',
+  (await brief.getByText('Adults 18+, main grocery shopper').isVisible()) &&
     (await brief.getByText('United States').isVisible()),
 );
+await noClient('project page');
 check(
   'there is no approval step: Launch is the one thing to press',
   (await page.getByRole('button', { name: /Mark ready|Approve/ }).count()) === 0 &&
     (await page.getByRole('button', { name: 'Launch', exact: true }).isEnabled()),
 );
+await fitsEverywhere('project page');
 const projectUrl = page.url();
 
 // 7c. Phase 3: audience from MADP (FIXTURE), quota mapping, allocation and reservations
@@ -337,7 +299,7 @@ await axe('audience finder with filters');
 await shot('18-audience-filter');
 
 await page.goto(projectUrl);
-await page.getByRole('link', { name: 'Quotas and audience' }).click();
+await page.getByRole('link', { name: 'Change the audience' }).click();
 await page.getByText('US · Female').waitFor();
 await page.getByText('Suggested').first().waitFor();
 await axe('quota suggestions');
@@ -433,7 +395,7 @@ await axe('MADP integration');
 await shot('22-madp');
 
 await page.goto(projectUrl);
-await page.getByRole('heading', { name: 'Launch checks' }).waitFor();
+await page.getByTestId('flow').waitFor();
 await page.getByRole('button', { name: 'Launch', exact: true }).click();
 await page.getByTestId('plan-cell').first().waitFor();
 check(
@@ -444,7 +406,7 @@ for (const cc of ['GB', 'US']) await page.fill(`#link-${cc}`, `https://samptrek.
 await axe('launch dialog');
 await shot('12a-launch-dialog');
 await page.getByRole('button', { name: 'Launch now' }).click();
-await page.getByText('Live. Next: invite people').waitFor();
+await page.getByRole('heading', { name: 'Invite people' }).waitFor();
 check('links pasted and launched in one step', await page.getByText('Sending allowed').isVisible());
 await page.mouse.move(5, 5);
 await page.locator('[data-sonner-toast]').first().waitFor({ state: 'detached', timeout: 15000 });
@@ -452,7 +414,7 @@ await axe('project detail');
 await shot('12-project-detail');
 
 // A client project that arrived with its link and its audience: one press, nothing to fill in
-await openProject('Medicine counselling study');
+await openProject('PRX10005-S360');
 await page.getByText('Ready to launch', { exact: true }).waitFor();
 await axe('project ready to launch');
 await shot('12b-pharmacist-project');
@@ -467,8 +429,29 @@ check(
 await axe('one-press launch');
 await shot('12c-pharmacist-launch');
 await page.getByRole('button', { name: 'Launch now' }).click();
-await page.getByText('Live. Next: invite people').waitFor();
+await page.getByRole('heading', { name: 'Invite people' }).waitFor();
 check('it launches without approvals, mapping or reserving by hand', true);
+const sending = page.getByTestId('sending-plan');
+await sending.getByTestId('plan-need').waitFor();
+check(
+  'after Launch the plan is worked out, with a survey name that hides the health topic',
+  (await page.inputValue('#plan-title')) === 'Share your opinion' && Number(await page.inputValue('#plan-days')) >= 1,
+);
+check('points are never made up', (await page.inputValue('#plan-points')) === '');
+await page.fill('#plan-points', '200');
+await page.mouse.move(5, 5);
+await page.locator('[data-sonner-toast]').first().waitFor({ state: 'detached', timeout: 15000 });
+await fitsEverywhere('sending plan');
+await axe('sending plan');
+await shot('12d-sending-plan');
+await sending.getByRole('button', { name: /^Send the first batch to/ }).click();
+// At night in the country the batch waits for the morning, so either way the plan is running.
+await sending.getByText('Members see “Share your opinion”').waitFor();
+check('one press starts the invitations', true);
+await page.mouse.move(5, 5);
+await page.locator('[data-sonner-toast]').first().waitFor({ state: 'detached', timeout: 15000 });
+await axe('running sending plan');
+await shot('12e-sending-running');
 
 // 7d. Phase 4: execution policy, a batch through MADP (FIXTURE delivery), router, reminders, schedule, kill switch
 const pid = projectUrl.split('/').pop();
@@ -661,12 +644,9 @@ await page.selectOption('#sim-project', 'PRX10001');
 await page.selectOption('#sim-status', 'HOLD');
 await page.getByRole('button', { name: 'Send signed webhook' }).click();
 await page.getByText('Signed webhook delivered').waitFor();
-await openProject('Grocery shopper tracker Q1');
-await page.getByText('SampTrek has put this project on hold').waitFor();
-check(
-  'a signed HOLD from SampTrek stops dispatch',
-  await page.getByText('SampTrek has put this project on hold').isVisible(),
-);
+await openProject('PRX10001-S360');
+await page.getByRole('heading', { name: 'On hold at SampTrek' }).waitFor();
+check('a signed HOLD from SampTrek stops dispatch', await page.getByText('Supply360 has stopped it').isVisible());
 await shot('14-project-source-hold');
 
 await page.goto(`${BASE}/developers`);
@@ -692,7 +672,7 @@ await page.getByText('SampIntel link saved').waitFor();
 await page.getByRole('button', { name: 'Check' }).click();
 await page.locator('[data-testid=sampintel-status]').getByText('OK').waitFor();
 check('the FIXTURE SampIntel link saves and checks ok', true);
-await page.selectOption('select[aria-label="QA mode for PRX10001"]', 'both_separate');
+await page.selectOption('select[aria-label="QA mode for PRX10001-S360"]', 'both_separate');
 await page.fill('#qa-reason', 'E2E synthetic QA beside human sample');
 await page.getByRole('dialog').getByRole('button', { name: 'Change mode' }).click();
 await page.getByText('QA mode changed').waitFor();
@@ -700,7 +680,7 @@ await page.mouse.move(5, 5);
 await page.locator('[data-sonner-toast]').first().waitFor({ state: 'detached', timeout: 15000 });
 await axe('SampIntel integration');
 await shot('38-sampintel-link');
-await openProject('Grocery shopper tracker Q1');
+await openProject('PRX10001-S360');
 const card = page.locator('[data-testid=synthetic-qa-card]');
 await card.getByText('Synthetic sessions').waitFor();
 check(

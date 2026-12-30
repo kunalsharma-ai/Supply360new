@@ -4,6 +4,30 @@ A SampTrek user builds an audience in a project's **Marketplace** tab, gets a pr
 batch launch. Each launch is a **sample request** (`SR-<project code>-01`). Supply360 reads it, finds the people
 through MADP, and invites them. SampTrek has no MADP connection of its own.
 
+## From arrival to invitations, on the project page
+
+A person needs only the project's own page. Its first card shows four steps and one thing to press at a time:
+
+1. **From SampTrek**: done when the project is here.
+2. **Audience**: a sample request whose attributes MADP calls differently is matched here. Otherwise done.
+3. **Launch**: puts the waiting sample requests on the project, holds people and goes live. Nobody is invited.
+4. **Invitations** (sending plan): how many people to invite, over how many days, and who sends the batches.
+
+The Sample requests page is an overview with the settings below. It is not in the menu; the Project Execution Centre
+links to it and lists the requests that wait for a person.
+
+**Sending plan.** Invitations still needed = (completes missing − completes expected from invitations still open) ÷
+completes per invitation, spread over the days, one batch a day per quota. The rate is an estimate from SampTrek's
+incidence until the project has its own results. _Manual_: a person sends each batch. _Semi-automatic_: Supply360 makes
+a batch a day and a person approves it. _Automatic_: Autopilot sends. The limit on people held is raised only when the
+person agrees. `GET` and `POST /api/v1/projects/:id/sending-plan`, `POST …/sending-plan/next-batch`.
+
+**Names and codes.** A project is shown by its topic, made from SampTrek's name by fixed rules
+(`apps/api/src/ingestion/topic.ts`), and by SampTrek's code with a suffix: PRX10020 is **PRX10020-S360** here. The API
+field `projectCode` stays SampTrek's code. The client and SampTrek's project name are kept in the database only, to
+find a project by its old name and to refuse a survey name that contains them. They are never sent to the browser.
+Members see a survey name made from the topic; for health topics it is the neutral "Share your opinion".
+
 ## Connection
 
 The SampTrek connection (Integrations, SampTrek) reads sample requests on every sync. Its `pjx_` key needs the
@@ -25,16 +49,16 @@ SampTrek sends the whole plan: every wave and its size per market (`plan`). A ba
 user typed, so the Sample requests page shows the same batches with the same sizes, each marked Planned, Released
 (to apply) or On the project.
 
-## Automatic or Manual, per step
+## By itself or ask me, per step
 
-| Step                          | Automatic                                                                                                                                                                                                         | Manual                                                                      |
+| Step                          | By itself                                                                                                                                                                                                         | Manual                                                                      |
 | ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
 | Matching attributes with MADP | A MADP attribute with the same name and the same answers is used at once (shown as "Matched automatically"). Anything else waits for a person.                                                                    | A person confirms every match; same-name ones are offered ready to confirm. |
 | Applying requests and batches | Each new request and each batch SampTrek releases goes on the project by itself, once everything is matched.                                                                                                      | A person presses Apply, and Apply batch N for each new batch.               |
 | Launching the project         | Once applied, the project holds people in MADP, goes ready and live by itself ("One-click launch", same checks). What still stands in the way (SampTrek not LIVE yet, a missing entry link) shows on the request. | A person presses Launch on the project.                                     |
-| Sending invitations           | The project's own sending mode: manual, semi-automatic or Autopilot (unchanged).                                                                                                                                  |                                                                             |
+| Sending invitations           | The project's sending plan: manual, semi-automatic or automatic.                                                                                                                                                  |                                                                             |
 
-Settings: `PUT /api/v1/sample-requests/settings` `{ matching, apply, launch }` (permission settings.manage). Default Manual.
+Settings: `PUT /api/v1/sample-requests/settings` `{ matching, apply, launch }` (permission settings.manage). `auto` is By itself, `manual` is Ask me. Default `manual`.
 
 Matches never use special-category MADP attributes (health and the like), and never an attribute MADP cannot count.
 A match is kept per panel attribute (`attribute_matches`), so the next request with the same attribute needs nothing.
@@ -113,7 +137,7 @@ that was applied, the project is paused. Everything is in the audit log (`sample
 
 | Method       | Path                                             | Permission                        |
 | ------------ | ------------------------------------------------ | --------------------------------- |
-| GET          | `/api/v1/sample-requests`                        | projects.read                     |
+| GET          | `/api/v1/sample-requests?project=`               | projects.read                     |
 | GET          | `/api/v1/sample-requests/:id`                    | projects.read                     |
 | GET          | `/api/v1/sample-requests/attributes`             | audience.read                     |
 | PUT / DELETE | `/api/v1/sample-requests/attributes/:panel/:key` | quotas.manage                     |

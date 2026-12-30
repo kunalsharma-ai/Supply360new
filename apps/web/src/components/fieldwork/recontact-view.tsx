@@ -6,6 +6,7 @@ import {
   OUTCOME_LABELS,
   OUTCOMES,
   type DropoutKind,
+  supplyCode,
 } from '@s360/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
@@ -191,7 +192,7 @@ function Recontact() {
               <option value="">Any project</option>
               {projects.data?.items.map((p) => (
                 <option key={p.id} value={p.id}>
-                  {p.projectCode} · {p.name}
+                  {supplyCode(p.projectCode)} · {p.name}
                 </option>
               ))}
             </Select>
@@ -334,7 +335,7 @@ function Recontact() {
                   </Td>
                   <Td mono>{p.person}</Td>
                   <Td>
-                    <span className="font-mono text-xs">{p.projectCode}</span>
+                    <span className="font-mono text-xs">{supplyCode(p.projectCode)}</span>
                   </Td>
                   <Td mono>
                     {p.countryCode} · {p.panel}
@@ -392,7 +393,7 @@ function Recontact() {
                     .filter((p) => p.lifecycle !== 'closed' && p.lifecycle !== 'source_hold')
                     .map((p) => (
                       <option key={p.id} value={p.id}>
-                        {p.projectCode} · {p.name}
+                        {supplyCode(p.projectCode)} · {p.name}
                       </option>
                     ))}
                 </Select>

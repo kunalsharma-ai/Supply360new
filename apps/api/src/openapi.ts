@@ -109,8 +109,14 @@ export function buildOpenApi() {
         },
       },
       '/projects': { get: op('Projects (?lifecycle, ?q, ?client)', 'projects.read') },
-      '/clients/logo': { get: op("A client's logo from SampTrek (?name)", 'projects.read') },
-      '/clients/updates': { get: op("Latest news on a client's projects (?name)", 'projects.read') },
+      '/projects/updates': { get: op('Latest news on all projects', 'projects.read') },
+      '/projects/{id}/sending-plan': {
+        get: op('How many to invite and in which batches (?days, ?way)', 'projects.read'),
+        post: op('Confirm the plan: saves the mode and limits, then sends or hands over', 'automation.manage'),
+      },
+      '/projects/{id}/sending-plan/next-batch': {
+        post: op('Work the plan out again and send the next batch', 'invitations.dispatch'),
+      },
       '/projects/{id}': {
         get: op('Project with markets, launch checks, allowed actions and redirect URLs', 'projects.read'),
       },

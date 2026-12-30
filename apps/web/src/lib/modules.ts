@@ -22,6 +22,8 @@ export interface ModuleDef {
   phase: number;
   permission: Permission;
   ready?: boolean;
+  /** Not in the menu, because its work is done on the project page. Still opens from links and the command palette. */
+  hidden?: boolean;
   summary: string;
 }
 
@@ -410,6 +412,7 @@ export const MODULES: ModuleDef[] = [
     group: 'Projects',
     href: '/sample-requests',
     phase: 7,
+    hidden: true,
     permission: 'projects.read',
     ready: true,
     summary: "Audiences launched from SampTrek's Marketplace: MADP matching and every batch, Automatic or Manual.",

@@ -1,7 +1,5 @@
 import { SourceError, type ProjectSource } from '../adapter.js';
-import { MAX_LOGO_BYTES } from '../../clients/image.js';
 import {
-  StClient,
   StListItem,
   StPage,
   StProject,
@@ -59,32 +57,6 @@ export class LiveSampTrek implements ProjectSource {
   private async get(path: string): Promise<unknown> {
     const res = await this.request(path);
     return res && res.json();
-  }
-
-  /** Null when this SampTrek is older than the clients endpoint. */
-  async listClients(): Promise<StClient[] | null> {
-    const out: StClient[] = [];
-    let cursor: string | null = null;
-    for (let page = 0; page < 100; page++) {
-      const p = new URLSearchParams({ limit: '200' });
-      if (cursor) p.set('cursor', cursor);
-      const body = await this.get(`/clients?${p}`);
-      if (body === null) return null;
-      const parsed = StPage(StClient).safeParse(body);
-      if (!parsed.success) throw new SourceError('SampTrek clients have an unexpected shape', false);
-      out.push(...parsed.data.data);
-      cursor = parsed.data.nextCursor;
-      if (!cursor) return out;
-    }
-    throw new SourceError('SampTrek clients did not finish paging', true);
-  }
-
-  async getClientLogo(id: string) {
-    const res = await this.request(`/clients/${encodeURIComponent(id)}/logo`);
-    if (!res) return null;
-    if (Number(res.headers.get('content-length') ?? 0) > MAX_LOGO_BYTES)
-      throw new SourceError('SampTrek logo is too big', false);
-    return Buffer.from(await res.arrayBuffer());
   }
 
   async listSampleRequests(q: { updatedSince?: Date }): Promise<StSampleRequest[] | null> {

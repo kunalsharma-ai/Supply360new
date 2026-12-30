@@ -1,5 +1,5 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import type { AutopilotUpdate } from '@s360/contracts';
+import { supplyCode, type AutopilotUpdate } from '@s360/contracts';
 import {
   autopilotActions,
   autopilotSettings,
@@ -340,7 +340,7 @@ export class AutopilotService {
             tenantId,
             'autopilot.quality_pause',
             'critical',
-            `Autopilot paused ${p.projectCode}`,
+            `Autopilot paused ${supplyCode(p.projectCode)}`,
             `${why}. No new waves or reinvites until someone reviews the flags and saves Autopilot again.`,
             link,
           );
@@ -373,7 +373,7 @@ export class AutopilotService {
           tenantId,
           'autopilot.behind_schedule',
           'warning',
-          `${p.projectCode} is behind schedule`,
+          `${supplyCode(p.projectCode)} is behind schedule`,
           `${why}. Autopilot is sizing bigger waves; if the cells run out of people held, hold more in Audience.`,
           link,
         );

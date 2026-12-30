@@ -1,8 +1,9 @@
 'use client';
+import { supplyCode } from '@s360/contracts';
 import Link from 'next/link';
 import { cn } from '@/lib/cn';
 import { countryName, fmtDate, fmtRange, nextStep, plain, type ProjectSummary } from '@/lib/ingestion';
-import { ClientLogo, NO_CLIENT, Progress, ROW_LINK, RowAction, StatusPill, TH } from './parts';
+import { Progress, ROW_LINK, RowAction, StatusPill, TH } from './parts';
 
 const STEP = { launch: 'Launch', resume: 'Resume', open: 'Open' } as const;
 
@@ -10,7 +11,7 @@ const STEP = { launch: 'Launch', resume: 'Resume', open: 'Open' } as const;
  * Projects, one per row; the whole row opens the project. Column widths are fixed and columns leave as the space gets
  * narrower, so a long name wraps in its own column and never runs into the next one.
  */
-export function ProjectTable({ items, logos }: { items: ProjectSummary[]; logos?: Map<string | null, string | null> }) {
+export function ProjectTable({ items }: { items: ProjectSummary[] }) {
   return (
     <div className="@container">
       <table className="w-full table-fixed text-left text-sm">
@@ -36,7 +37,6 @@ export function ProjectTable({ items, logos }: { items: ProjectSummary[]; logos?
               <tr key={p.id} data-testid="project-row" className="relative transition-colors hover:bg-surface-2">
                 <td className="py-3.5 pr-3 pl-5">
                   <div className="flex items-center gap-3">
-                    {logos && <ClientLogo name={p.clientName} logo={logos.get(p.clientName)} size="sm" />}
                     <div className="min-w-0">
                       <Link
                         href={`/projects/${p.id}`}
@@ -45,8 +45,7 @@ export function ProjectTable({ items, logos }: { items: ProjectSummary[]; logos?
                         {p.name}
                       </Link>
                       <p className="mt-0.5 truncate text-xs text-muted">
-                        <span className="font-mono">{p.projectCode}</span>
-                        {logos && ` · ${p.clientName ?? NO_CLIENT}`}
+                        <span className="font-mono">{supplyCode(p.projectCode)}</span>
                       </p>
                     </div>
                   </div>

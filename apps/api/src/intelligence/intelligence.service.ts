@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { ForecastAssumptions, RISK_LABELS } from '@s360/contracts';
+import { supplyCode, ForecastAssumptions, RISK_LABELS } from '@s360/contracts';
 import {
   deliveryPredictions,
   executionPolicies,
@@ -412,14 +412,14 @@ export function notice(
     return {
       kind: 'target_achieved',
       severity: 'info',
-      title: `${p.projectCode} reached its target`,
+      title: `${supplyCode(p.projectCode)} reached its target`,
       body: `${p.name} has all the completes Supply360 was asked for. Sending stops by itself.`,
     };
   if (f.risk === 'off_track' || (f.risk === 'at_risk' && before !== 'off_track'))
     return {
       kind: f.risk === 'off_track' ? 'low_delivery' : 'quota_risk',
       severity: f.risk === 'off_track' ? 'danger' : 'warning',
-      title: `${p.projectCode} is ${RISK_LABELS[f.risk]!.toLowerCase()}`,
+      title: `${supplyCode(p.projectCode)} is ${RISK_LABELS[f.risk]!.toLowerCase()}`,
       body: `${f.pace.perDay} completes a day against ${f.pace.neededPerDay ?? '—'} needed${underCells ? `; ${underCells} quota cell${underCells === 1 ? ' is' : 's are'} behind` : ''}.`,
     };
   return null;

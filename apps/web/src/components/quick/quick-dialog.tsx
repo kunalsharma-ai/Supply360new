@@ -1,7 +1,7 @@
 'use client';
 import { EntryLinkApproval, type QuickPlan, type QuickResult } from '@s360/contracts';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { Info, Rocket, Sparkles, Users } from 'lucide-react';
+import { Info, PackageCheck, Rocket, Sparkles, TriangleAlert, Users } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
 import { toast } from 'sonner';
@@ -124,6 +124,23 @@ export function QuickDialog({
             <ErrorState error={plan.error} />
           ) : (
             <ul className="space-y-3">
+              {plan.data!.blockers.map((b) => (
+                <li
+                  key={b}
+                  className="flex items-start gap-2 rounded-lg border border-warning/30 bg-warning/10 p-4 text-sm text-warning"
+                >
+                  <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden /> {b}
+                </li>
+              ))}
+              {plan.data!.marketplace.length > 0 && (
+                <li className="flex items-start gap-2 rounded-lg border border-accent/30 bg-accent/10 p-4 text-sm">
+                  <PackageCheck className="mt-0.5 size-4 shrink-0 text-accent" aria-hidden />
+                  <span>
+                    This project was ordered in SampTrek&apos;s Marketplace ({plan.data!.marketplace.join(', ')}). Its
+                    audience and numbers are used as they are.
+                  </span>
+                </li>
+              )}
               {cells.map((c) => (
                 <li key={c.id} data-testid="plan-cell" className="rounded-lg border border-border p-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -182,7 +199,11 @@ export function QuickDialog({
           <Button variant="ghost" type="button" onClick={onClose}>
             Cancel
           </Button>
-          <Button type="submit" variant="primary" disabled={run.isPending || !cells.length || !linksReady}>
+          <Button
+            type="submit"
+            variant="primary"
+            disabled={run.isPending || !cells.length || !!plan.data?.blockers.length || !linksReady}
+          >
             {launch ? <Rocket /> : <Sparkles />}
             {run.isPending ? (launch ? 'Launching' : 'Setting up') : launch ? 'Launch now' : 'Set it up'}
           </Button>

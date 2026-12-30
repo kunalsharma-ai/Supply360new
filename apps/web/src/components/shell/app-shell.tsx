@@ -107,7 +107,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               </D.Close>
             </div>
             <ul>
-              {MODULES.filter((m) => permissions.includes(m.permission)).map((m) => (
+              {MODULES.filter((m) => !m.hidden && permissions.includes(m.permission)).map((m) => (
                 <li key={m.key}>
                   <Link
                     href={m.href}

@@ -1,5 +1,5 @@
 'use client';
-import { QA_MODE_HINTS, QA_MODE_LABELS, QA_MODES, type QaMode } from '@s360/contracts';
+import { QA_MODE_HINTS, QA_MODE_LABELS, QA_MODES, type QaMode, supplyCode } from '@s360/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Activity, FlaskConical, Save } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
@@ -259,12 +259,12 @@ export default function SampIntelPage() {
                   {(rows.data ?? []).map((r) => (
                     <tr key={r.id} data-testid="qa-mode-row">
                       <td className="px-5 py-2.5">
-                        <span className="font-mono text-xs">{r.projectCode}</span> · {r.name}
+                        <span className="font-mono text-xs">{supplyCode(r.projectCode)}</span> · {r.name}
                       </td>
                       <td className="px-5 py-2.5 text-muted">{r.lifecycle}</td>
                       <td className="px-5 py-2.5">
                         <Select
-                          aria-label={`QA mode for ${r.projectCode}`}
+                          aria-label={`QA mode for ${supplyCode(r.projectCode)}`}
                           value={r.qaMode}
                           disabled={!canManage}
                           onChange={(e) => setChange({ row: r, mode: e.target.value as QaMode })}
@@ -300,7 +300,7 @@ export default function SampIntelPage() {
             }}
           >
             <p className="text-sm">
-              {change.row.projectCode} becomes <strong>{QA_MODE_LABELS[change.mode]}</strong>.{' '}
+              {supplyCode(change.row.projectCode)} becomes <strong>{QA_MODE_LABELS[change.mode]}</strong>.{' '}
               {QA_MODE_HINTS[change.mode]}
             </p>
             <div>

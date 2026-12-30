@@ -26,6 +26,19 @@ const label = (c: CellState) =>
   c.sourceCellId === MARKET_CELL ? `${c.countryCode} · whole market` : `${c.countryCode} · ${c.name}`;
 const capOf = (c: CellState) => c.inviteCap || Math.min(MAX_CAP, Math.max(1, c.suggestedCap));
 
+/** What a Marketplace order puts on a quota cell, worked out before it is applied. */
+export interface OrderCell {
+  code: string;
+  criteria: AudienceCriteria;
+  allocation: number;
+  inviteCap: number;
+}
+export interface OrderPreview {
+  codes: string[];
+  blockers: string[];
+  cells: Map<string, OrderCell>;
+}
+
 @Injectable()
 export class QuickService {
   constructor(
@@ -85,7 +98,7 @@ export class QuickService {
       }
       const m = s.ms.find((x) => x.countryCode === c.countryCode);
       const g = suggest(
-        { projectName: s.p.name, category: s.p.category, targetGroup: m?.targetGroup ?? null },
+        { projectName: s.p.sourceName ?? s.p.name, category: s.p.category, targetGroup: m?.targetGroup ?? null },
         { group: c.groupName, name: c.name, isMarketCell: c.sourceCellId === MARKET_CELL },
         attributes,
       );
@@ -107,12 +120,19 @@ export class QuickService {
     return out;
   }
 
-  async plan(ctx: RequestContext, id: string): Promise<QuickPlan> {
+  async plan(ctx: RequestContext, id: string, order?: OrderPreview): Promise<QuickPlan> {
     const s = await withTenant(this.db, ctx.tenantId, (tx) => this.load(tx, id));
+    // The Marketplace order goes on the project first, so what it chooses is what is shown.
+    s.open = s.open.map((c) => {
+      const o = order?.cells.get(c.id);
+      return o ? { ...c, criteria: o.criteria, allocation: o.allocation, inviteCap: o.inviteCap } : c;
+    });
     if (!s.conn) throw problem.conflict('no_audience_source', 'Connect MADP first (Integrations, MADP)');
     const all = await this.suggestions(s.conn, s);
     return {
       source: { name: s.conn.name, mode: s.conn.mode },
+      marketplace: order?.codes ?? [],
+      blockers: order?.blockers ?? [],
       cells: all.map(({ cell: c, chosen, criteria, basis, notes, counts }) => ({
         id: c.id,
         countryCode: c.countryCode,
@@ -120,9 +140,9 @@ export class QuickService {
         name: c.name,
         isMarketCell: c.sourceCellId === MARKET_CELL,
         needed: c.allocation,
-        chosen,
+        chosen: chosen && !order?.cells.has(c.id),
         criteria,
-        basis,
+        basis: order?.cells.has(c.id) ? `Marketplace order ${order.cells.get(c.id)!.code}` : basis,
         notes,
         available: counts?.uniquePeople ?? null,
         held: c.held,
@@ -132,11 +152,8 @@ export class QuickService {
     };
   }
 
-  /**
-   * Fills in what is missing, then launches when asked. Anything a person already set (audience, limit, held
-   * people) stays as it is. Every step is audited under the person who pressed the button. No invitation is sent.
-   */
-  async run(ctx: RequestContext, id: string, body: QuickSetupRequest): Promise<QuickResult> {
+  /** Everything that could stop the set-up or launch, checked first, so a refusal changes nothing. */
+  async precheck(ctx: RequestContext, id: string, body: QuickSetupRequest) {
     const before = await withTenant(this.db, ctx.tenantId, async (tx) => {
       const s = await this.load(tx, id);
       const [source] = await tx.select().from(sourceConnections).where(eq(sourceConnections.id, s.p.connectionId));
@@ -145,8 +162,6 @@ export class QuickService {
     if (!before.conn) throw problem.conflict('no_audience_source', 'Connect MADP first (Integrations, MADP)');
     if (['closed', 'source_hold'].includes(before.p.lifecycle))
       throw problem.conflict('project_stopped', 'This project is stopped; nothing can be set up');
-    const links = Object.entries(body.entryLinks);
-    // Everything that could stop the launch is checked first, so a refusal changes nothing.
     if (body.launch) {
       const r = this.readiness(ctx, before);
       if (!r) throw problem.conflict('invalid_transition', `This project is already ${before.p.lifecycle}`);
@@ -154,6 +169,7 @@ export class QuickService {
       const missing = r.missingLinks.filter((cc) => !body.entryLinks[cc]);
       if (missing.length) throw problem.conflict('entry_link', `Paste the entry link for ${missing.join(', ')}`);
     }
+    const links = Object.entries(body.entryLinks);
     if (links.length && !ctx.permissions.includes('projects.manage'))
       throw problem.forbidden('permission_denied', 'Needs projects.manage');
     for (const [cc, url] of links) {
@@ -161,7 +177,16 @@ export class QuickService {
         throw problem.badRequest('not_a_vendor', `Supply360 is not a vendor in ${cc} at SampTrek`);
       checkEntryHost(before.source, url);
     }
-    const chosen = (await this.suggestions(before.conn, before)).filter((x) => !x.chosen);
+    return { before, conn: before.conn, links };
+  }
+
+  /**
+   * Fills in what is missing, then launches when asked. Anything a person already set (audience, limit, held
+   * people) stays as it is. Every step is audited under the person who pressed the button. No invitation is sent.
+   */
+  async run(ctx: RequestContext, id: string, body: QuickSetupRequest): Promise<QuickResult> {
+    const { before, conn, links } = await this.precheck(ctx, id, body);
+    const chosen = (await this.suggestions(conn, before)).filter((x) => !x.chosen);
 
     const count = await withTenant(this.db, ctx.tenantId, async (tx) => {
       const now = await this.load(tx, id, true);
@@ -240,6 +265,32 @@ export class QuickService {
     if (!body.launch || problems.length) return { launched: false, chosen: count, held, problems };
     await this.launch(ctx, id);
     return { launched: true, chosen: count, held, problems };
+  }
+
+  /**
+   * Holds more people up to each quota's limit, e.g. after SampTrek released another batch of a live project. Nobody
+   * is contacted. What MADP would not hold is returned, not thrown.
+   */
+  async holdMore(ctx: RequestContext, id: string, want?: Map<string, number>) {
+    const { open } = await withTenant(this.db, ctx.tenantId, (tx) => this.load(tx, id));
+    const problems: (QuickResult['problems'][number] & { id: string })[] = [];
+    let held = 0;
+    for (const c of open) {
+      const room = (c.inviteCap ?? 0) - c.held;
+      const count = Math.min(MAX_HOLD, room, want ? (want.get(c.id) ?? 0) : room);
+      if (!c.criteria || count <= 0) continue;
+      try {
+        held += (await this.audience.reserve(ctx, id, c.id, { count, expiresInDays: HOLD_DAYS })).held;
+      } catch (e) {
+        if (!(e instanceof HttpException)) throw e;
+        problems.push({
+          id: c.id,
+          cell: label(c),
+          detail: (e.getResponse() as { detail?: string }).detail ?? e.message,
+        });
+      }
+    }
+    return { held, problems };
   }
 
   /** The same two moves, rules and audit entries as the lifecycle route: ready, then live. */

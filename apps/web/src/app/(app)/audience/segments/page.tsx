@@ -1,4 +1,5 @@
 'use client';
+import { supplyCode } from '@s360/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowRight, Bookmark, ChevronDown, History, Trash2 } from 'lucide-react';
 import Link from 'next/link';
@@ -176,12 +177,12 @@ function ProjectPicks({ items, attributes }: { items: Selection[]; attributes: A
             {p.projectName} {p.dataMode === 'demo' && <Badge tone="demo">DEMO</Badge>}
           </h3>
           <p className="text-xs text-muted">
-            <span className="font-mono">{p.projectCode}</span> · picked {items.length} time
+            <span className="font-mono">{supplyCode(p.projectCode)}</span> · picked {items.length} time
             {items.length === 1 ? '' : 's'}
           </p>
         </div>
         <Button asChild size="sm">
-          <Link href={`/quotas?project=${p.projectId}`} aria-label={`Open quotas of ${p.projectCode}`}>
+          <Link href={`/quotas?project=${p.projectId}`} aria-label={`Open quotas of ${supplyCode(p.projectCode)}`}>
             Open quotas <ArrowRight />
           </Link>
         </Button>

@@ -1,5 +1,5 @@
 'use client';
-import { SampTrekProjectStatus } from '@s360/contracts';
+import { SampTrekProjectStatus, supplyCode } from '@s360/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Copy,
@@ -102,7 +102,7 @@ export default function SampTrekPage() {
     mutationFn: ({ id, ...body }: { id: string; projectCode: string; status: string }) =>
       api<{ status: string }>(`/sources/${id}/fixture/status`, { method: 'POST', body }),
     onSuccess: (r, v) => {
-      toast.success(`Signed webhook delivered: ${v.projectCode} → ${v.status} (${r.status})`);
+      toast.success(`Signed webhook delivered: ${supplyCode(v.projectCode)} → ${v.status} (${r.status})`);
       refresh();
     },
     onError: (e) => toast.error(errMsg(e)),
@@ -440,7 +440,7 @@ function SimulatePanel({
           <Select id="sim-project" name="projectCode" required className="w-64">
             {projects.map((p) => (
               <option key={p.id} value={p.projectCode}>
-                {p.projectCode} · {p.name.replace('FIXTURE · ', '')}
+                {supplyCode(p.projectCode)} · {p.name.replace('FIXTURE · ', '')}
               </option>
             ))}
           </Select>

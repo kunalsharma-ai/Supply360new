@@ -1,20 +1,9 @@
 'use client';
 import { Search } from 'lucide-react';
-import { useState, type HTMLAttributes } from 'react';
+import type { HTMLAttributes } from 'react';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/cn';
-import {
-  clientInitials,
-  clientTint,
-  fmtN,
-  groupOf,
-  GROUPS,
-  logoHref,
-  type Group,
-  type ProjectSummary,
-} from '@/lib/ingestion';
-
-export const NO_CLIENT = 'No client in SampTrek';
+import { fmtN, groupOf, GROUPS, type Group, type ProjectSummary } from '@/lib/ingestion';
 
 /** A calm surface for lists and dashboards: it does not lift on hover, because the rows inside are what you press. */
 export function Panel({ className, ...p }: HTMLAttributes<HTMLElement>) {
@@ -26,49 +15,6 @@ export function Panel({ className, ...p }: HTMLAttributes<HTMLElement>) {
       )}
       {...p}
     />
-  );
-}
-
-const LOGO_SIZE = {
-  sm: 'size-8 rounded-[10px] text-[11px]',
-  md: 'size-11 rounded-[13px] text-sm',
-  lg: 'size-16 rounded-2xl text-xl',
-} as const;
-
-/** The client's logo from SampTrek, or its initials when there is none. The name is always written beside it. */
-export function ClientLogo({
-  name,
-  logo,
-  size = 'md',
-}: {
-  name: string | null;
-  logo: string | null | undefined;
-  size?: keyof typeof LOGO_SIZE;
-}) {
-  const src = logoHref(name, logo);
-  const [broken, setBroken] = useState<string | null>(null);
-  if (src && broken !== src)
-    return (
-      <span
-        className={cn('grid shrink-0 place-items-center border border-border bg-white p-1', LOGO_SIZE[size])}
-        data-testid="client-logo"
-      >
-        {/* A small private picture from our own API; the image optimiser has no session to fetch it with. */}
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={src} alt="" className="size-full object-contain" onError={() => setBroken(src)} />
-      </span>
-    );
-  return (
-    <span
-      aria-hidden
-      className={cn(
-        'grid shrink-0 place-items-center bg-gradient-to-br font-bold tracking-tight text-white',
-        LOGO_SIZE[size],
-        clientTint(name),
-      )}
-    >
-      {clientInitials(name)}
-    </span>
   );
 }
 

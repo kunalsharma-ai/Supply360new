@@ -79,7 +79,7 @@ export function audienceOf(b: Brief): { categories: AudienceCategory[]; basis: s
   const other = otherFrom(group);
   if (other) return { categories: [other], basis: `Target group: ${group}` };
   const named = healthFrom(b.projectName) ?? otherFrom(b.projectName);
-  return named ? { categories: [named], basis: `Project name: ${b.projectName}` } : null;
+  return named ? { categories: [named], basis: 'The project name in SampTrek' } : null;
 }
 
 const norm = (s: string) =>

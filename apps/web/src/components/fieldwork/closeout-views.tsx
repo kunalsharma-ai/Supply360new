@@ -1,5 +1,5 @@
 'use client';
-import { FLAG_LABELS } from '@s360/contracts';
+import { FLAG_LABELS, supplyCode } from '@s360/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'next/navigation';
 import { useState } from 'react';
@@ -111,7 +111,7 @@ export function QualityView() {
                   <Td>
                     <span className="text-xs text-muted">{when(f.createdAt)}</span>
                   </Td>
-                  <Td mono>{f.projectCode}</Td>
+                  <Td mono>{supplyCode(f.projectCode)}</Td>
                   <Td mono>
                     {f.countryCode} …{f.invitationId.slice(-8)}
                   </Td>
@@ -437,7 +437,7 @@ export function RewardsView() {
                   <Td>
                     <span className="text-xs text-muted">{when(r.createdAt)}</span>
                   </Td>
-                  <Td mono>{r.projectCode}</Td>
+                  <Td mono>{supplyCode(r.projectCode)}</Td>
                   <Td mono>
                     {r.countryCode} …{r.invitationId.slice(-8)}
                   </Td>

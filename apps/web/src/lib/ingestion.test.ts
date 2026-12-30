@@ -1,14 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
   ago,
-  clientHref,
-  clientInitials,
-  clientTint,
   groupCounts,
   groupOf,
   needsAttention,
   nextStep,
   sortProjects,
+  stepOf,
   tallyNames,
   type ProjectSummary,
 } from './ingestion';
@@ -70,22 +68,20 @@ describe('project list', () => {
     expect(ago('2027-01-10T09:00:00Z', now)).toBe('3 hours ago');
     expect(ago('2027-01-09T12:00:00Z', now)).toBe('yesterday');
   });
-  it('gives a client its initials and one steady colour', () => {
-    expect(clientInitials('Acme Research')).toBe('AR');
-    expect(clientInitials('Cint')).toBe('CI');
-    expect(clientInitials(null)).toBe('?');
-    expect(clientTint('Cint')).toBe(clientTint('Cint'));
-  });
-  it('links to a client whatever is in its name', () => {
-    const u = new URL(clientHref('R&D / Söhne', 'paused'), 'http://x');
-    expect(u.searchParams.get('name')).toBe('R&D / Söhne');
-    expect(u.searchParams.get('state')).toBe('paused');
-    expect(clientHref(null)).toBe('/projects/clients');
-  });
   it('counts a name once per project, most used first', () => {
     expect(tallyNames([['Japan', 'Japan'], ['Japan', 'India'], ['—'], []])).toEqual([
       ['Japan', 2],
       ['India', 1],
     ]);
+  });
+  it('moves a project from the audience to launch to invitations', () => {
+    const launch = { possible: true, blockers: [], missingLinks: [] };
+    expect(stepOf({ lifecycle: 'imported', launch, checks: [] }, [{ state: 'needs_matching' }])).toBe(1);
+    expect(stepOf({ lifecycle: 'imported', launch, checks: [] }, [{ state: 'ready' }])).toBe(2);
+    const checks = [{ key: 'quota_map', ok: true }];
+    expect(stepOf({ lifecycle: 'imported', launch, checks }, [{ state: 'needs_matching' }])).toBe(2);
+    expect(stepOf({ lifecycle: 'ready', launch, checks: [] }, [])).toBe(2);
+    expect(stepOf({ lifecycle: 'live', launch: null, checks: [] }, [{ state: 'new_batch' }])).toBe(3);
+    expect(stepOf({ lifecycle: 'closed', launch: null, checks: [] }, [])).toBe(4);
   });
 });

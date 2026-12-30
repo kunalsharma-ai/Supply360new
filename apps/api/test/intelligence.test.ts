@@ -344,7 +344,7 @@ describe('copilot', () => {
     );
   });
   it('answers risk and remaining quota from the same services as the screens', async () => {
-    expect((await ask('Is PRX10001 at risk?')).body.answer.text).toMatch(/^PRX10001 is /);
+    expect((await ask('Is PRX10001-S360 at risk?')).body.answer.text).toMatch(/^PRX10001-S360 is /);
     expect((await ask('remaining quota for PRX10001')).body.intent).toBe('remaining_quota');
     expect((await ask('preview reminders for PRX10001')).body.answer.text).toMatch(/reminder/);
   });
