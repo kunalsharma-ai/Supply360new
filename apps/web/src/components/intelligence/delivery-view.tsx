@@ -1,4 +1,5 @@
 'use client';
+import { supplyCode } from '@s360/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { SlidersHorizontal } from 'lucide-react';
 import Link from 'next/link';
@@ -65,7 +66,7 @@ function ProjectDetail({ id }: { id: string }) {
         <CardHeader
           title={
             <span className="flex flex-wrap items-center gap-2">
-              {f.project.projectCode} · {f.project.name}
+              {supplyCode(f.project.projectCode)} · {f.project.name}
               <Badge tone={RISK_TONE[f.risk]}>{f.riskLabel}</Badge>
             </span>
           }
@@ -157,7 +158,7 @@ function ProjectDetail({ id }: { id: string }) {
             {fmtN(f.recommendation.size)}
           </p>
           <p className="text-muted">{f.recommendation.why}</p>
-          <Link className="text-accent underline" href={`/invitations?project=${f.project.id}`}>
+          <Link className="text-accent underline" href={`/projects/${f.project.id}`}>
             Open invitations
           </Link>
         </CardBody>
@@ -333,7 +334,7 @@ export function DeliveryView() {
                         className="text-left text-accent underline"
                         onClick={() => router.replace(`/intelligence/delivery?project=${r.id}`)}
                       >
-                        {r.projectCode}
+                        {supplyCode(r.projectCode)}
                       </button>
                       <span className="block text-xs text-muted">{r.name}</span>
                     </Td>

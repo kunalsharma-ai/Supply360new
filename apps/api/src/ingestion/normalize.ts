@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { EntryLinkApproval } from '@s360/contracts';
 import type { StProject } from './samptrek/types.js';
 
 export interface NormalizedMarket {
@@ -14,6 +15,8 @@ export interface NormalizedMarket {
   vendorLinkStatus: string | null;
   vendorTarget: number | null;
   vendorCompletes: number | null;
+  /** Supply360's own entry link, when SampTrek sent a usable one. */
+  entryUrl: string | null;
 }
 
 export interface NormalizedProject {
@@ -65,6 +68,7 @@ export function normalize(p: StProject, vendorCode: string): NormalizedProject {
           vendorLinkStatus: mine?.status ?? null,
           vendorTarget: mine?.targetCompletes ?? null,
           vendorCompletes: mine?.completes ?? null,
+          entryUrl: EntryLinkApproval.safeParse({ entryUrl: mine?.entryLink }).data?.entryUrl ?? null,
         };
       })
       .toSorted((a, b) => a.countryCode.localeCompare(b.countryCode)),
@@ -85,7 +89,7 @@ export function contentOf(n: NormalizedProject) {
     sourceStatus: n.sourceStatus,
     fieldStartAt: n.fieldStartAt?.toISOString() ?? null,
     fieldEndAt: n.fieldEndAt?.toISOString() ?? null,
-    markets: n.markets.map(({ completes: _c, vendorCompletes: _v, ...m }) => m),
+    markets: n.markets.map(({ completes: _c, vendorCompletes: _v, entryUrl: _e, ...m }) => m),
   };
 }
 

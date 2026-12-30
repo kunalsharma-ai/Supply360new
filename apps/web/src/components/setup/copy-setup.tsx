@@ -1,5 +1,5 @@
 'use client';
-import { SETUP_PART_LABELS, SETUP_PARTS, type SetupPart } from '@s360/contracts';
+import { SETUP_PART_LABELS, SETUP_PARTS, type SetupPart, supplyCode } from '@s360/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, Check, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -102,7 +102,7 @@ export function CopySetupDialog({
     <Dialog
       open={open}
       onOpenChange={onOpenChange}
-      title={`Copy setup to ${projectCode}`}
+      title={`Copy setup to ${supplyCode(projectCode)}`}
       description="Take the sending policy, reminders, allocation, cell criteria and caps from another project or a saved template. You see every change before anything is saved."
     >
       <form
@@ -122,7 +122,7 @@ export function CopySetupDialog({
                   {templates.data.map((t) => (
                     <option key={t.id} value={`t:${t.id}`}>
                       {t.name}
-                      {t.sourceProjectCode ? ` (from ${t.sourceProjectCode})` : ''}
+                      {t.sourceProjectCode ? ` (from ${supplyCode(t.sourceProjectCode)})` : ''}
                     </option>
                   ))}
                 </optgroup>
@@ -132,7 +132,7 @@ export function CopySetupDialog({
                   .filter((p) => p.id !== projectId)
                   .map((p) => (
                     <option key={p.id} value={`p:${p.id}`}>
-                      {p.projectCode} · {p.name}
+                      {supplyCode(p.projectCode)} · {p.name}
                     </option>
                   ))}
               </optgroup>

@@ -290,10 +290,36 @@ export class FixtureMadp implements AudienceSource {
     return held;
   }
 
-  async match(q: AudienceCriteria & { projectRef: string; limit: number }): Promise<MdMatch> {
+  /** Memberships held or invited for a project, by person: MADP's `onePerPerson` keeps those and drops the rest. */
+  private engaged(projectRef: string) {
+    const out = new Map<string, Set<string>>();
+    const person = (m: string) => m.slice(0, m.lastIndexOf('-'));
+    const now = Date.now();
+    for (const h of this.store.holds.values()) {
+      if (h.projectRef !== projectRef) continue;
+      const active = h.status === 'active' && h.expiresAt > now;
+      for (const m of h.memberships)
+        if (active || this.store.invitations.has(`${h.id}/${m}`))
+          out.set(person(m), (out.get(person(m)) ?? new Set()).add(m));
+    }
+    return (ids: string[]) => {
+      const seen = new Set<string>();
+      return new Set(
+        ids.filter((m) => {
+          const mine = out.get(person(m));
+          if (mine) return mine.has(m);
+          if (seen.has(person(m))) return false;
+          seen.add(person(m));
+          return true;
+        }),
+      );
+    };
+  }
+
+  async match(q: AudienceCriteria & { projectRef: string; limit: number; onePerPerson?: boolean }): Promise<MdMatch> {
     const held = this.heldElsewhere(q.projectRef);
     const excluded: Record<string, number> = {};
-    const eligible: Membership[] = [];
+    let eligible: Membership[] = [];
     for (const { m } of this.hits(q)) {
       const reason = m.gate ?? (held.has(m.id) ? 'reserved_elsewhere' : null);
       if (reason) excluded[reason] = (excluded[reason] ?? 0) + 1;
@@ -309,12 +335,19 @@ export class FixtureMadp implements AudienceSource {
       ]),
     );
     eligible.sort((a, b) => (order.get(a)! < order.get(b)! ? -1 : 1));
+    if (q.onePerPerson) {
+      const keep = this.engaged(q.projectRef)(eligible.map((m) => m.id));
+      const all = eligible.length;
+      eligible = eligible.filter((m) => keep.has(m.id));
+      if (eligible.length < all) excluded.same_person = all - eligible.length;
+    }
     const enough = eligible.length >= MIN_CELL;
     const picked = enough ? eligible.slice(0, q.limit) : [];
     const people = fixturePopulation();
     return {
       dataMode: 'demo',
       projectRef: q.projectRef,
+      ...(q.onePerPerson ? { onePerPerson: true } : {}),
       eligible: enough ? eligible.length : null,
       suppressed: !enough,
       minimumCellSize: MIN_CELL,
@@ -329,7 +362,10 @@ export class FixtureMadp implements AudienceSource {
     };
   }
 
-  async reserve(q: { projectRef: string; refs: string[]; expiresAt: string }, key: string): Promise<MdReservation> {
+  async reserve(
+    q: { projectRef: string; refs: string[]; expiresAt: string; onePerPerson?: boolean },
+    key: string,
+  ): Promise<MdReservation> {
     const prior = this.store.idem.get(key);
     if (prior) return structuredClone(prior);
     const expiresAt = Date.parse(q.expiresAt);
@@ -338,18 +374,24 @@ export class FixtureMadp implements AudienceSource {
     const byRef = refIndex();
     const elsewhere = this.heldElsewhere(q.projectRef);
     const refused: MdReservation['refused'] = [];
-    const memberships = new Set<string>();
+    let memberships = new Set<string>();
     for (const ref of q.refs) {
       const m = byRef.get(ref);
       if (!m) refused.push({ ref, reason: 'unknown_ref' });
       else if (elsewhere.has(m)) refused.push({ ref, reason: 'reserved_elsewhere' });
       else memberships.add(m);
     }
+    if (q.onePerPerson) {
+      const keep = this.engaged(q.projectRef)([...memberships]);
+      for (const m of memberships) if (!keep.has(m)) refused.push({ ref: fixtureRef(m), reason: 'same_person' });
+      memberships = keep;
+    }
     const id = randomUUID();
     this.store.holds.set(id, { id, projectRef: q.projectRef, expiresAt, status: 'active', memberships });
     const out: MdReservation = {
       reservationId: id,
       projectRef: q.projectRef,
+      ...(q.onePerPerson ? { onePerPerson: true } : {}),
       expiresAt: new Date(expiresAt).toISOString(),
       held: memberships.size,
       refused,

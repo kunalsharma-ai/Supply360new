@@ -1,26 +1,52 @@
 'use client';
 import { CATEGORY_LABELS, PANEL_LABELS, type AudienceCategory, type PanelCode } from '@s360/contracts';
+import { Users } from 'lucide-react';
+import { useEffect, useRef } from 'react';
+import { useFunMotion } from '@/components/fun/use-fun-motion';
 import { Badge } from '@/components/ui/badge';
 import { fmtN, type Counts } from '@/lib/audience';
-import { fmtTime } from '@/lib/ingestion';
+import { cn } from '@/lib/cn';
+import { countryName, fmtTime } from '@/lib/ingestion';
+import { CATEGORY_LOOK, PANEL_LOOK } from './looks';
 
-function Breakdown({ title, rows, label }: { title: string; rows: Counts['byPanel']; label: (k: string) => string }) {
+const PLAIN_BAR = 'from-sky-500 to-indigo-600';
+
+function Breakdown({
+  title,
+  rows,
+  label,
+  tint = () => PLAIN_BAR,
+}: {
+  title: string;
+  rows: Counts['byPanel'];
+  label: (k: string) => string;
+  tint?: (k: string) => string | undefined;
+}) {
   const max = Math.max(1, ...rows.map((r) => r.value ?? 0));
   return (
-    <div>
-      <h3 className="mb-2 text-xs font-medium text-muted">{title}</h3>
+    <div className="rounded-xl border border-border bg-surface p-4">
+      <h3 className="mb-3 text-sm font-semibold">{title}</h3>
       {!rows.length ? (
         <p className="text-sm text-muted">Nobody</p>
       ) : (
-        <ul className="space-y-1.5">
+        <ul className="space-y-3">
           {rows.map((r) => (
-            <li key={r.key} className="grid grid-cols-[7rem_1fr_4.5rem] items-center gap-2 text-sm">
-              <span className="truncate">{label(r.key)}</span>
-              <span className="h-2 rounded bg-surface-3" aria-hidden>
-                <span className="block h-2 rounded bg-accent" style={{ width: `${((r.value ?? 0) / max) * 100}%` }} />
-              </span>
-              <span className="text-right tabular-nums">
-                {r.suppressed ? <span className="text-muted">hidden</span> : fmtN(r.value)}
+            <li key={r.key}>
+              <p className="flex items-baseline justify-between gap-3 text-sm">
+                <span className="truncate">{label(r.key)}</span>
+                <span className="font-semibold tabular-nums">
+                  {r.suppressed ? (
+                    <span className="text-xs font-normal text-muted">too few to show</span>
+                  ) : (
+                    fmtN(r.value)
+                  )}
+                </span>
+              </p>
+              <span className="mt-1 block h-2 overflow-hidden rounded-full bg-surface-3" aria-hidden>
+                <span
+                  className={cn('block h-full rounded-full bg-gradient-to-r', tint(r.key) ?? PLAIN_BAR)}
+                  style={{ width: `${((r.value ?? 0) / max) * 100}%` }}
+                />
               </span>
             </li>
           ))}
@@ -32,41 +58,60 @@ function Breakdown({ title, rows, label }: { title: string; rows: Counts['byPane
 
 /** Unique people is the number to plan with. Memberships count a person once per panel, so they are larger. */
 export function CountsView({ counts }: { counts: Counts }) {
+  const overlap = counts.panelMemberships - counts.uniquePeople;
+  const smooth = useFunMotion();
+  const total = useRef<HTMLDivElement>(null);
+  // The total sits under the form; bring it into view when an answer arrives.
+  useEffect(() => {
+    total.current?.scrollIntoView({ block: 'nearest', behavior: smooth ? 'smooth' : 'auto' });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [counts]);
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-end gap-6">
+    <div className="@container space-y-4">
+      <div
+        ref={total}
+        className="flex scroll-my-6 flex-wrap items-center gap-x-8 gap-y-4 rounded-2xl bg-accent p-5 text-accent-contrast"
+      >
+        <span aria-hidden className="grid size-14 place-items-center rounded-2xl bg-white/20">
+          <Users className="size-7" />
+        </span>
         <div>
-          <p className="text-xs text-muted">Unique people</p>
-          <p className="text-3xl font-semibold tabular-nums" data-testid="unique-people">
+          <p className="text-sm font-medium">People you can reach</p>
+          <p className="text-4xl leading-tight font-extrabold tabular-nums" data-testid="unique-people">
             {fmtN(counts.uniquePeople)}
           </p>
         </div>
-        <div>
-          <p className="text-xs text-muted">Panel memberships</p>
-          <p className="text-lg tabular-nums text-muted">{fmtN(counts.panelMemberships)}</p>
-        </div>
-        <div className="ml-auto flex flex-wrap items-center gap-2">
-          {counts.dataMode === 'demo' ? <Badge tone="demo">DEMO population</Badge> : <Badge tone="accent">LIVE</Badge>}
-          <span className="text-xs text-muted">
-            Cells under {counts.minimumCellSize} are hidden · synced {fmtTime(counts.freshestSourceSyncAt)}
-          </span>
-        </div>
+        {overlap > 0 && (
+          <p className="max-w-md text-sm">
+            Each person is counted once. {fmtN(overlap)} extra memberships belong to people who are in more than one
+            panel, so the panel split adds up to {fmtN(counts.panelMemberships)}.
+          </p>
+        )}
       </div>
-      {counts.panelMemberships > counts.uniquePeople && (
-        <p className="text-xs text-muted">
-          {fmtN(counts.panelMemberships - counts.uniquePeople)} memberships belong to people who are in more than one
-          panel. They are counted once in unique people; the panel split below counts them in each panel.
-        </p>
-      )}
-      <div className="grid gap-6 md:grid-cols-3">
-        <Breakdown title="By panel (people)" rows={counts.byPanel} label={(k) => PANEL_LABELS[k as PanelCode] ?? k} />
-        <Breakdown title="By country (people)" rows={counts.byCountry.slice(0, 10)} label={(k) => k} />
+      <div className="grid gap-4 @2xl:grid-cols-3">
         <Breakdown
-          title="By category (people)"
+          title="By panel"
+          rows={counts.byPanel}
+          label={(k) => PANEL_LABELS[k as PanelCode] ?? k}
+          tint={(k) => PANEL_LOOK[k as PanelCode]?.tint}
+        />
+        <Breakdown
+          title={counts.byCountry.length > 6 ? 'Top 6 countries' : 'By country'}
+          rows={counts.byCountry.slice(0, 6)}
+          label={countryName}
+        />
+        <Breakdown
+          title="By type of person"
           rows={counts.byCategory}
           label={(k) => CATEGORY_LABELS[k as AudienceCategory] ?? k}
+          tint={(k) => CATEGORY_LOOK[k as AudienceCategory]?.tint}
         />
       </div>
+      <p className="flex flex-wrap items-center gap-2 text-xs text-muted">
+        {counts.dataMode === 'demo' ? <Badge tone="demo">DEMO population</Badge> : <Badge tone="accent">LIVE</Badge>}
+        Groups under {counts.minimumCellSize} people are not shown. Panels last synced{' '}
+        {fmtTime(counts.freshestSourceSyncAt)}.
+      </p>
     </div>
   );
 }

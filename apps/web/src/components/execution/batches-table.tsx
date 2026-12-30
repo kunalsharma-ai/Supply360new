@@ -1,4 +1,5 @@
 'use client';
+import { supplyCode } from '@s360/contracts';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { fmtN } from '@/lib/audience';
@@ -20,7 +21,7 @@ export function BatchesTable({
         <thead>
           <tr className="border-b border-border text-left text-xs text-muted">
             {showProject && <th className="py-2 pr-3 font-medium">Project</th>}
-            <th className="py-2 pr-3 font-medium">Cell</th>
+            <th className="py-2 pr-3 font-medium">Quota</th>
             <th className="px-3 py-2 font-medium">Status</th>
             <th className="px-3 py-2 font-medium">From</th>
             <th className="px-3 py-2 text-right font-medium">Size</th>
@@ -33,7 +34,9 @@ export function BatchesTable({
         <tbody className="divide-y divide-border">
           {rows.map((b) => (
             <tr key={b.id}>
-              {showProject && <td className="py-2 pr-3 font-mono text-xs">{b.projectCode}</td>}
+              {showProject && (
+                <td className="py-2 pr-3 font-mono text-xs">{b.projectCode ? supplyCode(b.projectCode) : '—'}</td>
+              )}
               <td className="py-2 pr-3">{b.countryCode ? `${b.countryCode} · ${b.cellName}` : b.cellId.slice(0, 8)}</td>
               <td className="px-3 py-2">
                 <Badge tone={BATCH_TONE[b.status]}>{b.status}</Badge>

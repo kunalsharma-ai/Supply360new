@@ -9,7 +9,9 @@ import { FieldworkService } from '../fieldwork/fieldwork.service.js';
 import { IntelligenceService } from '../intelligence/intelligence.service.js';
 import { ReportsService } from '../reports/reports.service.js';
 import { AlertsService } from '../alerts/alerts.service.js';
+import { IngestionService } from '../ingestion/ingestion.service.js';
 import { ExecutionService } from './execution.service.js';
+import { AutopilotService } from '../autopilot/autopilot.service.js';
 
 const LOCK = 360_004;
 
@@ -33,6 +35,8 @@ export class DispatchScheduler implements OnApplicationBootstrap, OnApplicationS
     private readonly intelligence: IntelligenceService,
     private readonly reports: ReportsService,
     private readonly alerts: AlertsService,
+    private readonly autopilot: AutopilotService,
+    private readonly ingestion: IngestionService,
   ) {}
 
   onApplicationBootstrap() {
@@ -58,6 +62,10 @@ export class DispatchScheduler implements OnApplicationBootstrap, OnApplicationS
       try {
         for (const t of await this.db.select().from(tenants).where(eq(tenants.status, 'active'))) {
           try {
+            // Before anything names a project to members or in an alert.
+            await this.ingestion.nameByTopic(t.id);
+            // Autopilot first: a quality pause must land before the planner sizes the next wave.
+            await this.autopilot.tick(t.id);
             await this.exec.tick(t.id);
             await this.fieldwork.tick(t.id);
             await this.fieldwork.autoReconcile(t.id, this.env.RECONCILE_MINUTES);

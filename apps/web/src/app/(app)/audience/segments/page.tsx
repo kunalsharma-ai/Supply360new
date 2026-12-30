@@ -1,17 +1,25 @@
 'use client';
+import { supplyCode } from '@s360/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Trash2 } from 'lucide-react';
+import { ArrowRight, Bookmark, ChevronDown, History, Trash2 } from 'lucide-react';
 import Link from 'next/link';
+import { useState } from 'react';
 import { toast } from 'sonner';
+import { CriteriaChips } from '@/components/audience/criteria-chips';
+import { IconTile } from '@/components/fun/icon-tile';
 import { PageHeader } from '@/components/page-header';
 import { useCan } from '@/components/session';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardHeader } from '@/components/ui/card';
+import { Card } from '@/components/ui/card';
 import { Empty, ErrorState, Loading, NoPermission } from '@/components/ui/states';
 import { api } from '@/lib/api';
-import { describeCriteria, fmtN, type Segment, type Selection } from '@/lib/audience';
-import { fmtTime } from '@/lib/ingestion';
+import { fmtN, leftOut, type Attribute, type Catalogue, type Segment, type Selection } from '@/lib/audience';
+import { cn } from '@/lib/cn';
+import { fmtDate, fmtTime } from '@/lib/ingestion';
+
+/** Rows shown per project before asking for the rest. */
+const FEW = 4;
 
 export default function SegmentsPage() {
   const canRead = useCan('audience.read');
@@ -27,107 +35,202 @@ export default function SegmentsPage() {
     queryFn: () => api<{ items: Selection[] }>('/audience/selections'),
     enabled: canRead,
   });
+  // Only for wording: without MADP the chips fall back to the stored keys and values.
+  const catalogue = useQuery({
+    queryKey: ['audience-attributes'],
+    queryFn: () => api<Catalogue>('/audience/attributes'),
+    enabled: canRead,
+    retry: false,
+  });
   const remove = useMutation({
     mutationFn: (id: string) => api(`/audience/segments/${id}`, { method: 'DELETE' }),
     onSuccess: () => {
-      toast.success('Segment deleted');
+      toast.success('Saved audience deleted');
       void qc.invalidateQueries({ queryKey: ['segments'] });
     },
   });
   if (!canRead) return <NoPermission permission="audience.read" />;
+  const attributes = catalogue.data?.attributes ?? [];
+  const projects = [...Map.groupBy(selections.data?.items ?? [], (s) => s.projectId).values()];
 
   return (
     <>
       <PageHeader
         title="Audience Segmentation"
-        description="Saved criteria to reuse, and an immutable snapshot of every selection MADP returned for a project."
+        description="Audiences you saved to use again, and a record of who was picked for each project."
+        actions={
+          <Button asChild variant="primary">
+            <Link href="/audience/finder">Find an audience</Link>
+          </Button>
+        }
       />
-      <div className="space-y-6">
-        <Card>
-          <CardHeader title="Saved segments" description="Open one in the Dynamic Audience Filter to count it again." />
+      <div className="space-y-10">
+        <section aria-labelledby="saved-h">
+          <SectionTitle
+            id="saved-h"
+            icon={Bookmark}
+            tint="from-violet-500 to-fuchsia-600"
+            title="Saved audiences"
+            text="Open one to count it again or change it."
+          />
           {segments.isLoading ? (
             <Loading />
           ) : segments.error ? (
             <ErrorState error={segments.error} />
           ) : !segments.data?.items.length ? (
-            <Empty title="No segments yet">Build criteria in the Dynamic Audience Filter and save them.</Empty>
+            <Card>
+              <Empty title="Nothing saved yet">
+                In the Audience Finder, describe who you need and press Save for later. It will be here next time.
+              </Empty>
+            </Card>
           ) : (
-            <ul className="divide-y divide-border">
-              {segments.data.items.map((s) => (
-                <li key={s.id} className="flex items-center justify-between gap-4 px-5 py-3">
-                  <div className="min-w-0">
-                    <Link href={`/audience/filter?segment=${s.id}`} className="font-medium hover:text-accent">
-                      {s.name}
-                    </Link>
-                    <p className="truncate text-xs text-muted">{describeCriteria(s.criteria)}</p>
-                  </div>
-                  {canEdit && (
-                    <Button
-                      size="icon"
-                      variant="ghost"
-                      aria-label={`Delete ${s.name}`}
-                      onClick={() => remove.mutate(s.id)}
-                    >
-                      <Trash2 />
-                    </Button>
-                  )}
+            <ul className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+              {segments.data.items.map((s, i) => (
+                <li key={s.id} className="fun-pop flex" style={{ ['--d' as string]: `${Math.min(i, 8) * 40}ms` }}>
+                  <Card className="flex w-full flex-col gap-3 p-4">
+                    <div>
+                      <h3 className="font-semibold break-words">{s.name}</h3>
+                      <p className="text-xs text-muted">Saved {fmtDate(s.createdAt)}</p>
+                    </div>
+                    <CriteriaChips criteria={s.criteria} attributes={attributes} />
+                    <div className="mt-auto flex items-center justify-between gap-2 pt-1">
+                      <Button asChild size="sm">
+                        <Link href={`/audience/finder?segment=${s.id}`} aria-label={`Open ${s.name}`}>
+                          Open and count <ArrowRight />
+                        </Link>
+                      </Button>
+                      {canEdit && (
+                        <Button
+                          size="icon"
+                          aria-label={`Delete ${s.name}`}
+                          disabled={remove.isPending}
+                          onClick={() => remove.mutate(s.id)}
+                        >
+                          <Trash2 />
+                        </Button>
+                      )}
+                    </div>
+                  </Card>
                 </li>
               ))}
             </ul>
           )}
-        </Card>
-        <Card>
-          <CardHeader
-            title="Selection snapshots"
-            description="Kept as MADP returned them. References are counted here, never listed."
+        </section>
+        <section aria-labelledby="picked-h">
+          <SectionTitle
+            id="picked-h"
+            icon={History}
+            tint="from-sky-500 to-indigo-600"
+            title="Who was picked, by project"
+            text="Written each time people are held, and never changed later. Only numbers are kept here, no names."
           />
           {selections.isLoading ? (
             <Loading />
           ) : selections.error ? (
             <ErrorState error={selections.error} />
-          ) : !selections.data?.items.length ? (
-            <Empty title="No selections yet">Reserve people for a quota cell to create one.</Empty>
+          ) : !projects.length ? (
+            <Card>
+              <Empty title="Nobody picked yet">Hold people for a quota and the record appears here.</Empty>
+            </Card>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b border-border text-left text-xs text-muted">
-                    <th className="px-5 py-3 font-medium">When</th>
-                    <th className="px-3 py-3 font-medium">Project · cell</th>
-                    <th className="px-3 py-3 font-medium">Criteria</th>
-                    <th className="px-3 py-3 text-right font-medium">Eligible</th>
-                    <th className="px-3 py-3 text-right font-medium">Picked</th>
-                    <th className="px-5 py-3 font-medium">Excluded by MADP</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border">
-                  {selections.data.items.map((s) => (
-                    <tr key={s.id}>
-                      <td className="px-5 py-3 text-xs text-muted tabular-nums">{fmtTime(s.createdAt)}</td>
-                      <td className="px-3 py-3">
-                        <Link href={`/quotas?project=${s.projectId}`} className="font-mono text-xs hover:text-accent">
-                          {s.projectCode}
-                        </Link>
-                        <p className="text-xs text-muted">
-                          {s.countryCode} · {s.cellName} {s.dataMode === 'demo' && <Badge tone="demo">DEMO</Badge>}
-                        </p>
-                      </td>
-                      <td className="max-w-xs px-3 py-3 text-xs">{describeCriteria(s.criteria)}</td>
-                      <td className="px-3 py-3 text-right tabular-nums">{fmtN(s.eligible)}</td>
-                      <td className="px-3 py-3 text-right tabular-nums">{fmtN(s.refs)}</td>
-                      <td className="px-5 py-3 text-xs text-muted">
-                        {Object.entries(s.excluded)
-                          .map(([k, n]) => `${k.replaceAll('_', ' ')} ${n}`)
-                          .join(' · ') || 'none'}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+            <div className="space-y-4">
+              {projects.map((items) => (
+                <ProjectPicks key={items[0]!.projectId} items={items} attributes={attributes} />
+              ))}
             </div>
           )}
-        </Card>
+        </section>
       </div>
     </>
+  );
+}
+
+function SectionTitle({
+  id,
+  title,
+  text,
+  ...look
+}: { id: string; title: string; text: string } & Omit<Parameters<typeof IconTile>[0], 'size'>) {
+  return (
+    <div className="mb-4 flex items-center gap-3">
+      <IconTile {...look} />
+      <div>
+        <h2 id={id} className="font-semibold">
+          {title}
+        </h2>
+        <p className="text-xs text-muted">{text}</p>
+      </div>
+    </div>
+  );
+}
+
+/** One project's selections, newest first. */
+function ProjectPicks({ items, attributes }: { items: Selection[]; attributes: Attribute[] }) {
+  const [all, setAll] = useState(false);
+  const p = items[0]!;
+  const th = 'px-3 py-2.5 font-medium';
+  return (
+    <Card className="overflow-hidden">
+      <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
+        <div className="min-w-0">
+          <h3 className="font-semibold break-words">
+            {p.projectName} {p.dataMode === 'demo' && <Badge tone="demo">DEMO</Badge>}
+          </h3>
+          <p className="text-xs text-muted">
+            <span className="font-mono">{supplyCode(p.projectCode)}</span> · picked {items.length} time
+            {items.length === 1 ? '' : 's'}
+          </p>
+        </div>
+        <Button asChild size="sm">
+          <Link href={`/quotas?project=${p.projectId}`} aria-label={`Open quotas of ${supplyCode(p.projectCode)}`}>
+            Open quotas <ArrowRight />
+          </Link>
+        </Button>
+      </div>
+      <div className="overflow-x-auto border-t border-border">
+        <table className="w-full min-w-[52rem] text-sm">
+          <thead>
+            <tr className="bg-surface-2 text-left text-xs text-muted">
+              <th className={cn(th, 'pl-5')}>When</th>
+              <th className={th}>Quota</th>
+              <th className={th}>Who</th>
+              <th className={cn(th, 'text-right')}>Could be picked</th>
+              <th className={cn(th, 'text-right')}>Picked</th>
+              <th className={cn(th, 'pr-5')}>Left out by MADP</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-border">
+            {(all ? items : items.slice(0, FEW)).map((s) => (
+              <tr key={s.id}>
+                <td className="px-3 py-3 pl-5 text-xs whitespace-nowrap text-muted tabular-nums">
+                  {fmtTime(s.createdAt)}
+                </td>
+                <td className="px-3 py-3 font-medium">
+                  {s.countryCode} · {s.cellName}
+                </td>
+                <td className="px-3 py-3">
+                  <CriteriaChips criteria={s.criteria} attributes={attributes} />
+                </td>
+                <td className="px-3 py-3 text-right tabular-nums">{fmtN(s.eligible)}</td>
+                <td className="px-3 py-3 text-right text-base font-bold tabular-nums">{fmtN(s.refs)}</td>
+                <td className="px-3 py-3 pr-5 text-xs text-muted">
+                  {leftOut(s.excluded)
+                    .map((x) => `${fmtN(x.n)} ${x.label}`)
+                    .join(', ') || 'Nobody'}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {items.length > FEW && (
+        <div className="border-t border-border px-5 py-3">
+          <Button size="sm" aria-expanded={all} onClick={() => setAll(!all)}>
+            {all ? 'Show fewer' : `Show all ${items.length}`}
+            <ChevronDown className={cn('transition-transform', all && 'rotate-180')} />
+          </Button>
+        </div>
+      )}
+    </Card>
   );
 }

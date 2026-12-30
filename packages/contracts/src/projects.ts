@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { AudienceCriteria } from './audience.js';
 
 /**
  * Phase 2: project sources (SampTrek first; SampCloud slots into the same interface once its repository is found),
@@ -41,12 +42,24 @@ export const outcomeFromSlug = (slug: string): OutcomeStatus | null => {
 export const Lifecycle = z.enum(['imported', 'ready', 'live', 'paused', 'source_hold', 'closed']);
 export type Lifecycle = z.infer<typeof Lifecycle>;
 
+/** One thing that happened to a project, newest first in the list. */
+export interface ProjectUpdate {
+  id: string;
+  at: string;
+  kind: 'imported' | 'changed' | 'state' | 'link' | 'batch';
+  projectId: string;
+  projectCode: string;
+  projectName: string;
+  to: Lifecycle | null;
+  byPerson: boolean;
+}
+
 export const LIFECYCLE_LABELS: Record<Lifecycle, string> = {
-  imported: 'Imported',
+  imported: 'Not launched',
   ready: 'Ready to launch',
   live: 'Live',
   paused: 'Paused',
-  source_hold: 'On hold at source',
+  source_hold: 'On hold by SampTrek',
   closed: 'Closed',
 };
 
@@ -69,7 +82,7 @@ export const SourceConnectionCreate = z
       .url({ protocol: /^https?$/ })
       .max(300)
       .optional(),
-    /** `pjx_` key with projects:read sessions:read quotas:read. Sealed at rest, never returned. */
+    /** `pjx_` key with projects:read sessions:read quotas:read marketplace:read. Sealed at rest, never returned. */
     apiKey: z
       .string()
       .regex(/^pjx_[A-Za-z0-9_-]{32}$/, 'A SampTrek key looks like pjx_ followed by 32 characters')
@@ -93,6 +106,19 @@ export type SourceConnectionCreate = z.infer<typeof SourceConnectionCreate>;
 export const WebhookSecret = z.object({ secret: z.string().trim().min(16).max(200) });
 export type WebhookSecret = z.infer<typeof WebhookSecret>;
 
+/** Change a connection: turn it on or off, or replace its SampTrek key (a SampTrek key's scopes cannot be edited). */
+export const SourceConnectionPatch = z
+  .object({
+    enabled: z.boolean().optional(),
+    apiKey: z
+      .string()
+      .trim()
+      .regex(/^pjx_[A-Za-z0-9_-]{32}$/, 'A SampTrek key looks like pjx_ followed by 32 characters')
+      .optional(),
+  })
+  .refine((v) => v.enabled !== undefined || v.apiKey !== undefined, { message: 'Nothing to change' });
+export type SourceConnectionPatch = z.infer<typeof SourceConnectionPatch>;
+
 export const EntryLinkApproval = z.object({
   /**
    * The live entry link SampTrek gave Supply360 as a vendor, e.g. https://samptrek.example/s/Ab12Cd34?uid=[UID].
@@ -113,4 +139,71 @@ export interface LaunchCheck {
   pendingPhase?: number;
   /** 'launch': needed to launch or resume, not to mark a project ready (quota mapping and audience). */
   stage?: 'launch';
+  /** How a failing check gets fixed: 'auto' by pressing Launch, 'link' by pasting the entry link while launching. */
+  fix?: 'auto' | 'link';
 }
+
+/** Where a market's entry link came from. */
+export type EntryLinkSource = 'samptrek' | 'person';
+
+/**
+ * One-click set-up and launch. Fills in what is missing only (audience, limit, held people) and, with `launch`,
+ * puts the project live. It never sends an invitation.
+ */
+export const QuickSetupRequest = z.object({
+  launch: z.boolean().default(false),
+  /** Entry links by market, for markets where SampTrek did not send one. */
+  entryLinks: z.record(z.string().regex(/^[A-Z]{2}$/), EntryLinkApproval.shape.entryUrl).default({}),
+});
+export type QuickSetupRequest = z.infer<typeof QuickSetupRequest>;
+
+/** What stands between a project and Launch. Null once it has been launched or closed. */
+export interface LaunchReadiness {
+  possible: boolean;
+  /** Things to fix elsewhere, in words. */
+  blockers: string[];
+  /** Markets whose entry link still has to be pasted. */
+  missingLinks: string[];
+}
+
+export interface QuickPlanCell {
+  id: string;
+  countryCode: string;
+  group: string;
+  name: string;
+  isMarketCell: boolean;
+  /** Completes Supply360 needs here. */
+  needed: number;
+  /** True when a person already chose this cell's audience. */
+  chosen: boolean;
+  criteria: AudienceCriteria;
+  basis: string | null;
+  notes: string[];
+  /** Distinct people MADP counts for the criteria; null when it was not asked. */
+  available: number | null;
+  held: number;
+  cap: number;
+  toHold: number;
+}
+export interface QuickPlan {
+  source: { name: string; mode: 'fixture' | 'live' };
+  /** The SampTrek Marketplace orders whose audience Launch puts on the project first. */
+  marketplace: string[];
+  /** What a Marketplace order still waits for. Launch is refused until it is done. */
+  blockers: string[];
+  cells: QuickPlanCell[];
+}
+export interface QuickResult {
+  launched: boolean;
+  chosen: number;
+  held: number;
+  /** Cells where people could not be held, with the reason. The project is not launched then. */
+  problems: { cell: string; detail: string }[];
+}
+
+/** Added to SampTrek's project code, so one project has the same number in both tools and nobody mixes them up. */
+export const CODE_SUFFIX = '-S360';
+/** How Supply360 shows a project's code: PRX10020 in SampTrek is PRX10020-S360 here. */
+export const supplyCode = (code: string) => (code.toUpperCase().endsWith(CODE_SUFFIX) ? code : `${code}${CODE_SUFFIX}`);
+/** SampTrek's own code from what a person typed or pasted, with the suffix or without it. */
+export const samptrekCode = (text: string) => text.replace(/-s360\b/gi, '');

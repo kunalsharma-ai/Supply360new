@@ -4,6 +4,9 @@ import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { AudienceController } from './audience/audience.controller.js';
 import { AudienceService } from './audience/audience.service.js';
 import { QuotasController } from './audience/quotas.controller.js';
+import { DeliveryEventsController, DeliveryEventsService } from './audience/delivery-events.js';
+import { AutopilotController } from './autopilot/autopilot.controller.js';
+import { AutopilotService } from './autopilot/autopilot.service.js';
 import { AuditController } from './audit/audit.controller.js';
 import { AuditService } from './audit/audit.service.js';
 import { AuthController } from './auth/auth.controller.js';
@@ -20,6 +23,8 @@ import { SourcesController } from './ingestion/sources.controller.js';
 import { WebhookController } from './ingestion/webhook.controller.js';
 import { ExecutionController } from './execution/execution.controller.js';
 import { ExecutionService } from './execution/execution.service.js';
+import { FollowUpService } from './execution/follow-up.service.js';
+import { SurveyQuestionsController, SurveyQuestionsService } from './questions/survey-questions.js';
 import { RouterController } from './execution/router.controller.js';
 import { DispatchScheduler } from './execution/scheduler.js';
 import { FieldworkController } from './fieldwork/fieldwork.controller.js';
@@ -46,6 +51,13 @@ import { SetupController } from './setup/setup.controller.js';
 import { AlertsController } from './alerts/alerts.controller.js';
 import { AlertsService } from './alerts/alerts.service.js';
 import { SetupService } from './setup/setup.service.js';
+import { SampleRequestsController } from './marketplace/sample-requests.controller.js';
+import { SampleRequestsService } from './marketplace/sample-requests.service.js';
+import { QuickController } from './quick/quick.controller.js';
+import { QuickService } from './quick/quick.service.js';
+import { SendingController } from './sending/sending.controller.js';
+import { SendingService } from './sending/sending.service.js';
+
 @Module({})
 export class AppModule {
   static forRoot(env: Env): DynamicModule {
@@ -59,12 +71,15 @@ export class AppModule {
         { module: DbModule, providers: [{ provide: ENV, useValue: env }], exports: [ENV] },
       ],
       providers: [
+        SampleRequestsService,
         SampIntelService,
         IntelligenceService,
         ReportsService,
         CopilotService,
         CopilotAiService,
         SetupService,
+        QuickService,
+        SendingService,
         AlertsService,
         { provide: ENV, useValue: env },
         AuditService,
@@ -74,20 +89,28 @@ export class AppModule {
         AudienceService,
         SourcePoller,
         ExecutionService,
+        FollowUpService,
+        SurveyQuestionsService,
         DispatchScheduler,
         FieldworkService,
         RecontactService,
+        DeliveryEventsService,
+        AutopilotService,
         { provide: APP_GUARD, useClass: ThrottlerGuard },
         { provide: APP_GUARD, useClass: SessionGuard },
         { provide: APP_FILTER, useClass: ProblemFilter },
       ],
       exports: [ENV],
       controllers: [
+        SampleRequestsController,
+        SurveyQuestionsController,
         SampIntelController,
         IntelligenceController,
         ReportsController,
         CopilotController,
         SetupController,
+        QuickController,
+        SendingController,
         AlertsController,
         HealthController,
         MetricsController,
@@ -107,6 +130,8 @@ export class AppModule {
         RouterController,
         FieldworkController,
         S2sController,
+        DeliveryEventsController,
+        AutopilotController,
       ],
     };
   }

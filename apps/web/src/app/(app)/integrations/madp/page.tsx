@@ -106,9 +106,19 @@ export default function MadpPage() {
                   </span>
                 }
                 description={
-                  c.mode === 'live'
-                    ? `${c.baseUrl} · client ${c.clientId} · secret ${c.hasSecret ? 'stored sealed' : 'missing'}`
-                    : 'DEMO population answering like MADP’s Supply360 API. Nobody in it is real.'
+                  c.mode === 'live' ? (
+                    <>
+                      {`${c.baseUrl} · client ${c.clientId} · secret ${c.hasSecret ? 'stored sealed' : 'missing'}`}
+                      {c.deliveryEventsUrl && (
+                        <span className="mt-1 block break-all">
+                          Delivery reports URL for MADP (callback URL of this client):{' '}
+                          <code className="rounded bg-surface-3 px-1">{c.deliveryEventsUrl}</code>
+                        </span>
+                      )}
+                    </>
+                  ) : (
+                    'DEMO population answering like MADP’s Supply360 API. Nobody in it is real.'
+                  )
                 }
                 action={
                   canManage && (

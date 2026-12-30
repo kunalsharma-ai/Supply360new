@@ -9,8 +9,12 @@ import {
   MdCounts,
   MdMatch,
   MdParticipation,
+  MdProjectState,
+  MdQuestionAnswered,
   MdReleased,
   MdReservation,
+  MdRewards,
+  MdSend,
 } from './types.js';
 
 const PREFIX = '/api/v1/supply360';
@@ -83,10 +87,13 @@ export class LiveMadp implements AudienceSource {
   counts(criteria: AudienceCriteria) {
     return this.call('POST', '/counts', MdCounts, criteria);
   }
-  match(q: AudienceCriteria & { projectRef: string; limit: number }) {
+  match(q: AudienceCriteria & { projectRef: string; limit: number; onePerPerson?: boolean }) {
     return this.call('POST', '/match', MdMatch, q);
   }
-  reserve(q: { projectRef: string; refs: string[]; expiresAt: string }, idempotencyKey: string) {
+  reserve(
+    q: { projectRef: string; refs: string[]; expiresAt: string; onePerPerson?: boolean },
+    idempotencyKey: string,
+  ) {
     return this.call('POST', '/reservations', MdReservation, q, idempotencyKey);
   }
   async release(id: string) {
@@ -97,6 +104,32 @@ export class LiveMadp implements AudienceSource {
   }
   consent(refs: string[]) {
     return this.call('POST', '/consent/check', MdConsent, { refs, purpose: 'survey_invitation' });
+  }
+  /** Asks MADP to deliver invitations, reminders or reinvites. MADP checks consent and contact rules again. */
+  sendInvitations(
+    body: {
+      projectRef: string;
+      survey: { name?: string; loiMinutes?: number; closesAt?: string };
+      deliveries: { invitationId: string; kind: string; channel: string; link: string; points?: number }[];
+    },
+    idempotencyKey: string,
+  ) {
+    return this.call('POST', '/invitations/send', MdSend, body, idempotencyKey);
+  }
+  /**
+   * The client's decision on completes. MADP has the panel add the points the member was offered, once; sending the
+   * same decision again changes nothing.
+   */
+  rewards(decisions: { invitationId: string; decision: 'approve' | 'reject' }[]) {
+    return this.call('POST', '/rewards', MdRewards, { decisions });
+  }
+  /** Tells MADP the survey name and whether the project is open, on hold or closed; cards and waiting mails follow. */
+  projectState(body: { projectRef: string; state: 'open' | 'hold' | 'closed'; name?: string; version: number }) {
+    return this.call('POST', '/projects/state', MdProjectState, body);
+  }
+  /** Supply360's answer to a member's survey question. MADP keeps it as a draft reply for its support team. */
+  answerQuestion(questionId: string, answer: string) {
+    return this.call('POST', `/questions/${encodeURIComponent(questionId)}/answer`, MdQuestionAnswered, { answer });
   }
   participation(events: { eventId: string; invitationId: string; event: string; occurredAt: string }[]) {
     return this.call('POST', '/participation/events', MdParticipation, { events });

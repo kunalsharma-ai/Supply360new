@@ -1,7 +1,17 @@
 'use client';
-import { SampTrekProjectStatus } from '@s360/contracts';
+import { SampTrekProjectStatus, supplyCode } from '@s360/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Copy, DatabaseBackup, FlaskConical, KeyRound, Plus, Power, RefreshCw, ShieldAlert } from 'lucide-react';
+import {
+  Copy,
+  DatabaseBackup,
+  FlaskConical,
+  KeyRound,
+  Plus,
+  Power,
+  RefreshCw,
+  ShieldAlert,
+  TriangleAlert,
+} from 'lucide-react';
 import Link from 'next/link';
 import { useState, type FormEvent } from 'react';
 import { toast } from 'sonner';
@@ -25,6 +35,7 @@ export default function SampTrekPage() {
   const [adding, setAdding] = useState(false);
   const [mode, setMode] = useState<'fixture' | 'live'>('fixture');
   const [secret, setSecret] = useState<string | null>(null);
+  const [replacing, setReplacing] = useState<Connection | null>(null);
 
   const list = useQuery({
     queryKey: ['sources'],
@@ -56,8 +67,12 @@ export default function SampTrekPage() {
     mutationFn: ({ id, full }: { id: string; full: boolean }) =>
       api<NonNullable<Connection['lastSyncResult']>>(`/sources/${id}/sync`, { method: 'POST', body: { full } }),
     onSuccess: (r) => {
-      if (r.ok) toast.success(`Checked ${r.seen}: ${r.created} new, ${r.updated} changed, ${r.unchanged} unchanged`);
-      else toast.error(`Sync had problems: ${r.errors[0]}`);
+      if (!r.ok) toast.error(`Sync had problems: ${r.errors[0]}`);
+      else {
+        const sr = r.sampleRequests !== undefined ? `, ${r.sampleRequests} sample requests read` : '';
+        toast.success(`Checked ${r.seen}: ${r.created} new, ${r.updated} changed, ${r.unchanged} unchanged${sr}`);
+        for (const n of r.notes ?? []) toast.warning(n, { duration: 15_000 });
+      }
       refresh();
     },
     onError: (e) => toast.error(errMsg(e)),
@@ -66,6 +81,17 @@ export default function SampTrekPage() {
     mutationFn: ({ id, enabled }: { id: string; enabled: boolean }) =>
       api(`/sources/${id}`, { method: 'PATCH', body: { enabled } }),
     onSuccess: refresh,
+    onError: (e) => toast.error(errMsg(e)),
+  });
+  const replaceKey = useMutation({
+    mutationFn: ({ id, apiKey }: { id: string; apiKey: string }) =>
+      api<Connection>(`/sources/${id}`, { method: 'PATCH', body: { apiKey } }),
+    onSuccess: (c) => {
+      setReplacing(null);
+      toast.success('Key replaced. Syncing with the new key…');
+      if (c.enabled) sync.mutate({ id: c.id, full: false });
+      else refresh();
+    },
     onError: (e) => toast.error(errMsg(e)),
   });
   const rotate = useMutation({
@@ -86,7 +112,7 @@ export default function SampTrekPage() {
     mutationFn: ({ id, ...body }: { id: string; projectCode: string; status: string }) =>
       api<{ status: string }>(`/sources/${id}/fixture/status`, { method: 'POST', body }),
     onSuccess: (r, v) => {
-      toast.success(`Signed webhook delivered: ${v.projectCode} → ${v.status} (${r.status})`);
+      toast.success(`Signed webhook delivered: ${supplyCode(v.projectCode)} → ${v.status} (${r.status})`);
       refresh();
     },
     onError: (e) => toast.error(errMsg(e)),
@@ -128,7 +154,7 @@ export default function SampTrekPage() {
         <Card>
           <Empty title="No SampTrek connection yet">
             Start in FIXTURE mode to load labelled sample projects. Switch to LIVE once SampTrek issues a read-only key
-            with projects:read, sessions:read and quotas:read.
+            with projects:read, sessions:read, quotas:read and marketplace:read.
           </Empty>
         </Card>
       ) : (
@@ -199,10 +225,19 @@ export default function SampTrekPage() {
                     </div>
                     <p className="mt-1 text-xs text-muted">Subscribe it to {c.webhookEvents.join(', ')}.</p>
                   </div>
-                  {canManage && c.mode === 'fixture' && (
-                    <Button size="sm" variant="ghost" onClick={() => rotate.mutate(c.id)}>
-                      <KeyRound /> New signing secret
-                    </Button>
+                  {canManage && (
+                    <div className="flex flex-wrap gap-2">
+                      {c.mode === 'fixture' && (
+                        <Button size="sm" variant="ghost" onClick={() => rotate.mutate(c.id)}>
+                          <KeyRound /> New signing secret
+                        </Button>
+                      )}
+                      {c.mode === 'live' && (
+                        <Button size="sm" variant="ghost" onClick={() => setReplacing(c)}>
+                          <KeyRound /> Replace key
+                        </Button>
+                      )}
+                    </div>
                   )}
                   <div>
                     <p className="text-xs font-medium text-muted">Callback URL for the Supply360 vendor in SampTrek</p>
@@ -253,9 +288,18 @@ export default function SampTrekPage() {
                   <dd>
                     {c.lastSyncResult ? (
                       c.lastSyncResult.ok ? (
-                        <Badge tone="success">
-                          {c.lastSyncResult.seen} checked, {c.lastSyncResult.created} new
-                        </Badge>
+                        <div className="space-y-1">
+                          <Badge tone="success">
+                            {c.lastSyncResult.seen} checked, {c.lastSyncResult.created} new
+                            {c.lastSyncResult.sampleRequests !== undefined &&
+                              `, ${c.lastSyncResult.sampleRequests} sample requests`}
+                          </Badge>
+                          {c.lastSyncResult.notes?.map((n) => (
+                            <p key={n} className="flex items-start gap-1 text-xs text-warning">
+                              <TriangleAlert className="mt-0.5 size-3 shrink-0" /> {n}
+                            </p>
+                          ))}
+                        </div>
                       ) : (
                         <Badge tone="danger" title={c.lastSyncResult.errors.join('\n')}>
                           {c.lastSyncResult.errors.length} problems
@@ -341,7 +385,8 @@ export default function SampTrekPage() {
                   placeholder="pjx_…"
                 />
                 <p className="mt-1 text-xs text-muted">
-                  Stored sealed and never shown again. Needs projects:read, sessions:read and quotas:read only.
+                  Stored sealed and never shown again. Needs projects:read, sessions:read, quotas:read and
+                  marketplace:read (for Marketplace sample requests).
                 </p>
               </div>
             </>
@@ -352,6 +397,46 @@ export default function SampTrekPage() {
             </Button>
             <Button type="submit" variant="primary" disabled={create.isPending}>
               Add connection
+            </Button>
+          </div>
+        </form>
+      </Dialog>
+
+      <Dialog
+        open={!!replacing}
+        onOpenChange={(o) => !o && setReplacing(null)}
+        title="Replace SampTrek key"
+        description="Keeps this connection and everything it imported. Only the key changes."
+      >
+        <form
+          className="space-y-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const apiKey = String(new FormData(e.currentTarget).get('apiKey') ?? '').trim();
+            if (replacing) replaceKey.mutate({ id: replacing.id, apiKey });
+          }}
+        >
+          <div>
+            <Label htmlFor="newApiKey">New read-only API key</Label>
+            <Input
+              id="newApiKey"
+              name="apiKey"
+              required
+              pattern="pjx_[A-Za-z0-9_-]{32}"
+              autoComplete="off"
+              placeholder="pjx_…"
+            />
+            <p className="mt-1 text-xs text-muted">
+              Create it in SampTrek under Settings → Developers with projects:read, sessions:read, quotas:read and
+              marketplace:read. Stored sealed and never shown again. Revoke the old key in SampTrek afterwards.
+            </p>
+          </div>
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="ghost" onClick={() => setReplacing(null)}>
+              Cancel
+            </Button>
+            <Button type="submit" variant="primary" disabled={replaceKey.isPending}>
+              Replace key
             </Button>
           </div>
         </form>
@@ -457,7 +542,7 @@ function SimulatePanel({
           <Select id="sim-project" name="projectCode" required className="w-64">
             {projects.map((p) => (
               <option key={p.id} value={p.projectCode}>
-                {p.projectCode} · {p.name.replace('FIXTURE · ', '')}
+                {supplyCode(p.projectCode)} · {p.name.replace('FIXTURE · ', '')}
               </option>
             ))}
           </Select>

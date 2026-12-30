@@ -3,6 +3,7 @@ import { AudienceCriteria, type ReserveRequest } from '@s360/contracts';
 import {
   audienceConnections,
   audienceSelections,
+  invitations,
   projectMarkets,
   projects,
   quotaCells,
@@ -13,7 +14,7 @@ import {
   type Tx,
 } from '@s360/db';
 import { randomUUID } from 'node:crypto';
-import { and, asc, count, desc, eq, lte, ne } from 'drizzle-orm';
+import { and, asc, count, desc, eq, lte, notInArray } from 'drizzle-orm';
 import { actorOf, AuditService } from '../audit/audit.service.js';
 import type { RequestContext } from '../common/context.js';
 import { problem } from '../common/problem.js';
@@ -32,6 +33,11 @@ export const madpSecretContext = (id: string) => `madp-secret:${id}`;
 export const projectRef = (projectId: string) => `s360:${projectId}`;
 
 const DAY = 86_400_000;
+const tooOld = () =>
+  problem.conflict(
+    'madp_update_needed',
+    'This MADP cannot keep to one invitation per person across panels yet. Update MADP, or map the cell to one panel.',
+  );
 const CLOSED = ['closed', 'source_hold'];
 
 @Injectable()
@@ -103,6 +109,24 @@ export class AudienceService {
     }
   }
 
+  /** Before criteria are saved: `validate`, and every attribute filter must be able to match someone. */
+  async validateForSave(c: AudienceConnection, criteria: AudienceCriteria) {
+    await this.validate(c, criteria);
+    if (!criteria.attributes?.length) return;
+    const all = await this.call(() => this.sourceFor(c).attributes());
+    for (const f of criteria.attributes) {
+      const a = all.attributes.find((x) => x.key === f.key)!;
+      if (a.approvedMappings === 0)
+        throw problem.badRequest(
+          'attribute_not_mapped',
+          `${a.label} has no approved question in MADP, so nobody can match it. Approve one on MADP's Mappings page first.`,
+        );
+      // "value" is what the form used to fill in when nobody typed anything.
+      if (f.values.every((v) => v === 'value') && !a.values?.includes('value'))
+        throw problem.badRequest('attribute_value_missing', `Choose or type a value for ${a.label}`);
+    }
+  }
+
   /** Lazily ends holds that ran out: their rows go, so they stop counting against caps or blocking references. */
   private async expire(tx: Tx, projectId: string, now: Date) {
     await tx.delete(reservedRefs).where(and(eq(reservedRefs.projectId, projectId), lte(reservedRefs.expiresAt, now)));
@@ -115,7 +139,7 @@ export class AudienceService {
   }
 
   /**
-   * Locks the project and checks a cell can take a reservation: open, mapped, capped and not mixing panels.
+   * Locks the project and checks a cell can take a reservation: open, mapped, capped and not mixing panels by accident.
    * Returns what a reservation needs, including how many more people the cell may hold.
    */
   async prepareHold(tx: Tx, projectId: string, cellId: string, now: Date) {
@@ -138,16 +162,28 @@ export class AudienceService {
 
     await this.expire(tx, projectId, now);
     const criteria = criteriaFor(cell);
-    const panel = criteria.panels![0]!;
+    const panels = criteria.panels!;
     const [other] = await tx
       .select({ panel: reservedRefs.panel })
       .from(reservedRefs)
-      .where(and(eq(reservedRefs.projectId, projectId), ne(reservedRefs.panel, panel)))
+      .where(and(eq(reservedRefs.projectId, projectId), notInArray(reservedRefs.panel, panels)))
       .limit(1);
-    if (other)
+    // A project mixes panels only once someone maps one of its cells to several (or it has already invited people on
+    // another panel); MADP then keeps to one membership per person for every hold of the project.
+    const [invited] = await tx
+      .select({ id: invitations.id })
+      .from(invitations)
+      .where(and(eq(invitations.projectId, projectId), notInArray(invitations.panel, panels)))
+      .limit(1);
+    const mapped =
+      panels.length > 1 ||
+      (
+        await tx.select({ criteria: quotaCells.criteria }).from(quotaCells).where(eq(quotaCells.projectId, projectId))
+      ).some((c) => ((c.criteria as AudienceCriteria | null)?.panels?.length ?? 0) > 1);
+    if (other && !mapped)
       throw problem.conflict(
         'panel_mixing',
-        `This project already holds ${other.panel} people. MADP gives one reference per panel membership, so mixing panels could invite one person twice.`,
+        `This project already holds ${other.panel} people. MADP gives one reference per panel membership, so mixing panels could invite one person twice. To use several panels, pick them together in a cell's mapping.`,
       );
     const [{ n: held } = { n: 0 }] = await tx
       .select({ n: count() })
@@ -161,7 +197,7 @@ export class AudienceService {
         (r) => r.ref,
       ),
     );
-    return { p, cell, conn, criteria, panel, held, room, mine };
+    return { p, cell, conn, criteria, panels, onePerPerson: mapped || !!invited, held, room, mine };
   }
 
   /**
@@ -191,10 +227,19 @@ export class AudienceService {
     const expiresAt = new Date(now.getTime() + o.expiresInDays * DAY);
     const r = await this.call(() =>
       src.reserve(
-        { projectRef: projectRef(p.id), refs: picked.map((x) => x.ref), expiresAt: expiresAt.toISOString() },
+        {
+          projectRef: projectRef(p.id),
+          refs: picked.map((x) => x.ref),
+          expiresAt: expiresAt.toISOString(),
+          ...(h.onePerPerson ? { onePerPerson: true } : {}),
+        },
         `s360-${selectionId}`,
       ),
     );
+    if (h.onePerPerson && !r.onePerPerson) {
+      await this.call(() => src.release(r.reservationId));
+      throw tooOld();
+    }
     const refused = new Set(r.refused.map((x) => x.ref));
     const keep = picked.filter((x) => !refused.has(x.ref));
     await tx.insert(audienceSelections).values({
@@ -276,8 +321,10 @@ export class AudienceService {
           ...h.criteria,
           projectRef: projectRef(projectId),
           limit: Math.min(5000, want + h.mine.size),
+          ...(h.onePerPerson ? { onePerPerson: true } : {}),
         }),
       );
+      if (h.onePerPerson && !m.onePerPerson) throw tooOld();
       const picked = m.members.filter((x) => !h.mine.has(x.ref)).slice(0, want);
       if (!picked.length)
         throw problem.conflict(

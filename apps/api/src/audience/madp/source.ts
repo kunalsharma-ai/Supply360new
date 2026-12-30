@@ -14,8 +14,11 @@ export interface AudienceSource {
   readonly mode: 'fixture' | 'live';
   attributes(): Promise<MdAttributes>;
   counts(criteria: AudienceCriteria): Promise<MdCounts>;
-  match(q: AudienceCriteria & { projectRef: string; limit: number }): Promise<MdMatch>;
-  reserve(q: { projectRef: string; refs: string[]; expiresAt: string }, idempotencyKey: string): Promise<MdReservation>;
+  match(q: AudienceCriteria & { projectRef: string; limit: number; onePerPerson?: boolean }): Promise<MdMatch>;
+  reserve(
+    q: { projectRef: string; refs: string[]; expiresAt: string; onePerPerson?: boolean },
+    idempotencyKey: string,
+  ): Promise<MdReservation>;
   release(reservationId: string): Promise<void>;
   /** Re-checks each reserved reference and records a MADP invitation for those who pass. Sends nothing. */
   authorize(q: { reservationId: string; refs: string[] }, idempotencyKey: string): Promise<MdAuthorize>;

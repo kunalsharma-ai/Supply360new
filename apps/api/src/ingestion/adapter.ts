@@ -1,4 +1,4 @@
-import type { SourceSession, StListItem, StProject, StQuotas } from './samptrek/types.js';
+import type { SourceSession, StListItem, StProject, StQuotas, StSampleRequest } from './samptrek/types.js';
 
 /**
  * A project source. SampTrek implements it in FIXTURE and LIVE mode; SampCloud will implement the same interface
@@ -19,6 +19,11 @@ export interface ProjectSource {
    * final client approval. Null when the project is not visible.
    */
   getSessions(ref: string, vendorCode: string, since?: Date): Promise<SourceSession[] | null>;
+  /**
+   * SampTrek Marketplace sample requests changed since `updatedSince`, all pages. Null when this SampTrek has no
+   * Marketplace yet; a SourceError with status 403 when the key lacks marketplace:read.
+   */
+  listSampleRequests?(q: { updatedSince?: Date }): Promise<StSampleRequest[] | null>;
 }
 
 export class SourceError extends Error {

@@ -1,7 +1,7 @@
 import type { Permission } from '@s360/contracts';
 
 /**
- * The 35 Supply360 modules (spec §3). `phase` is when it is built; a module whose phase has not arrived opens an
+ * The Supply360 modules (spec §3, which numbers 35; 7 and 8 share one screen; 36 is SampTrek Marketplace sample requests, 37 members' survey questions). `phase` is when it is built; a module whose phase has not arrived opens an
  * honest status page instead of a mock screen. `ready: true` marks modules that work in this build.
  */
 export interface ModuleDef {
@@ -22,6 +22,8 @@ export interface ModuleDef {
   phase: number;
   permission: Permission;
   ready?: boolean;
+  /** Not in the menu, because its work is done on the project page. Still opens from links and the command palette. */
+  hidden?: boolean;
   summary: string;
 }
 
@@ -95,26 +97,16 @@ export const MODULES: ModuleDef[] = [
     summary: 'Projects, lifecycle states and the execution toolbar.',
   },
   {
+    // Also spec module 8 (Dynamic Audience Filter): both were the same form and the same count.
     n: 7,
     key: 'audience-finder',
-    name: 'Global Audience Finder',
+    name: 'Audience Finder',
     group: 'Audience',
     href: '/audience/finder',
     phase: 3,
     ready: true,
     permission: 'audience.read',
-    summary: 'Unique people and panel memberships by geography.',
-  },
-  {
-    n: 8,
-    key: 'audience-filter',
-    name: 'Dynamic Audience Filter',
-    group: 'Audience',
-    href: '/audience/filter',
-    phase: 3,
-    ready: true,
-    permission: 'audience.read',
-    summary: 'Metadata-driven nested filters from MADP attributes.',
+    summary: 'Describe who you need, see how many people can be reached, and save it for later.',
   },
   {
     n: 9,
@@ -178,6 +170,7 @@ export const MODULES: ModuleDef[] = [
     group: 'Dispatch',
     href: '/invitations',
     phase: 4,
+    hidden: true,
     ready: true,
     permission: 'projects.read',
     summary: 'Bounded batches through MADP delivery, recontact of past participants and reinvites of dropouts.',
@@ -189,6 +182,7 @@ export const MODULES: ModuleDef[] = [
     group: 'Dispatch',
     href: '/reminders',
     phase: 4,
+    hidden: true,
     ready: true,
     permission: 'projects.read',
     summary: 'Reminders only to the invited who have not clicked.',
@@ -412,6 +406,29 @@ export const MODULES: ModuleDef[] = [
     permission: 'settings.read',
     ready: true,
     summary: 'Workspace, locale, timezone and theme.',
+  },
+  {
+    n: 36,
+    key: 'sample-requests',
+    name: 'Sample Requests',
+    group: 'Projects',
+    href: '/sample-requests',
+    phase: 7,
+    hidden: true,
+    permission: 'projects.read',
+    ready: true,
+    summary: "Audiences launched from SampTrek's Marketplace: MADP matching and every batch, Automatic or Manual.",
+  },
+  {
+    n: 37,
+    key: 'survey-questions',
+    name: 'Survey Questions',
+    group: 'Dispatch',
+    href: '/survey-questions',
+    phase: 7,
+    permission: 'projects.read',
+    ready: true,
+    summary: "Members' questions about a survey, through MADP: tell the client, then answer.",
   },
 ];
 

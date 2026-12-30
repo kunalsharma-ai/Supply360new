@@ -1,5 +1,5 @@
 'use client';
-import type { AuditEvent, UserSummary } from '@s360/contracts';
+import { type AuditEvent, type UserSummary, supplyCode } from '@s360/contracts';
 import { useQuery } from '@tanstack/react-query';
 import {
   Activity,
@@ -212,7 +212,7 @@ function Hero({ name, children }: { name: string; children: ReactNode }) {
   );
 }
 
-const LAUNCH = ['audience-finder', 'invitations', 'live', 'quality', 'copilot', 'reports'];
+const LAUNCH = ['execution', 'audience-finder', 'live', 'quality', 'copilot', 'reports'];
 
 function QuickLaunch({ permissions }: { permissions: readonly string[] }) {
   const mods = MODULES.filter((m) => LAUNCH.includes(m.key) && m.ready && permissions.includes(m.permission));
@@ -404,7 +404,7 @@ export default function CommandCentre() {
             <div className="min-w-0 flex-1">
               <p className="truncate text-sm font-semibold">{p.name}</p>
               <p className="font-mono text-xs text-muted">
-                {p.projectCode} · {p.markets?.join(' ')}
+                {supplyCode(p.projectCode)} · {p.markets?.join(' ')}
               </p>
             </div>
             <div className="flex flex-col items-end gap-1">

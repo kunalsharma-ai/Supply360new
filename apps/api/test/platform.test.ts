@@ -29,7 +29,9 @@ describe('health and openapi', () => {
   it('serves Prometheus metrics only with the metrics token', async () => {
     expect((await h.http.get('/api/v1/metrics')).status).toBe(401);
     expect((await h.http.get('/api/v1/metrics').set('Authorization', 'Bearer wrong-token')).status).toBe(401);
-    const r = await h.http.get('/api/v1/metrics').set('Authorization', 'Bearer test-metrics-token-0123456789abcdef0123');
+    const r = await h.http
+      .get('/api/v1/metrics')
+      .set('Authorization', 'Bearer test-metrics-token-0123456789abcdef0123');
     expect(r.status).toBe(200);
     expect(r.text).toContain('s360_http_requests_total');
     expect(r.text).toContain('route="/api/v1/health/live"');

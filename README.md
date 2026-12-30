@@ -106,8 +106,9 @@ fieldwork reads (Phase 5).
 ## Phase 2: SampTrek project ingestion
 
 - **Sources** (`/sources`, screen _SampTrek Integration_): a connection is FIXTURE (labelled sample projects shaped
-  exactly like SampTrek's public API) or LIVE (`pjx_` key with `projects:read sessions:read quotas:read`, sealed at
-  rest). Supply360 never calls SampTrek's write endpoints.
+  exactly like SampTrek's public API) or LIVE (`pjx_` key with `projects:read sessions:read quotas:read` and
+  `marketplace:read` for sample requests, sealed at rest; **Replace key** swaps it on the same connection). Supply360
+  never calls SampTrek's write endpoints.
 - **Polling and backfill**: `POST /sources/:id/sync` (`{"full":true}` for a backfill) and a poller every
   `SOURCE_POLL_SECONDS`, guarded by a Postgres advisory lock. The `updatedSince` checkpoint only moves after a clean run.
 - **Signed webhooks**: `POST /api/v1/webhooks/samptrek/:tenant/:connection`, verified with SampTrek's
@@ -121,7 +122,12 @@ fieldwork reads (Phase 5).
   Prices, other vendors' links and e-mail addresses are dropped on the way in.
 - **Lifecycle**: `imported → ready → live ⇄ paused → closed`. SampTrek always wins: HOLD forces `source_hold`, CLOSED
   or INVOICED forces `closed`, and coming back from a hold lands on `paused`. Dispatch is allowed only when the project
-  is `live` here and LIVE at SampTrek (`dispatchAllowed`). Launch checks need an approved entry link per market.
+  is `live` here and LIVE at SampTrek (`dispatchAllowed`). Launch checks need an entry link per market.
+- **One-click launch** (`/projects/{id}/quick-setup`): the project page has one Launch button. It picks the audience from
+  SampTrek's target group, category and quota cell (fixed rules in `apps/api/src/quick/suggest.ts`, exact matches only),
+  sets missing limits, holds people and goes live. It never changes what a person already chose and never sends an
+  invitation. SampTrek's public API does not send vendor entry links today, so the Launch window asks for a missing one;
+  if a vendor link arrives with a usable `entryLink`, it is used without asking.
 - **Redirects**: `GET /api/v1/r/:tenant/:project/:outcome?uid={respondent_uid}` for SampTrek's eight outcomes. The
   arrival is recorded as unverified and the respondent always lands on `/done/:outcome`, so it cannot be an open
   redirect.
@@ -135,12 +141,13 @@ fieldwork reads (Phase 5).
   signing (`x-madp-client`, `x-madp-timestamp`, `x-madp-nonce`, `x-madp-signature: v1=…`), a fresh nonce per call and an
   `idempotency-key` on reservations. The client secret is sealed at rest. LIVE has only been run against a local stub
   that verifies signatures the way MADP does, because no service client has been issued yet.
-- **Audience Finder, Filter and Segments** (`/audience/*`): counts from MADP. Supply360 plans with `uniquePeople`, which
+- **Audience Finder and Segments** (`/audience/*`; the old filter page is part of the finder): counts from MADP. Supply360 plans with `uniquePeople`, which
   counts a person in two panels once; memberships are shown beside it, never added up. Special-category (health)
   attributes are never offered and are refused by the API.
 - **Quota cells** come from SampTrek's `GET /projects/{ref}/quotas` for Supply360's own markets; a market without cells
-  gets one whole-market cell. A person maps each cell to MADP criteria with exactly one panel (MADP issues one reference
-  per panel membership, so one panel per project keeps anyone from being invited twice). A change to a cell's conditions at
+  gets one whole-market cell. A person maps each cell to MADP criteria with one or more panels. MADP issues one
+  reference per panel membership, so with several panels Supply360 asks for one membership per person (`onePerPerson`)
+  and refuses to hold anyone if MADP is too old to do that. A change to a cell's conditions at
   SampTrek clears its mapping.
 - **Allocation** (`/allocation`): proportional, equal or manual split of Supply360's market target per SampTrek group, and a
   cap on people held per cell.
@@ -157,14 +164,14 @@ fieldwork reads (Phase 5).
   the refusal level at which automation escalates. Nothing has a default value: no policy, no sending. Automatic mode
   needs `execution.approve`. Changing the mode cancels batches the system proposed under the old mode and keeps every
   invitation, reminder and audit record.
-- **Batches** (`/invitations`, `/schedule`): every send happens under the project row lock and rechecks, in order, the
+- **Batches** (project page, `/schedule`): every send happens under the project row lock and rechecks, in order, the
   tenant emergency stop, the project and market (live here and at SampTrek, entry link approved), the cell, quiet hours,
   the daily maximum and MADP consent, then authorises with MADP (`invitations/authorize`, idempotency key per request).
   One invitation per MADP reference per project (unique index). Hand-off to delivery is a second step with an
   idempotency key per invitation, so a crash or a concurrent send never sends twice. People MADP refuses leave the hold.
 - **Delivery**: MADP has no send endpoint yet. FIXTURE uses a labelled DEMO channel that sends nothing anywhere. LIVE
   answers "unavailable", so the batch stops as blocked, a person is notified, and automation stops proposing.
-- **Reminders** (`/reminders`): planned at send time from the policy, only for people who have not clicked. Each one locks
+- **Reminders** (project page; `/reminders` lists all): planned at send time from the policy, only for people who have not clicked. Each one locks
   its invitation row and rechecks the project, quiet hours and consent; a click locks the same row and cancels every
   pending reminder, so a click and a reminder can never both win.
 - **Survey router** (`GET /api/v1/i/{tenant}/{token}`, `/router`): the token is 44 URL-safe characters (invitation id and

@@ -1,5 +1,6 @@
 import { Body, Controller, Get, HttpCode, Inject, Param, ParseUUIDPipe, Post, Put, Query } from '@nestjs/common';
 import {
+  samptrekCode,
   EntryLinkApproval,
   Lifecycle,
   LifecycleRequest,
@@ -7,8 +8,11 @@ import {
   outcomeSlug,
   type LaunchCheck,
   type LifecycleAction,
+  type ProjectUpdate,
 } from '@s360/contracts';
 import {
+  auditLogs,
+  madpProjectStates,
   projectMarkets,
   projects,
   projectVersions,
@@ -18,7 +22,7 @@ import {
   type Db,
   type Tx,
 } from '@s360/db';
-import { and, asc, count, desc, eq, ilike, inArray, or } from 'drizzle-orm';
+import { and, asc, count, desc, eq, ilike, inArray, isNotNull, ne, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { actorOf, AuditService } from '../audit/audit.service.js';
 import type { RequestContext } from '../common/context.js';
@@ -28,18 +32,47 @@ import { ZodPipe } from '../common/zod.pipe.js';
 import { ENV, type Env } from '../config.js';
 import { DB } from '../db/db.module.js';
 import { audienceChecks, cellStates } from '../audience/quotas.js';
-import { launchChecks } from './launch.js';
-import { dispatchAllowed, marketDispatchAllowed, RULES, transition } from './lifecycle.js';
+import { AudienceService } from '../audience/audience.service.js';
+import { launchChecks, launchReadiness } from './launch.js';
+import { checkEntryHost } from './entry-link.js';
+import { dispatchAllowed, marketDispatchAllowed, memberState, RULES, transition } from './lifecycle.js';
 import { redirectPath } from './redirect.controller.js';
 
 const ListQuery = z.object({
-  lifecycle: Lifecycle.optional(),
+  /** One state or several, separated by commas. */
+  lifecycle: z
+    .string()
+    .transform((s) => s.split(','))
+    .pipe(z.array(Lifecycle).min(1).max(6))
+    .optional(),
   q: z.string().trim().max(80).optional(),
 });
 const CC = /^[A-Z]{2}$/;
 
+/** Lowest and highest of a market figure; null when no market has it. */
+const range = (xs: (number | null)[]): [number, number] | null => {
+  const n = xs.filter((x) => x != null);
+  return n.length ? [Math.min(...n), Math.max(...n)] : null;
+};
+
+/** Projects per state. */
+const tally = (rows: { lifecycle: Lifecycle; n: number }[]) => {
+  const t: Partial<Record<Lifecycle, number>> = {};
+  for (const r of rows) t[r.lifecycle] = (t[r.lifecycle] ?? 0) + r.n;
+  return t;
+};
+
 type ProjectRow = typeof projects.$inferSelect;
 type MarketRow = typeof projectMarkets.$inferSelect;
+
+/** The audit actions worth showing as news about a project, and what each one is called there. */
+const KINDS: Record<string, ProjectUpdate['kind']> = {
+  'project.imported': 'imported',
+  'project.version_created': 'changed',
+  'project.lifecycle_changed': 'state',
+  'project.entry_link_approved': 'link',
+  'invitations.batch_created': 'batch',
+};
 
 @Controller('projects')
 export class ProjectsController {
@@ -47,6 +80,7 @@ export class ProjectsController {
     @Inject(DB) private readonly db: Db,
     @Inject(ENV) private readonly env: Env,
     private readonly audit: AuditService,
+    private readonly audience: AudienceService,
   ) {}
 
   @Get()
@@ -54,8 +88,41 @@ export class ProjectsController {
   async list(@Ctx() ctx: RequestContext, @Query(new ZodPipe(ListQuery)) q: z.infer<typeof ListQuery>) {
     return withTenant(this.db, ctx.tenantId, async (tx) => {
       const filters = [eq(projects.tenantId, ctx.tenantId)];
-      if (q.lifecycle) filters.push(eq(projects.lifecycle, q.lifecycle));
-      if (q.q) filters.push(or(ilike(projects.name, `%${q.q}%`), ilike(projects.projectCode, `%${q.q}%`))!);
+      if (q.q)
+        filters.push(
+          or(
+            ilike(projects.name, `%${q.q}%`),
+            ilike(projects.projectCode, `%${samptrekCode(q.q)}%`),
+            // Finds a project by the name it has at SampTrek, without showing that name.
+            ilike(projects.sourceName, `%${q.q}%`),
+          )!,
+        );
+      // Counted before the state filter, so every state shows how many it holds for this search.
+      const perState = await tx
+        .select({ lifecycle: projects.lifecycle, n: count() })
+        .from(projects)
+        .where(and(...filters))
+        .groupBy(projects.lifecycle);
+      const [totals] = await tx
+        .select({
+          vendorTarget: sql<number>`coalesce(sum(${projectMarkets.vendorTarget}), 0)::int`,
+          vendorCompletes: sql<number>`coalesce(sum(${projectMarkets.vendorCompletes}), 0)::int`,
+          /** The nearest end date still ahead, over projects that are not closed. */
+          nextEndAt: sql<
+            string | null
+          >`to_char(min(${projects.fieldEndAt}) filter (where ${projects.fieldEndAt} >= now() and ${projects.lifecycle} <> 'closed') at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`,
+        })
+        .from(projects)
+        .leftJoin(
+          projectMarkets,
+          and(
+            eq(projectMarkets.projectId, projects.id),
+            isNotNull(projectMarkets.vendorLinkId),
+            ne(projectMarkets.sourceStatus, 'REMOVED'),
+          ),
+        )
+        .where(and(...filters));
+      if (q.lifecycle) filters.push(inArray(projects.lifecycle, q.lifecycle));
       const rows = await tx
         .select()
         .from(projects)
@@ -74,16 +141,76 @@ export class ProjectsController {
             )
         : [];
       return {
+        counts: tally(perState),
+        // Counted in the database, not from the items below, which stop at 200.
+        totals: totals!,
         items: rows.map((p) => {
           const ms = markets.filter((m) => m.projectId === p.id && m.sourceStatus !== 'REMOVED');
           const mine = ms.filter((m) => m.vendorLinkId);
           return {
             ...this.summary(p),
             markets: ms.map((m) => m.countryCode),
+            // What the client asked for, so the list answers it without opening the project.
+            targetGroups: [
+              ...new Set((mine.length ? mine : ms).flatMap((m) => (m.targetGroup ? [m.targetGroup] : []))),
+            ],
+            loiMinutes: range((mine.length ? mine : ms).map((m) => m.loiMinutes)),
+            irPercent: range((mine.length ? mine : ms).map((m) => m.irPercent)),
             vendorTarget: mine.reduce((a, m) => a + (m.vendorTarget ?? 0), 0),
             vendorCompletes: mine.reduce((a, m) => a + (m.vendorCompletes ?? 0), 0),
           };
         }),
+      };
+    });
+  }
+
+  /** The latest news on all projects. It says a person did it, never who: that stays in the audit log. */
+  @Get('updates')
+  @RequirePermissions('projects.read')
+  updates(@Ctx() ctx: RequestContext): Promise<{ items: ProjectUpdate[] }> {
+    return withTenant(this.db, ctx.tenantId, async (tx) => {
+      const rows = await tx
+        .select({
+          id: auditLogs.id,
+          at: auditLogs.at,
+          action: auditLogs.action,
+          to: sql<string | null>`${auditLogs.details}->>'to'`,
+          actorId: auditLogs.actorId,
+          projectId: projects.id,
+          projectCode: projects.projectCode,
+          projectName: projects.name,
+        })
+        .from(auditLogs)
+        .innerJoin(
+          projects,
+          or(
+            and(eq(auditLogs.targetType, 'project'), eq(auditLogs.targetId, sql`${projects.id}::text`)),
+            and(
+              eq(auditLogs.targetType, 'invitation_batch'),
+              eq(sql`${auditLogs.details}->>'projectId'`, sql`${projects.id}::text`),
+            ),
+          ),
+        )
+        .where(
+          and(
+            inArray(auditLogs.action, Object.keys(KINDS)),
+            // Launching passes through "ready" on its way to live; one line is enough.
+            sql`${auditLogs.details}->>'to' is distinct from 'ready'`,
+          ),
+        )
+        .orderBy(desc(auditLogs.at), desc(auditLogs.id))
+        .limit(12);
+      return {
+        items: rows.map((r) => ({
+          id: r.id,
+          at: r.at.toISOString(),
+          kind: KINDS[r.action]!,
+          projectId: r.projectId,
+          projectCode: r.projectCode,
+          projectName: r.projectName,
+          to: Lifecycle.safeParse(r.to).data ?? null,
+          byPerson: !!r.actorId,
+        })),
       };
     });
   }
@@ -96,7 +223,6 @@ export class ProjectsController {
       projectCode: p.projectCode,
       qaMode: p.qaMode,
       name: p.name,
-      clientName: p.clientName,
       projectManagerName: p.projectManagerName,
       projectType: p.projectType,
       category: p.category,
@@ -131,6 +257,7 @@ export class ProjectsController {
     hits: { outcome: string; n: number }[],
     mode: string,
     audience: LaunchCheck[],
+    madpConnected: boolean,
   ) {
     const checks = launchChecks(p, ms, audience);
     const base = this.env.PUBLIC_BASE_URL ?? this.env.WEB_ORIGIN;
@@ -152,9 +279,15 @@ export class ProjectsController {
         vendorCompletes: m.vendorCompletes,
         entryUrl: m.entryUrl,
         entryApprovedAt: m.entryApprovedAt?.toISOString() ?? null,
+        entryFrom: m.entryUrl ? (m.entryApprovedBy ? 'person' : 'samptrek') : null,
         dispatchAllowed: marketDispatchAllowed(p, m),
       })),
       checks,
+      launch: launchReadiness(p, checks, {
+        permissions: ctx.permissions,
+        madpConnected,
+        missingLinks: ms.filter((m) => m.vendorLinkId && !m.entryUrl).map((m) => m.countryCode),
+      }),
       actions: (Object.keys(RULES) as LifecycleAction[]).map((a) => {
         const t = transition(p, a, ctx.permissions, checks);
         return { action: a, allowed: t.ok, reason: t.ok ? null : t.detail };
@@ -181,7 +314,20 @@ export class ProjectsController {
         .select({ mode: sourceConnections.mode })
         .from(sourceConnections)
         .where(eq(sourceConnections.id, p.connectionId));
-      return this.detail(ctx, p, ms, hits, c?.mode ?? 'fixture', audience);
+      const [m] = await tx.select().from(madpProjectStates).where(eq(madpProjectStates.projectId, id));
+      return {
+        ...this.detail(ctx, p, ms, hits, c?.mode ?? 'fixture', audience, !!(await this.audience.active(tx))),
+        // Null until members were invited through a LIVE MADP.
+        members: m
+          ? {
+              wanted: memberState(p),
+              state: m.state,
+              name: m.name,
+              confirmedAt: m.confirmedAt?.toISOString() ?? null,
+              error: m.error,
+            }
+          : null,
+      };
     });
   }
 
@@ -202,7 +348,6 @@ export class ProjectsController {
           via: v.via,
           receivedAt: v.receivedAt.toISOString(),
           contentHash: v.contentHash,
-          snapshot: v.snapshot,
         })),
       };
     });
@@ -240,7 +385,7 @@ export class ProjectsController {
     });
   }
 
-  /** SampTrek never returns vendor entry links through its API, so a person enters and approves Supply360's own. */
+  /** SampTrek's API does not send vendor entry links yet, so a person can paste Supply360's own. */
   @Put(':id/markets/:cc/entry-link')
   @RequirePermissions('projects.manage')
   entryLink(
@@ -257,9 +402,7 @@ export class ProjectsController {
       if (!m.vendorLinkId)
         throw problem.conflict('not_a_vendor', 'Supply360 is not a vendor in this market at SampTrek');
       const [c] = await tx.select().from(sourceConnections).where(eq(sourceConnections.id, p.connectionId));
-      if (c?.mode === 'live' && c.baseUrl && new URL(body.entryUrl).host !== new URL(c.baseUrl).host) {
-        throw problem.badRequest('entry_host', `The entry link must be on ${new URL(c.baseUrl).host}`);
-      }
+      checkEntryHost(c, body.entryUrl);
       await tx
         .update(projectMarkets)
         .set({

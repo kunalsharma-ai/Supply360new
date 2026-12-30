@@ -131,7 +131,13 @@ const OPS: Op[] = [
       fetch(`${BASE}/copilot/ask`, {
         method: 'POST',
         headers: { ...csrf, cookie: c },
-        body: JSON.stringify({ prompt: any(['Which projects are at risk?', 'Remaining quota for PRX10001', 'How many women in the UK are on Turn2Opinion?']) }),
+        body: JSON.stringify({
+          prompt: any([
+            'Which projects are at risk?',
+            'Remaining quota for PRX10001',
+            'How many women in the UK are on Turn2Opinion?',
+          ]),
+        }),
       }),
   },
   {
@@ -156,8 +162,13 @@ const OPS: Op[] = [
   },
   {
     name: 'GET /projects/:id/execution',
-    weight: 5,
+    weight: 3,
     run: (c) => fetch(`${BASE}/projects/${source.audienceProject}/execution`, { headers: { cookie: c } }),
+  },
+  {
+    name: 'GET /projects/:id/autopilot',
+    weight: 2,
+    run: (c) => fetch(`${BASE}/projects/${source.audienceProject}/autopilot`, { headers: { cookie: c } }),
   },
   { name: 'POST reserve + release', weight: 5, run: (c) => reserveRelease(c) },
   {
@@ -319,7 +330,11 @@ const capped = await post(
 if (!mapped.ok || !capped.ok) throw new Error(`audience setup ${mapped.status} ${capped.status}`);
 // Phase 6: a FIXTURE SampIntel link and one project showing synthetic QA beside human sample.
 const si = await post('/sampintel/connection', { mode: 'fixture', enabled: true }, 'PUT');
-const qa = await post(`/projects/${source.audienceProject}/qa-mode`, { mode: 'both_separate', reason: 'load test' }, 'PUT');
+const qa = await post(
+  `/projects/${source.audienceProject}/qa-mode`,
+  { mode: 'both_separate', reason: 'load test' },
+  'PUT',
+);
 if (!si.ok || !qa.ok) throw new Error(`sampintel setup ${si.status} ${qa.status}`);
 
 const MIX = OPS.map((o) => `${o.weight}% ${o.name}`);

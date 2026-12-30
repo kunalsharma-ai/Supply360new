@@ -1,4 +1,5 @@
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
+import { SampleRequestsService } from '../marketplace/sample-requests.service.js';
 import type { Lifecycle } from '@s360/contracts';
 import {
   inboundEvents,
@@ -11,7 +12,7 @@ import {
   type Db,
   type Tx,
 } from '@s360/db';
-import { and, eq, inArray, lt, notInArray, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNull, lt, notInArray, sql } from 'drizzle-orm';
 import type { Actor } from '../audit/audit.service.js';
 import { AuditService } from '../audit/audit.service.js';
 import { problem } from '../common/problem.js';
@@ -21,9 +22,16 @@ import { DB } from '../db/db.module.js';
 import { SourceError, type ProjectSource } from './adapter.js';
 import { applySourceStatus } from './lifecycle.js';
 import { contentHash, contentOf, normalize } from './normalize.js';
+import { topicOf } from './topic.js';
 import { FixtureSampTrek } from './samptrek/fixture.js';
 import { LiveSampTrek } from './samptrek/live.js';
-import { StEnvelope, StStatusChanged, type StProject, type StQuotas } from './samptrek/types.js';
+import {
+  StCountryStatusChanged,
+  StEnvelope,
+  StStatusChanged,
+  type StProject,
+  type StQuotas,
+} from './samptrek/types.js';
 import { upsertCells } from '../audience/quotas.js';
 import { verifySampTrek } from './signature.js';
 
@@ -56,6 +64,10 @@ export interface SyncResult {
   created: number;
   updated: number;
   unchanged: number;
+  /** SampTrek Marketplace sample requests read in this sync. */
+  sampleRequests?: number;
+  /** Things to know that did not fail the sync. */
+  notes?: string[];
   errors: string[];
 }
 
@@ -70,6 +82,7 @@ export class IngestionService {
     @Inject(DB) private readonly db: Db,
     @Inject(ENV) private readonly env: Env,
     private readonly audit: AuditService,
+    @Optional() private readonly sampleRequests?: SampleRequestsService,
   ) {
     this.sealer = sealerFor(env);
   }
@@ -77,7 +90,13 @@ export class IngestionService {
   sourceFor(conn: Connection, timeoutMs?: number): ProjectSource {
     if (conn.mode === 'fixture') return new FixtureSampTrek(conn.id);
     if (!conn.baseUrl || !conn.apiKeySealed) throw new SourceError('LIVE connection has no base URL or key', false);
-    return new LiveSampTrek(conn.baseUrl, this.sealer.open(conn.apiKeySealed, keyContext(conn.id)), fetch, timeoutMs);
+    return new LiveSampTrek(
+      conn.baseUrl,
+      this.sealer.open(conn.apiKeySealed, keyContext(conn.id)),
+      fetch,
+      timeoutMs,
+      conn.vendorCode,
+    );
   }
 
   /**
@@ -97,7 +116,13 @@ export class IngestionService {
     const actor = systemActor(conn.tenantId, correlationId);
     const fields = {
       projectCode: n.projectCode,
-      name: n.name,
+      name: topicOf({
+        name: n.name,
+        clientName: n.clientName,
+        category: n.category,
+        targetGroups: n.markets.map((m) => m.targetGroup),
+      }),
+      sourceName: n.name,
       clientName: n.clientName,
       projectManagerName: n.projectManagerName,
       projectType: n.projectType,
@@ -224,10 +249,11 @@ export class IngestionService {
     projectId: string,
     markets: ReturnType<typeof normalize>['markets'],
   ) {
+    const sameLink = sql`${projectMarkets.vendorLinkId} is not distinct from excluded.vendor_link_id`;
     for (const m of markets) {
       await tx
         .insert(projectMarkets)
-        .values({ tenantId, projectId, ...m })
+        .values({ tenantId, projectId, ...m, entryApprovedAt: m.entryUrl ? new Date() : null })
         .onConflictDoUpdate({
           target: [projectMarkets.projectId, projectMarkets.countryCode],
           set: {
@@ -242,10 +268,11 @@ export class IngestionService {
             vendorLinkStatus: m.vendorLinkStatus,
             vendorTarget: m.vendorTarget,
             vendorCompletes: m.vendorCompletes,
-            // A different vendor link means a different entry link: the approval no longer applies.
-            entryUrl: sql`case when ${projectMarkets.vendorLinkId} is distinct from excluded.vendor_link_id then null else ${projectMarkets.entryUrl} end`,
-            entryApprovedBy: sql`case when ${projectMarkets.vendorLinkId} is distinct from excluded.vendor_link_id then null else ${projectMarkets.entryApprovedBy} end`,
-            entryApprovedAt: sql`case when ${projectMarkets.vendorLinkId} is distinct from excluded.vendor_link_id then null else ${projectMarkets.entryApprovedAt} end`,
+            // SampTrek's own link always wins and needs no person. Without one, a person's link stays until the
+            // vendor link changes, because then it belongs to another link.
+            entryUrl: sql`case when excluded.entry_url is not null then excluded.entry_url when ${sameLink} then ${projectMarkets.entryUrl} end`,
+            entryApprovedBy: sql`case when excluded.entry_url is null and ${sameLink} then ${projectMarkets.entryApprovedBy} end`,
+            entryApprovedAt: sql`case when excluded.entry_url is not null then case when excluded.entry_url is distinct from ${projectMarkets.entryUrl} then excluded.entry_approved_at else ${projectMarkets.entryApprovedAt} end when ${sameLink} then ${projectMarkets.entryApprovedAt} end`,
             updatedAt: new Date(),
           },
         });
@@ -319,6 +346,14 @@ export class IngestionService {
     } catch (e) {
       r.errors.push((e as Error).message);
     }
+    if (!r.errors.length && this.sampleRequests)
+      try {
+        const s = await this.sampleRequests.syncFrom(conn, this.sourceFor(conn));
+        r.sampleRequests = s.seen;
+        if (s.note) r.notes = [s.note];
+      } catch (e) {
+        r.errors.push(`sample requests: ${(e as Error).message}`);
+      }
     r.ok = r.errors.length === 0;
     await withTenant(this.db, conn.tenantId, (tx) =>
       tx
@@ -327,6 +362,27 @@ export class IngestionService {
         .where(eq(sourceConnections.id, conn.id)),
     );
     return r;
+  }
+
+  /**
+   * Projects imported before topics existed still carry SampTrek's name. Each gets its topic once; closed projects
+   * never sync again, so waiting for the next sync is not enough.
+   */
+  async nameByTopic(tenantId: string): Promise<number> {
+    return withTenant(this.db, tenantId, async (tx) => {
+      const old = await tx.select().from(projects).where(isNull(projects.sourceName)).for('update');
+      for (const p of old) {
+        const ms = await tx
+          .select({ g: projectMarkets.targetGroup })
+          .from(projectMarkets)
+          .where(eq(projectMarkets.projectId, p.id));
+        await tx
+          .update(projects)
+          .set({ name: topicOf({ ...p, targetGroups: ms.map((m) => m.g) }), sourceName: p.name })
+          .where(and(eq(projects.id, p.id), isNull(projects.sourceName)));
+      }
+      return old.length;
+    });
   }
 
   /** Signed webhook from SampTrek: verify, record once in the inbox, then process. */
@@ -462,6 +518,52 @@ export class IngestionService {
           });
           return 'processed';
         }
+        case 'country.status_changed': {
+          // One country held, paused, closed or live again at SampTrek: read the project again so its markets (and
+          // so sending there) follow at once. Without SampTrek, the signed status is applied to that market alone.
+          const d = StCountryStatusChanged.parse(env.data);
+          let detail: StProject | null = null;
+          let quotas: StQuotas | null = null;
+          let fetchError: string | null = null;
+          try {
+            const src = this.sourceFor(conn, 4000);
+            detail = await src.getProject(d.project.id);
+            if (detail) quotas = await src.getQuotas(d.project.id).catch(() => null);
+          } catch (e) {
+            fetchError = (e as Error).message;
+          }
+          await withTenant(this.db, conn.tenantId, async (tx) => {
+            if (detail) await this.upsert(tx, conn, detail, 'webhook', correlationId, quotas);
+            else {
+              const [cur] = await tx
+                .select()
+                .from(projects)
+                .where(and(eq(projects.source, conn.kind), eq(projects.sourceProjectId, d.project.id)))
+                .limit(1);
+              if (!cur) throw new Error(fetchError ?? 'project not found at source');
+              const changed = await tx
+                .update(projectMarkets)
+                .set({ sourceStatus: d.to, updatedAt: new Date() })
+                .where(and(eq(projectMarkets.projectId, cur.id), eq(projectMarkets.countryCode, d.country.countryCode)))
+                .returning({ id: projectMarkets.id });
+              if (changed.length)
+                await this.audit.write(tx, systemActor(conn.tenantId, correlationId), {
+                  action: 'project.market_status_changed',
+                  targetType: 'project',
+                  targetId: cur.id,
+                  reason: `SampTrek ${d.country.countryCode} status ${d.to}`,
+                  details: {
+                    countryCode: d.country.countryCode,
+                    from: d.from ?? null,
+                    to: d.to,
+                    via: 'webhook-status-only',
+                  },
+                });
+            }
+            await mark('processed', fetchError ? `Applied the signed status only: ${fetchError}` : null, tx);
+          });
+          return 'processed';
+        }
         case 'ping':
           await mark('ignored', 'Test delivery');
           return 'ignored';
@@ -506,7 +608,7 @@ export class IngestionService {
 /** Drops what Supply360 must not keep: the changer's e-mail, and any price fields. */
 function sanitize(env: StEnvelope) {
   // Only project status events are used in Phase 2; others keep the envelope without data (no session details).
-  if (env.event !== 'project.status_changed')
+  if (env.event !== 'project.status_changed' && env.event !== 'country.status_changed')
     return { id: env.id, event: env.event, createdAt: env.createdAt, data: {} };
   const data = structuredClone(env.data) as Record<string, unknown>;
   const by = data.changedBy as { name?: unknown } | undefined;

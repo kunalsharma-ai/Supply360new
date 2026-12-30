@@ -141,6 +141,97 @@
       "when": 1795717620682,
       "tag": "0019_copilot_ai_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1797012131320,
+      "tag": "0020_autopilot_delivery",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1797012131853,
+      "tag": "0021_autopilot_delivery_rls",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1798268877599,
+      "tag": "0022_member_points",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1798272700716,
+      "tag": "0023_madp_project_states",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1798272701417,
+      "tag": "0024_madp_project_states_rls",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1798546188418,
+      "tag": "0025_client_logos",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1798546189034,
+      "tag": "0026_client_logos_rls",
+      "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1798562900873,
+      "tag": "0027_sample_requests",
+      "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1798562901413,
+      "tag": "0028_sample_requests_rls",
+      "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1798566079021,
+      "tag": "0029_batch_pacing",
+      "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1798566585767,
+      "tag": "0030_survey_questions",
+      "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1798566586260,
+      "tag": "0031_survey_questions_rls",
+      "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1798634356256,
+      "tag": "0032_project_topic",
+      "breakpoints": true
     }
   ]
 }

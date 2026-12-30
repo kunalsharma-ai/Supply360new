@@ -16,10 +16,14 @@ export const MdAttributes = z.looseObject({
       label: z.string(),
       sensitivity: z.enum(['standard', 'personal', 'special_category']),
       /**
-       * Not in MADP today: canonical values, which MADP does not list yet. FIXTURE fills it as a proposed addition
-       * so the filter builder can offer choices; without it people type values.
+       * The values a filter can match, from MADP's approved question mappings. Older MADP versions and attributes
+       * with no or too many options leave it out; people type values then.
        */
       values: z.array(z.string()).optional(),
+      /** The same values with MADP's wording for each. */
+      options: z.array(z.looseObject({ value: z.string(), label: z.string() })).optional(),
+      /** Approved questions behind the attribute; 0 means a filter on it counts nobody. */
+      approvedMappings: z.number().int().optional(),
     }),
   ),
 });
@@ -54,6 +58,8 @@ export type MdCounts = z.infer<typeof MdCounts>;
 export const MdMatch = z.looseObject({
   dataMode: z.enum(['demo', 'live']),
   projectRef: z.string(),
+  /** Repeated by a MADP that applied it; an older MADP ignores the request flag and leaves it out. */
+  onePerPerson: z.boolean().optional(),
   eligible: z.number().int().nullable(),
   suppressed: z.boolean(),
   minimumCellSize: z.number().int(),
@@ -73,6 +79,7 @@ export type MdMatch = z.infer<typeof MdMatch>;
 export const MdReservation = z.looseObject({
   reservationId: z.string().min(1),
   projectRef: z.string(),
+  onePerPerson: z.boolean().optional(),
   expiresAt: iso,
   held: z.number().int(),
   refused: z.array(z.looseObject({ ref: z.string(), reason: z.string() })),
@@ -109,3 +116,42 @@ export const MdParticipation = z.looseObject({
   unknownInvitations: z.number().int(),
 });
 export type MdParticipation = z.infer<typeof MdParticipation>;
+
+/** Answer of POST /rewards: `waiting` means MADP has no complete for this person yet. */
+export const MdRewards = z.looseObject({
+  results: z.array(
+    z.looseObject({
+      invitationId: z.string(),
+      status: z.enum(['done', 'waiting', 'refused']),
+      points: z.number().int(),
+      reason: z.string().optional(),
+    }),
+  ),
+});
+export type MdRewards = z.infer<typeof MdRewards>;
+
+/** Answer of POST /projects/state: what holds at MADP now. `applied` is false for a version MADP already passed. */
+export const MdProjectState = z.looseObject({
+  state: z.enum(['open', 'hold', 'closed']),
+  version: z.number().int(),
+  applied: z.boolean(),
+});
+export type MdProjectState = z.infer<typeof MdProjectState>;
+
+/** Answer of POST /invitations/send: one result per hand-off; `paused` while MADP's sending switch is off. */
+export const MdSend = z.looseObject({
+  paused: z.boolean().default(false),
+  results: z.array(
+    z.looseObject({
+      invitationId: z.string(),
+      status: z.enum(['queued', 'refused']),
+      messageId: z.string().nullable().optional(),
+      notBefore: z.string().nullable().optional(),
+      reason: z.string().optional(),
+    }),
+  ),
+});
+export type MdSend = z.infer<typeof MdSend>;
+
+/** Answer of POST /questions/:id/answer: the answer waits as a draft for MADP's support team. */
+export const MdQuestionAnswered = z.object({ questionId: z.string(), state: z.literal('draft_for_agent') });

@@ -2,6 +2,7 @@
 import { X } from 'lucide-react';
 import { Dialog as D } from 'radix-ui';
 import type { ReactNode } from 'react';
+import { cn } from '@/lib/cn';
 
 export function Dialog({
   open,
@@ -9,18 +10,26 @@ export function Dialog({
   title,
   description,
   children,
+  size = 'md',
 }: {
   open: boolean;
   onOpenChange: (o: boolean) => void;
   title: string;
   description?: string;
   children: ReactNode;
+  /** `lg` for forms that also show results. */
+  size?: 'md' | 'lg';
 }) {
   return (
     <D.Root open={open} onOpenChange={onOpenChange}>
       <D.Portal>
         <D.Overlay className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm" />
-        <D.Content className="fixed top-1/2 left-1/2 z-50 w-[min(92vw,520px)] -translate-x-1/2 -translate-y-1/2 rounded-xl border border-border bg-surface p-6 shadow-2xl">
+        <D.Content
+          className={cn(
+            'fixed top-1/2 left-1/2 z-50 -translate-x-1/2 -translate-y-1/2 rounded-xl border border-border bg-surface p-6 shadow-2xl',
+            size === 'lg' ? 'w-[min(94vw,960px)]' : 'w-[min(92vw,520px)]',
+          )}
+        >
           <div className="mb-4 flex items-start justify-between gap-4">
             <div>
               <D.Title className="text-base font-semibold">{title}</D.Title>

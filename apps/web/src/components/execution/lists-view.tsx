@@ -1,4 +1,5 @@
 'use client';
+import { supplyCode } from '@s360/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { PageHeader } from '@/components/page-header';
 import { Badge } from '@/components/ui/badge';
@@ -87,7 +88,7 @@ export function RemindersView() {
               <tbody className="divide-y divide-border">
                 {q.data.items.map((r) => (
                   <tr key={r.id}>
-                    <td className="py-2 pr-3 font-mono text-xs">{r.projectCode}</td>
+                    <td className="py-2 pr-3 font-mono text-xs">{supplyCode(r.projectCode)}</td>
                     <td className="px-3 py-2">{r.countryCode}</td>
                     <td className="px-3 py-2">#{r.attempt}</td>
                     <td className="px-3 py-2 text-xs text-muted">{when(r.dueAt)}</td>
@@ -174,7 +175,7 @@ export function ScheduleView() {
                   {ov.data.projects.map((p) => (
                     <tr key={p.projectId}>
                       <td className="py-2 pr-3">
-                        <span className="font-mono text-xs">{p.projectCode}</span> {p.name}
+                        <span className="font-mono text-xs">{supplyCode(p.projectCode)}</span> {p.name}
                       </td>
                       <td className="px-3 py-2">{p.mode.replace('_', '-')}</td>
                       <td className="px-3 py-2">
@@ -252,7 +253,7 @@ export function RouterView() {
                 {q.data.items.map((e) => (
                   <tr key={e.id}>
                     <td className="py-2 pr-3 text-xs text-muted">{when(e.at)}</td>
-                    <td className="px-3 py-2 font-mono text-xs">{e.projectCode ?? '—'}</td>
+                    <td className="px-3 py-2 font-mono text-xs">{e.projectCode ? supplyCode(e.projectCode) : '—'}</td>
                     <td className="px-3 py-2">
                       <Badge
                         tone={

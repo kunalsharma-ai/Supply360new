@@ -132,7 +132,11 @@ export interface RewardRow {
   countryCode: string;
   invitationId: string;
   idempotencyKey: string;
-  status: 'pending' | 'acknowledged' | 'unavailable';
+  /** The client's decision on the complete. */
+  decision: 'approved' | 'rejected';
+  /** Points the panel adds, once MADP confirmed. */
+  points: number | null;
+  status: 'pending' | 'acknowledged' | 'refused' | 'unavailable' | 'cancelled';
   detail: string | null;
   attempts: number;
   createdAt: string;

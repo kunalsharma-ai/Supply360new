@@ -1,4 +1,5 @@
 'use client';
+import { supplyCode } from '@s360/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Bot, Check, Send, X } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
@@ -55,7 +56,7 @@ function Proposal({ x }: { x: Interaction }) {
   return (
     <div className="mt-2 rounded-md border border-accent/30 bg-accent/5 p-3 text-xs" data-testid="copilot-proposal">
       <p className="font-medium">
-        Proposed: a batch of {a.size} for {a.projectCode}, cell {a.cellName}.
+        Proposed: a batch of {a.size} for {supplyCode(a.projectCode)}, cell {a.cellName}.
       </p>
       {canDispatch ? (
         <div className="mt-2 flex flex-wrap items-end gap-2">

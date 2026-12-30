@@ -10,12 +10,13 @@ import { useCan } from '@/components/session';
 import { Button } from '@/components/ui/button';
 import { Card, CardBody, CardHeader } from '@/components/ui/card';
 import { Dialog } from '@/components/ui/dialog';
-import { Input, Label } from '@/components/ui/input';
+import { Input, Label, Select } from '@/components/ui/input';
 import { Empty, ErrorState, Loading } from '@/components/ui/states';
 import { api } from '@/lib/api';
 import { ESCALATION_TEXT, when, type Overview, type Policy } from '@/lib/execution';
+import { AutopilotCard } from './autopilot-card';
 import { BatchesTable } from './batches-table';
-import { SendState, useProjectExecution } from './invitations-view';
+import { SendState, useProjectExecution } from './send-state';
 import { errMsg, useBatchActions } from './use-batch-actions';
 
 const MODE_HELP: Record<ExecutionMode, string> = {
@@ -41,7 +42,14 @@ const EMPTY = {
   allowedPanels: [] as string[],
   linkValidDays: '',
   escalateRefusalPercent: '',
+  dripSize: '',
+  dripEveryMinutes: '',
+  quietHoursBy: 'project',
+  marketTimezones: '',
   speederPercent: '',
+  deliveryChannel: 'email',
+  memberTitle: '',
+  memberPoints: '',
   reason: '',
 };
 type Draft = typeof EMPTY;
@@ -58,7 +66,16 @@ const fromPolicy = (p: Policy): Draft => ({
   allowedPanels: p.allowedPanels,
   linkValidDays: String(p.linkValidDays),
   escalateRefusalPercent: String(p.escalateRefusalPercent),
+  dripSize: p.dripSize == null ? '' : String(p.dripSize),
+  dripEveryMinutes: p.dripEveryMinutes == null ? '' : String(p.dripEveryMinutes),
+  quietHoursBy: p.quietHoursBy ?? 'project',
+  marketTimezones: Object.entries(p.marketTimezones ?? {})
+    .map(([cc, tz]) => `${cc}=${tz}`)
+    .join(', '),
   speederPercent: p.speederPercent == null ? '' : String(p.speederPercent),
+  deliveryChannel: p.deliveryChannel ?? 'email',
+  memberTitle: p.memberTitle ?? '',
+  memberPoints: p.memberPoints == null ? '' : String(p.memberPoints),
   reason: '',
 });
 
@@ -78,7 +95,20 @@ const toBody = (d: Draft): Form => ({
   allowedPanels: d.allowedPanels as PanelCode[],
   linkValidDays: Number(d.linkValidDays),
   escalateRefusalPercent: Number(d.escalateRefusalPercent),
+  dripSize: d.dripSize.trim() ? Number(d.dripSize) : null,
+  dripEveryMinutes: d.dripSize.trim() ? Number(d.dripEveryMinutes) : null,
+  quietHoursBy: d.quietHoursBy === 'country' ? 'country' : 'project',
+  marketTimezones: Object.fromEntries(
+    d.marketTimezones
+      .split(',')
+      .map((x) => x.split('=').map((y) => y.trim()))
+      .filter((x) => x.length === 2 && /^[A-Za-z]{2}$/.test(x[0]!) && x[1])
+      .map(([cc, tz]) => [cc!.toUpperCase(), tz!]),
+  ),
   speederPercent: d.speederPercent.trim() ? Number(d.speederPercent) : null,
+  deliveryChannel: d.deliveryChannel === 'sms' ? 'sms' : 'email',
+  memberTitle: d.memberTitle.trim() || null,
+  memberPoints: Number(d.memberPoints),
   reason: d.reason,
 });
 
@@ -208,6 +238,34 @@ export function AutomationView() {
                   ))}
                 </fieldset>
                 <fieldset className="grid gap-3 sm:grid-cols-4" disabled={!canManage}>
+                  <legend className="mb-1.5 text-xs font-medium text-muted">What members see</legend>
+                  <div className="sm:col-span-3">
+                    <Label htmlFor="p-title">Survey name (never the client or a health topic)</Label>
+                    <Input
+                      id="p-title"
+                      value={draft.memberTitle}
+                      onChange={set('memberTitle')}
+                      minLength={2}
+                      maxLength={160}
+                      placeholder="e.g. Your morning coffee"
+                      required
+                    />
+                  </div>
+                  <Num
+                    id="p-points"
+                    label="Points for a complete"
+                    value={draft.memberPoints}
+                    onChange={set('memberPoints')}
+                    min={0}
+                    max={100000}
+                  />
+                  <p className="text-xs text-muted sm:col-span-4">
+                    Everyone you send to gets the mail and sees the survey on their panel&apos;s Surveys page with these
+                    points. The points are added by themselves once the client approves the complete. People already
+                    invited keep the points they were offered; a new name reaches them too, within a minute or so.
+                  </p>
+                </fieldset>
+                <fieldset className="grid gap-3 sm:grid-cols-4" disabled={!canManage}>
                   <Num
                     id="p-batch"
                     label="Batch size"
@@ -273,6 +331,58 @@ export function AutomationView() {
                       placeholder="Off"
                     />
                   </div>
+                  <div>
+                    <Label htmlFor="p-qby">Quiet hours by</Label>
+                    <Select
+                      id="p-qby"
+                      value={draft.quietHoursBy}
+                      onChange={(e) => setDraft((x) => ({ ...x, quietHoursBy: e.target.value }))}
+                    >
+                      <option value="project">The time zone above</option>
+                      <option value="country">Each country&apos;s own local time</option>
+                    </Select>
+                  </div>
+                  {draft.quietHoursBy === 'country' && (
+                    <div>
+                      <Label htmlFor="p-mtz">Other zone for a country (e.g. US=America/Chicago)</Label>
+                      <Input
+                        id="p-mtz"
+                        value={draft.marketTimezones}
+                        onChange={set('marketTimezones')}
+                        placeholder="Usual zone of each country"
+                      />
+                    </div>
+                  )}
+                  <Num
+                    id="p-drip"
+                    label="Send a batch in parts of (empty: all at once)"
+                    value={draft.dripSize}
+                    onChange={set('dripSize')}
+                    min={1}
+                    max={5000}
+                    required={false}
+                  />
+                  <Num
+                    id="p-drip-every"
+                    label="One part every (minutes)"
+                    value={draft.dripEveryMinutes}
+                    onChange={set('dripEveryMinutes')}
+                    min={5}
+                    max={1440}
+                    required={!!draft.dripSize.trim()}
+                    disabled={!draft.dripSize.trim()}
+                  />
+                  <div>
+                    <Label htmlFor="p-channel">MADP sends invitations by</Label>
+                    <Select
+                      id="p-channel"
+                      value={draft.deliveryChannel}
+                      onChange={(e) => setDraft((x) => ({ ...x, deliveryChannel: e.target.value }))}
+                    >
+                      <option value="email">E-mail</option>
+                      <option value="sms">SMS</option>
+                    </Select>
+                  </div>
                   <div className="sm:col-span-2">
                     <Label htmlFor="p-rem">
                       Reminders, hours after the invitation (comma separated, empty for none)
@@ -329,6 +439,7 @@ export function AutomationView() {
               </form>
             </CardBody>
           </Card>
+          {id && <AutopilotCard projectId={id} />}
         </div>
       )}
       <Card className="mt-4">
@@ -395,11 +506,22 @@ function Num(p: {
   onChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
   min?: number;
   max?: number;
+  required?: boolean;
+  disabled?: boolean;
 }) {
   return (
     <div>
       <Label htmlFor={p.id}>{p.label}</Label>
-      <Input id={p.id} type="number" value={p.value} onChange={p.onChange} min={p.min} max={p.max} required />
+      <Input
+        id={p.id}
+        type="number"
+        value={p.value}
+        onChange={p.onChange}
+        min={p.min}
+        max={p.max}
+        required={p.required ?? true}
+        disabled={p.disabled}
+      />
     </div>
   );
 }

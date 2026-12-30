@@ -114,6 +114,11 @@ export class SetupService {
             linkValidDays: pol.linkValidDays,
             escalateRefusalPercent: pol.escalateRefusalPercent,
             speederPercent: pol.speederPercent,
+            deliveryChannel: pol.deliveryChannel as 'email' | 'sms',
+            dripSize: pol.dripSize,
+            dripEveryMinutes: pol.dripEveryMinutes,
+            quietHoursBy: pol.quietHoursBy as 'project' | 'country',
+            marketTimezones: pol.marketTimezones as Record<string, string>,
           }
         : null,
       allocationMode: (plan?.mode as AllocationMode | undefined) ?? null,

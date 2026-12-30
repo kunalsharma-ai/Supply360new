@@ -26,6 +26,8 @@ const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, d
 const page = await ctx.newPage();
 const consoleErrors = [];
 page.on('console', (m) => m.type() === 'error' && consoleErrors.push(m.text()));
+// The console only says "500"; the address tells which call it was.
+page.on('response', (r) => r.status() >= 500 && console.log(`${r.status()} ${r.request().method()} ${r.url()}`));
 
 async function axe(label) {
   // Let entrance animations (fade and pop-in) finish, so contrast is measured on what people actually see.
@@ -37,6 +39,9 @@ async function axe(label) {
         .map((a) => a.finished.catch(() => {})),
     ),
   );
+  // Audit from the top: scrolled down, the sticky top bar half covers whatever is under it, which axe reports as a
+  // target that is too small. Which row that is depends on how many alerts the scheduler has raised by then.
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
   await page.addScriptTag({ content: AXE });
   const r = await page.evaluate(async () => {
     // eslint-disable-next-line no-undef
@@ -110,7 +115,7 @@ await shot('04-users');
 await page.goto(`${BASE}/`);
 await page.getByText('Integration health').waitFor();
 await page.getByText('PRX10001').first().waitFor();
-check('command centre lists the imported FIXTURE projects', (await page.getByText('FIXTURE ·').count()) >= 3);
+check('command centre lists the imported FIXTURE projects', (await page.getByText(/PRX\d+-S360/).count()) >= 3);
 check(
   'Adventure Park is the default theme',
   (await page.evaluate(() => document.documentElement.dataset.theme)) === 'adventure',
@@ -162,48 +167,86 @@ await shot('07-security');
 
 // 7b. Phase 2: projects from SampTrek (FIXTURE), lifecycle, signed webhooks, redirects
 await page.goto(`${BASE}/projects`);
-await page.locator('tbody tr').first().waitFor();
-check('projects list shows the imported FIXTURE projects', (await page.locator('tbody tr').count()) >= 3);
+const rows = page.getByTestId('project-row');
+await rows.first().waitFor();
+const allProjects = await rows.count();
+check('the centre lists every imported project on one page', allProjects >= 3);
 check(
-  'a project on hold at SampTrek starts held in Supply360',
-  await page.getByText('On hold at source').first().isVisible(),
+  'projects go by topic and by the SampTrek code with a suffix',
+  await rows.filter({ hasText: 'PRX10001-S360' }).getByRole('link', { name: 'Grocery shopping' }).isVisible(),
 );
-await axe('projects');
-await shot('11-projects');
-
-await page.getByRole('link', { name: /Grocery shopper tracker Q1/ }).click();
-await page.getByRole('heading', { name: 'Launch checks' }).waitFor();
-check(
-  'Mark ready is blocked until entry links are approved',
-  await page.getByRole('button', { name: 'Mark ready' }).isDisabled(),
-);
-for (const cc of ['GB', 'US']) {
-  await page
-    .getByRole('row', { name: new RegExp(`^${cc}`) })
-    .getByRole('button', { name: 'Approve' })
-    .click();
-  await page.fill('#entryUrl', `https://samptrek.example/s/FX${cc}?uid=[UID]`);
-  await page.getByRole('dialog').getByRole('button', { name: 'Approve link' }).click();
-  await page.getByRole('dialog').waitFor({ state: 'hidden' });
-}
-await page.getByText('Needs approval').waitFor({ state: 'detached' });
-const lifecycleAct = async (action, label) => {
-  await page.getByRole('toolbar').getByRole('button', { name: action }).click();
-  await page.fill('#reason', `E2E ${action.toLowerCase()}`);
-  await page.getByRole('dialog').getByRole('button', { name: action }).click();
-  await page.getByRole('dialog').waitFor({ state: 'hidden' });
-  await page.getByText(label, { exact: true }).first().waitFor();
+/** Neither the client nor SampTrek's own project name is on the screen. */
+const noClient = async (where) =>
+  check(
+    `no client name on the ${where}`,
+    !/FIXTURE Client|shopper tracker|Medicine counselling/.test(await page.locator('body').innerText()),
+  );
+await noClient('centre');
+/** Nothing sticks out of the page, and no two cells or tiles in a row lie on top of each other. */
+const collisions = () =>
+  page.evaluate(() => {
+    const out = [];
+    const root = document.documentElement;
+    if (root.scrollWidth > root.clientWidth + 1) out.push(`page is ${root.scrollWidth - root.clientWidth}px too wide`);
+    for (const el of document.querySelectorAll('main td, main th, main section, main button, main dl, main h1')) {
+      if (el.scrollWidth > el.clientWidth + 1 && el.clientWidth && getComputedStyle(el).display !== 'inline')
+        out.push(`${el.tagName} "${el.textContent.slice(0, 30)}" is cut or spills`);
+    }
+    return out;
+  });
+const fitsEverywhere = async (what) => {
+  const size = page.viewportSize();
+  const bad = [];
+  for (const width of [360, 768, 1024, 1280, 1536, 1920]) {
+    await page.setViewportSize({ width, height: 900 });
+    bad.push(...(await collisions()).map((x) => `${width}: ${x}`));
+  }
+  await page.setViewportSize(size);
+  if (bad.length) console.log(bad.join('\n'));
+  check(`${what} fits every screen width with no overlap`, bad.length === 0);
 };
-await lifecycleAct('Mark ready', 'Ready to launch');
+const attention = page.getByRole('region', { name: /Needs your attention/ });
+await page.getByRole('region', { name: 'Latest updates' }).getByText('New project from SampTrek').first().waitFor();
+check('the centre says what to do next', (await attention.getByText('not launched here yet').count()) >= 1);
+await fitsEverywhere('project centre');
+await axe('project centre');
+await shot('11-projects');
+const holdTab = page.getByRole('group', { name: 'Filter by status' }).getByRole('button', { name: /On hold/ });
+const held = Number((await holdTab.innerText()).match(/\d+/)[0]);
+await holdTab.click();
+await page.waitForFunction((n) => document.querySelectorAll('[data-testid=project-row]').length === n, held);
 check(
-  'Launch waits for quota mapping and audience',
-  await page.getByRole('toolbar').getByRole('button', { name: 'Launch' }).isDisabled(),
+  'a status shows its count and filters to exactly those projects',
+  held > 0 && held < allProjects && page.url().includes('state=hold'),
 );
+
+/** Finds a project by the code people see. */
+const openProject = async (code) => {
+  await page.goto(`${BASE}/projects`);
+  await page.getByLabel('Search topic or project code').fill(code);
+  await page.waitForFunction(() => document.querySelectorAll('[data-testid=project-row]').length === 1);
+  await rows.getByRole('link').click();
+  await page.getByTestId('flow').waitFor();
+};
+await openProject('PRX10001-S360');
+const brief = page.getByTestId('brief');
+check(
+  'the project page opens with what is needed',
+  (await brief.getByText('Adults 18+, main grocery shopper').isVisible()) &&
+    (await brief.getByText('United States').isVisible()),
+);
+await noClient('project page');
+check(
+  'there is no approval step: Launch is the one thing to press',
+  (await page.getByRole('button', { name: /Mark ready|Approve/ }).count()) === 0 &&
+    (await page.getByRole('button', { name: 'Launch', exact: true }).isEnabled()),
+);
+await fitsEverywhere('project page');
 const projectUrl = page.url();
 
 // 7c. Phase 3: audience from MADP (FIXTURE), quota mapping, allocation and reservations
 await page.goto(`${BASE}/audience/finder`);
-await page.getByRole('button', { name: 'Count', exact: true }).click();
+await page.getByRole('button', { name: 'Count people' }).click();
 await page.getByTestId('unique-people').waitFor();
 const unique = Number((await page.getByTestId('unique-people').innerText()).replaceAll(',', ''));
 check('Audience Finder counts the DEMO population once per person', unique === 6000, `got ${unique}`);
@@ -211,45 +254,98 @@ check('people in several panels are explained, not added up', await page.getByTe
 await axe('audience finder');
 await shot('17-audience-finder');
 
-await page.goto(`${BASE}/audience/filter`);
-await page.getByLabel('Add an attribute').selectOption({ label: 'Gender (self-reported)' });
-await page.getByRole('button', { name: 'Count', exact: true }).click();
-await page.getByTestId('unique-people').waitFor();
+const builderHeight = () =>
+  page.evaluate(() => document.querySelector('main fieldset').parentElement.getBoundingClientRect().height);
+await page.getByRole('button', { name: 'Add a country' }).click();
+await page.getByLabel('Search countries').fill('united s');
+await page.getByRole('button', { name: 'United States', exact: true }).click();
+await page.getByRole('button', { name: 'Done' }).click();
+const before = await builderHeight();
+await page.getByRole('button', { name: 'Add a filter' }).click();
 check(
   'the filter never offers special-category attributes',
-  !(await page.getByLabel('Add an attribute').innerText()).includes('Ethnicity'),
+  !(await page.getByTestId('attribute-picker').innerText()).includes('Ethnicity'),
 );
+await axe('list of filters');
+await page.getByLabel('Search attributes').fill('gend');
+await page.getByRole('button', { name: 'Gender (self-reported)' }).click();
+check(
+  'a new filter picks no value by itself',
+  await page.getByRole('button', { name: 'Add filter', exact: true }).isDisabled(),
+);
+await page.getByRole('button', { name: 'female', exact: true }).click();
+await axe('choices of a filter');
+await shot('18a-filter-choices');
+await page.getByRole('button', { name: 'Add filter', exact: true }).click();
+await page.getByRole('button', { name: 'Add a filter' }).click();
+await page.getByRole('button', { name: 'Urbanicity' }).click();
+await page.getByRole('button', { name: 'urban', exact: true }).click();
+await page.getByRole('button', { name: 'Add filter', exact: true }).click();
+check('chosen filters sit side by side', (await page.getByTestId('filter-pill').count()) === 2);
+check('adding filters does not stretch the form', Math.abs((await builderHeight()) - before) < 4);
+await page.getByRole('button', { name: 'Count people' }).click();
+await page.waitForFunction(() => {
+  const n = document.querySelector('[data-testid="unique-people"]')?.textContent;
+  return n && n !== '6,000';
+});
+await page.getByRole('button', { name: 'Save for later' }).click();
 await page.fill('#seg-name', 'E2E women');
-await page.getByRole('button', { name: 'Save' }).click();
-await page.getByText('Saved segment').waitFor();
-await axe('audience filter');
+await page.getByRole('button', { name: 'Save', exact: true }).click();
+await page.getByText('Saved “E2E women”').waitFor();
+await page.getByRole('button', { name: 'E2E women' }).waitFor();
+await page.mouse.move(5, 5); // a hovered toast never times out
+await page.locator('[data-sonner-toast]').first().waitFor({ state: 'detached', timeout: 15000 });
+await axe('audience finder with filters');
 await shot('18-audience-filter');
 
 await page.goto(projectUrl);
-await page.getByRole('link', { name: 'Quotas and audience' }).click();
+await page.getByRole('link', { name: 'Change the audience' }).click();
 await page.getByText('US · Female').waitFor();
+await page.getByText('Suggested').first().waitFor();
+await axe('quota suggestions');
+await shot('20a-quota-suggestions');
 for (const cell of ['GB · whole market', 'US · Female', 'US · Male']) {
   await page
     .getByRole('row', { name: new RegExp(cell) })
-    .getByRole('button', { name: 'Map' })
+    .getByRole('button', { name: 'Choose' })
     .click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Turn2Opinion' }).click();
-  if (cell !== 'GB · whole market') {
-    await page.getByRole('dialog').getByLabel('Add an attribute').selectOption({ label: 'Gender (self-reported)' });
-    if (cell.endsWith('Male')) {
-      // The attribute starts on its first value (female): pick male, then drop female.
-      await page.getByRole('dialog').getByRole('button', { name: 'male', exact: true }).click();
-      await page.getByRole('dialog').getByRole('button', { name: 'female', exact: true }).click();
-    }
+  const dlg = page.getByRole('dialog');
+  await dlg.getByText('Already selected for you').waitFor();
+  const on = async (name) =>
+    (await dlg.getByRole('button', { name, exact: true }).getAttribute('aria-pressed')) === 'true';
+  const gender = cell.split(' · ')[1].toLowerCase();
+  check(
+    `${cell}: the audience SampTrek describes is already selected`,
+    (await on('Consumer')) &&
+      (cell.startsWith('GB') ||
+        (await dlg.getByRole('button', { name: `Gender (self-reported): ${gender}`, exact: true }).isVisible())),
+  );
+  // The rest of this run sends on Turn2Opinion only.
+  for (const p of ['MFR', 'MHO']) if (await on(p)) await dlg.getByRole('button', { name: p, exact: true }).click();
+  await dlg.getByRole('button', { name: 'Count people' }).click();
+  await dlg.getByTestId('unique-people').waitFor();
+  if (cell === 'US · Female') {
+    await page.locator('[data-sonner-toast]').first().waitFor({ state: 'detached', timeout: 15000 });
+    await axe('choose an audience');
+    await shot('20b-choose-audience');
   }
-  await page.getByRole('dialog').getByRole('button', { name: 'Count', exact: true }).click();
-  await page.getByRole('dialog').getByTestId('unique-people').waitFor();
-  await page.getByRole('dialog').getByRole('button', { name: 'Save mapping' }).click();
-  await page.getByRole('dialog').waitFor({ state: 'hidden' });
+  await dlg.getByRole('button', { name: 'Save audience' }).click();
+  await dlg.waitFor({ state: 'hidden' });
 }
-check('every quota cell can be mapped to MADP criteria', (await page.getByText('Not mapped').count()) === 0);
+check(
+  'every quota has an audience',
+  // The dialog closes before the refreshed quotas arrive.
+  await page
+    .getByText('Not chosen yet')
+    .first()
+    .waitFor({ state: 'detached', timeout: 15000 })
+    .then(
+      () => true,
+      () => false,
+    ),
+);
 
-await page.getByRole('link', { name: 'Allocation and caps' }).click();
+await page.getByRole('link', { name: 'Change limits' }).click();
 await page.getByRole('button', { name: 'Save allocation' }).click();
 await page.getByText('Allocation saved').waitFor();
 // Stacked toasts fade out behind the newest one; let them go before checking contrast.
@@ -262,13 +358,19 @@ await page.getByRole('link', { name: 'Quota cells' }).click();
 for (const cell of ['GB · whole market', 'US · Female', 'US · Male']) {
   await page
     .getByRole('row', { name: new RegExp(cell) })
-    .getByRole('button', { name: 'Reserve' })
+    .getByRole('button', { name: 'Hold people' })
     .click();
   await page.fill('#res-count', '25');
-  await page.getByRole('dialog').getByRole('button', { name: 'Reserve' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Hold people' }).click();
   await page.getByRole('dialog').waitFor({ state: 'hidden' });
 }
-await page.getByText('Audience reserved in MADP for every open cell').waitFor();
+await page.getByText('People held for every open quota').waitFor();
+// The third row arrives with the refreshed list, after the dialog has closed.
+await page
+  .getByText('25 held for')
+  .nth(2)
+  .waitFor({ timeout: 15000 })
+  .catch(() => {});
 check('reservations hold people in every cell', (await page.getByText('25 held for').count()) === 3);
 await axe('quota management');
 await shot('20-quotas');
@@ -278,6 +380,13 @@ await page.locator('tbody tr').first().waitFor();
 check('each reservation leaves a selection snapshot', (await page.locator('tbody tr').count()) >= 3);
 await axe('segments');
 await shot('21-segments');
+const segmentLink = await page.getByRole('link', { name: 'Open E2E women' }).getAttribute('href');
+await page.goto(`${BASE}${segmentLink.replace('/finder', '/filter')}`);
+await page.getByTestId('unique-people').waitFor();
+check(
+  'an old Dynamic Audience Filter link opens the saved audience in the Audience Finder',
+  page.url().includes('/audience/finder?segment=') && (await page.getByTestId('filter-pill').count()) === 2,
+);
 
 await page.goto(`${BASE}/integrations/madp`);
 await page.getByRole('button', { name: 'Check' }).click();
@@ -286,11 +395,63 @@ await axe('MADP integration');
 await shot('22-madp');
 
 await page.goto(projectUrl);
-await page.getByRole('heading', { name: 'Launch checks' }).waitFor();
-await lifecycleAct('Launch', 'Live');
-check('with audience reserved a person can launch', await page.getByText('Dispatch allowed').isVisible());
+await page.getByTestId('flow').waitFor();
+await page.getByRole('button', { name: 'Launch', exact: true }).click();
+await page.getByTestId('plan-cell').first().waitFor();
+check(
+  'Launch waits for the link SampTrek did not send',
+  await page.getByRole('button', { name: 'Launch now' }).isDisabled(),
+);
+for (const cc of ['GB', 'US']) await page.fill(`#link-${cc}`, `https://samptrek.example/s/FX${cc}?uid=[UID]`);
+await axe('launch dialog');
+await shot('12a-launch-dialog');
+await page.getByRole('button', { name: 'Launch now' }).click();
+await page.getByRole('heading', { name: 'Invite people' }).waitFor();
+check('links pasted and launched in one step', await page.getByText('Sending allowed').isVisible());
+await page.mouse.move(5, 5);
+await page.locator('[data-sonner-toast]').first().waitFor({ state: 'detached', timeout: 15000 });
 await axe('project detail');
 await shot('12-project-detail');
+
+// A client project that arrived with its link and its audience: one press, nothing to fill in
+await openProject('PRX10005-S360');
+await page.getByText('Ready to launch', { exact: true }).waitFor();
+await axe('project ready to launch');
+await shot('12b-pharmacist-project');
+await page.getByRole('button', { name: 'Launch', exact: true }).click();
+const pharm = page.getByTestId('plan-cell');
+await pharm.first().waitFor();
+check(
+  'a Pharmacist project selects healthcare professionals by itself',
+  (await pharm.getByText('MHO · Healthcare professional').isVisible()) &&
+    (await pharm.getByText('Target group: Pharmacist').isVisible()),
+);
+await axe('one-press launch');
+await shot('12c-pharmacist-launch');
+await page.getByRole('button', { name: 'Launch now' }).click();
+await page.getByRole('heading', { name: 'Invite people' }).waitFor();
+check('it launches without approvals, mapping or reserving by hand', true);
+const sending = page.getByTestId('sending-plan');
+await sending.getByTestId('plan-need').waitFor();
+check(
+  'after Launch the plan is worked out, with a survey name that hides the health topic',
+  (await page.inputValue('#plan-title')) === 'Share your opinion' && Number(await page.inputValue('#plan-days')) >= 1,
+);
+check('points are never made up', (await page.inputValue('#plan-points')) === '');
+await page.fill('#plan-points', '200');
+await page.mouse.move(5, 5);
+await page.locator('[data-sonner-toast]').first().waitFor({ state: 'detached', timeout: 15000 });
+await fitsEverywhere('sending plan');
+await axe('sending plan');
+await shot('12d-sending-plan');
+await sending.getByRole('button', { name: /^Send the first batch to/ }).click();
+// At night in the country the batch waits for the morning, so either way the plan is running.
+await sending.getByText('Members see “Share your opinion”').waitFor();
+check('one press starts the invitations', true);
+await page.mouse.move(5, 5);
+await page.locator('[data-sonner-toast]').first().waitFor({ state: 'detached', timeout: 15000 });
+await axe('running sending plan');
+await shot('12e-sending-running');
 
 // 7d. Phase 4: execution policy, a batch through MADP (FIXTURE delivery), router, reminders, schedule, kill switch
 const pid = projectUrl.split('/').pop();
@@ -308,6 +469,8 @@ for (const [sel, v] of [
   ['#p-link', '7'],
   ['#p-rem', '24, 72'],
   ['#p-speed', '40'],
+  ['#p-title', 'Your morning coffee'],
+  ['#p-points', '150'],
   ['#p-reason', 'E2E policy'],
 ])
   await page.fill(sel, v);
@@ -320,20 +483,39 @@ await axe('workflow automation');
 await shot('23-automation');
 
 await page.goto(`${BASE}/invitations?project=${pid}`);
-await page.getByRole('heading', { name: 'New batch' }).waitFor();
+await page.waitForURL(projectUrl);
+check('an old invitations link opens the project page', true);
+const more = page.getByText('Earlier batches and other ways to invite');
+await more.click();
 await page.fill('#b-size', '5');
 await page.fill('#b-reason', 'E2E first batch');
 await page.getByRole('button', { name: 'Send', exact: true }).click();
 await page.getByText(/^Sent \d+ invitations/).waitFor();
 await page.getByRole('cell', { name: 'sent', exact: true }).first().waitFor();
+const invitedPeople = page.getByRole('heading', { name: 'Invited people' });
+await invitedPeople.waitFor();
+check(
+  'invited people and reminders are on the project page',
+  await page.getByRole('button', { name: /^Remind all/ }).isVisible(),
+);
 check(
   'a manual batch is sent after its checks',
   (await page.getByRole('cell', { name: 'sent', exact: true }).count()) > 0,
 );
 await page.mouse.move(5, 5); // a hovered toast never times out
 await page.locator('[data-sonner-toast]').first().waitFor({ state: 'detached', timeout: 15000 });
-await axe('invitation engine');
+await fitsEverywhere('project page with invited people');
+await axe('project page with invited people');
 await shot('24-invitations');
+await invitedPeople.scrollIntoViewIfNeeded();
+await shot('24b-invited-people');
+check(
+  'invitations and reminders have no menu entry of their own',
+  (await page
+    .getByRole('complementary')
+    .getByText(/Invitation Engine|Reminder Engine/)
+    .count()) === 0,
+);
 
 const visitor = await ctx.newPage();
 await visitor.goto(`${BASE}/api/v1/i/demo/${'x'.repeat(44)}`);
@@ -442,7 +624,7 @@ await axe('quality intelligence');
 await shot('34-quality');
 
 await page.goto(`${BASE}/rewards`);
-await page.getByText('Acknowledged by MADP').waitFor();
+await page.getByText('Booked by MADP', { exact: true }).waitFor();
 check(
   'approved completes become reward events, never wallet credits',
   (await page.getByRole('cell', { name: /^s360-reward-/ }).count()) >= 1,
@@ -481,13 +663,9 @@ await page.selectOption('#sim-project', 'PRX10001');
 await page.selectOption('#sim-status', 'HOLD');
 await page.getByRole('button', { name: 'Send signed webhook' }).click();
 await page.getByText('Signed webhook delivered').waitFor();
-await page.goto(`${BASE}/projects`);
-await page.getByRole('link', { name: /Grocery shopper tracker Q1/ }).click();
-await page.getByText('Dispatch stopped').waitFor();
-check(
-  'a signed HOLD from SampTrek stops dispatch',
-  await page.getByText('SampTrek has put this project on hold').isVisible(),
-);
+await openProject('PRX10001-S360');
+await page.getByRole('heading', { name: 'On hold at SampTrek' }).waitFor();
+check('a signed HOLD from SampTrek stops dispatch', await page.getByText('Supply360 has stopped it').isVisible());
 await shot('14-project-source-hold');
 
 await page.goto(`${BASE}/developers`);
@@ -513,7 +691,7 @@ await page.getByText('SampIntel link saved').waitFor();
 await page.getByRole('button', { name: 'Check' }).click();
 await page.locator('[data-testid=sampintel-status]').getByText('OK').waitFor();
 check('the FIXTURE SampIntel link saves and checks ok', true);
-await page.selectOption('select[aria-label="QA mode for PRX10001"]', 'both_separate');
+await page.selectOption('select[aria-label="QA mode for PRX10001-S360"]', 'both_separate');
 await page.fill('#qa-reason', 'E2E synthetic QA beside human sample');
 await page.getByRole('dialog').getByRole('button', { name: 'Change mode' }).click();
 await page.getByText('QA mode changed').waitFor();
@@ -521,8 +699,7 @@ await page.mouse.move(5, 5);
 await page.locator('[data-sonner-toast]').first().waitFor({ state: 'detached', timeout: 15000 });
 await axe('SampIntel integration');
 await shot('38-sampintel-link');
-await page.goto(`${BASE}/projects`);
-await page.getByRole('link', { name: /Grocery shopper tracker Q1/ }).click();
+await openProject('PRX10001-S360');
 const card = page.locator('[data-testid=synthetic-qa-card]');
 await card.getByText('Synthetic sessions').waitFor();
 check(
@@ -614,8 +791,14 @@ await page.getByRole('toolbar').getByRole('button', { name: 'Copy setup' }).clic
 const tplOption = page.locator('#setup-source option', { hasText: 'E2E wave template' });
 await tplOption.waitFor({ state: 'attached' });
 check('a saved template is offered when copying setup', (await tplOption.count()) === 1);
-await page.selectOption('#setup-source', { label: (await page.locator('#setup-source optgroup[label=Projects] option').first().textContent()).trim() });
-await page.locator('[data-testid=setup-preview]').getByText(/What will change|Left as it is|cannot set/).first().waitFor();
+await page.selectOption('#setup-source', {
+  label: (await page.locator('#setup-source optgroup[label=Projects] option').first().textContent()).trim(),
+});
+await page
+  .locator('[data-testid=setup-preview]')
+  .getByText(/What will change|Left as it is|cannot set/)
+  .first()
+  .waitFor();
 check('copying setup shows what will change before saving', true);
 await axe('copy setup');
 await shot('45-copy-setup');
@@ -637,7 +820,10 @@ await shot('46-alerts');
 await page.goto(`${BASE}/copilot`);
 const aiCard = page.locator('[data-testid=copilot-ai]');
 await aiCard.getByText('AI for the Copilot').waitFor();
-check('the Copilot says it answers by rules until an AI is added', (await aiCard.getByText('Rules only').count()) === 1);
+check(
+  'the Copilot says it answers by rules until an AI is added',
+  (await aiCard.getByText('Rules only').count()) === 1,
+);
 await page.selectOption('#cai-preset', { index: 1 });
 check('choosing a provider fills the API type and model', (await page.inputValue('#cai-model')).length > 0);
 await axe('copilot AI');

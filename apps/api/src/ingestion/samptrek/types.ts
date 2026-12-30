@@ -25,6 +25,8 @@ export const StVendorLink = z.looseObject({
   status,
   targetCompletes: z.number().int().nullable().optional(),
   completes: z.number().int().optional(),
+  /** The vendor's live entry link. SampTrek's public API does not send it today; used as soon as it does. */
+  entryLink: z.string().nullable().optional(),
   vendor: z.looseObject({ id: z.string(), name: z.string(), code: z.string().nullable().optional() }),
 });
 
@@ -69,6 +71,14 @@ export const StStatusChanged = z.looseObject({
   project: z.looseObject({ id: z.string().min(1), projectCode: z.string().optional(), name: z.string().optional() }),
   from: status.nullable().optional(),
   to: status,
+});
+
+/** `country.status_changed`: one market of a project went LIVE, HOLD, CLOSED and so on. */
+export const StCountryStatusChanged = z.looseObject({
+  project: z.looseObject({ id: z.string().min(1), projectCode: z.string().optional() }),
+  country: z.looseObject({ id: z.string().optional(), countryCode: z.string().regex(/^[A-Z]{2}$/) }),
+  from: z.string().nullable().optional(),
+  to: z.string().min(1).max(30),
 });
 
 /** `GET /projects/{ref}/quotas` (scope quotas:read): cells per market with SampTrek's own conditions. */
@@ -132,3 +142,64 @@ export const toSourceSession = (s: StSession): SourceSession => ({
   outcomeAt: s.outcomeAt ?? null,
   countryCode: s.countryCode ?? null,
 });
+
+/**
+ * `GET /sample-requests` (scope marketplace:read): a SampTrek Marketplace launch. Attribute keys and values are the
+ * panel's own (T2O, MFR, MHO catalogues), not MADP's; Supply360 matches them. `plan` has every wave as planned at
+ * SampTrek, so Supply360 shows the same batches with the same sizes.
+ */
+export const StSampleRequest = z.looseObject({
+  code: z.string().min(1).max(80),
+  status: status,
+  type: z.enum(['full', 'soft', 'batch']),
+  softPct: z.number().int().nullable().optional(),
+  batches: z.number().int().nullable().optional(),
+  released: z.number().int().min(0),
+  updatedAt: iso,
+  project: z.looseObject({ projectCode: z.string().min(1), title: z.string().optional() }).nullable(),
+  audience: z.looseObject({ key: z.string(), segment: z.string(), name: z.string() }),
+  attributes: z.array(
+    z.looseObject({
+      panel: z.string().min(1).max(20),
+      key: z.string().min(1).max(200),
+      name: z.string().max(300),
+      values: z.array(z.string().min(1).max(300)).min(1).max(200),
+      quota: z.string().optional(),
+      targets: z.record(z.string(), z.number()).nullable().optional(),
+      min: z.record(z.string(), z.number()).nullable().optional(),
+      max: z.record(z.string(), z.number()).nullable().optional(),
+    }),
+  ),
+  /** Nested quotas: the combined attribute keys and each combination's % of every market (SampTrek sends the cells too). */
+  nested: z
+    .looseObject({
+      keys: z.array(z.string().min(1).max(200)).min(2).max(3),
+      cells: z.array(z.looseObject({ values: z.record(z.string(), z.string()), pct: z.number() })).max(500),
+    })
+    .nullable()
+    .optional(),
+  markets: z.array(
+    z.looseObject({
+      countryCode: z.string().regex(/^[A-Z]{2}$/),
+      completes: z.number().int(),
+      released: z.number().int(),
+      loi: z.number().nullable().optional(),
+      ir: z.number().nullable().optional(),
+      cpi: z.number().nullable().optional(),
+      currency: z.string().nullable().optional(),
+    }),
+  ),
+  plan: z
+    .array(
+      z.looseObject({
+        wave: z.number().int().min(1),
+        released: z.boolean(),
+        releasedAt: iso.nullable().optional(),
+        markets: z.array(
+          z.looseObject({ countryCode: z.string().regex(/^[A-Z]{2}$/), completes: z.number().int().min(0) }),
+        ),
+      }),
+    )
+    .optional(),
+});
+export type StSampleRequest = z.infer<typeof StSampleRequest>;

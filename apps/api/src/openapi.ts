@@ -11,6 +11,7 @@ import {
   ReserveRequest,
   SegmentCreate,
   EntryLinkApproval,
+  QuickSetupRequest,
   LifecycleRequest,
   SourceConnectionCreate,
   LoginRequest,
@@ -81,7 +82,12 @@ export function buildOpenApi() {
         get: op('Project source connections (SampTrek)', 'integrations.read'),
         post: op('Add a connection; returns the webhook secret once', 'integrations.manage', SourceConnectionCreate),
       },
-      '/sources/{id}': { patch: op('Turn a connection on or off', 'integrations.manage') },
+      '/sources/{id}': {
+        patch: op(
+          'Turn a connection on or off, or replace its SampTrek key ({"apiKey":"pjx_…"})',
+          'integrations.manage',
+        ),
+      },
       '/sources/{id}/sync': {
         post: op('Poll changed projects, or backfill with {"full":true}', 'integrations.manage'),
       },
@@ -103,7 +109,15 @@ export function buildOpenApi() {
           security: [],
         },
       },
-      '/projects': { get: op('Projects (?lifecycle, ?q)', 'projects.read') },
+      '/projects': { get: op('Projects (?lifecycle, ?q, ?client)', 'projects.read') },
+      '/projects/updates': { get: op('Latest news on all projects', 'projects.read') },
+      '/projects/{id}/sending-plan': {
+        get: op('How many to invite and in which batches (?days, ?way)', 'projects.read'),
+        post: op('Confirm the plan: saves the mode and limits, then sends or hands over', 'automation.manage'),
+      },
+      '/projects/{id}/sending-plan/next-batch': {
+        post: op('Work the plan out again and send the next batch', 'invitations.dispatch'),
+      },
       '/projects/{id}': {
         get: op('Project with markets, launch checks, allowed actions and redirect URLs', 'projects.read'),
       },
@@ -116,7 +130,15 @@ export function buildOpenApi() {
         ),
       },
       '/projects/{id}/markets/{cc}/entry-link': {
-        put: op("Approve Supply360's SampTrek entry link for a market", 'projects.manage', EntryLinkApproval),
+        put: op("Paste Supply360's SampTrek entry link for a market", 'projects.manage', EntryLinkApproval),
+      },
+      '/projects/{id}/quick-setup': {
+        get: op('What one-click set-up would choose and hold, without changing anything', 'audience.read'),
+        post: op(
+          'Choose the audience, set limits and hold people where missing; with launch=true also go live. Sends nothing',
+          'quotas.manage, allocation.manage, audience.select (+ projects.manage, execution.approve to launch)',
+          QuickSetupRequest,
+        ),
       },
       '/projects/{id}/quotas': {
         get: op('Quota cells with mapping, allocation, cap, held counts and reservations', 'projects.read'),
@@ -166,6 +188,29 @@ export function buildOpenApi() {
       '/execution/overview': { get: op('Kill switch, projects with a policy, approval queue', 'projects.read') },
       '/execution/batches': { get: op('Invitation batches, newest first', 'projects.read') },
       '/execution/reminders': { get: op('Reminder jobs, latest first', 'projects.read') },
+      '/survey-questions': { get: op("Members' survey questions from MADP, newest first", 'projects.read') },
+      '/survey-questions/{id}/client': { put: op('Note what the client was told', 'invitations.dispatch') },
+      '/survey-questions/{id}/answer': {
+        post: op('Answer for the member; MADP keeps it as a draft for its support team', 'invitations.dispatch'),
+      },
+      '/projects/{id}/invited': {
+        get: op(
+          'Everyone the survey went to, by country, by member code; by default only people who have not opened it. q finds a member code or reference',
+          'projects.read',
+        ),
+      },
+      '/projects/{id}/invited/auto-reminders': {
+        put: op(
+          'Automatic follow-up: when reminders go by themselves, also for people already invited',
+          'automation.manage',
+        ),
+      },
+      '/projects/{id}/invited/follow-up': {
+        post: op(
+          'A reminder through MADP now, to chosen people or everyone not opened in a country',
+          'invitations.dispatch',
+        ),
+      },
       '/execution/router-events': { get: op('Survey router events: clicks, prefetches, refusals', 'projects.read') },
       '/execution/kill-switch': {
         put: op('Emergency stop for all sending in the tenant', 'execution.emergency_stop', KillSwitch),
@@ -185,7 +230,9 @@ export function buildOpenApi() {
       '/reconciliation/runs': { get: op('Reconciliation runs, newest first', 'projects.read') },
       '/reconciliation/runs/{id}': { get: op('One run with its differences', 'projects.read') },
       '/rewards': { get: op('Reward events and totals', 'projects.read') },
-      '/rewards/sync': { post: op('Hand pending reward events to MADP (never credits a wallet)', 'rewards.sync') },
+      '/rewards/sync': {
+        post: op('Hand client decisions on completes to MADP, which has the panel add the points', 'rewards.sync'),
+      },
       '/recontact/participants': {
         get: op('Past participants by when they took part, project, outcome and market', 'audience.read'),
       },
@@ -205,30 +252,54 @@ export function buildOpenApi() {
       },
       '/sampintel/connection': {
         get: op('SampIntel AI link (token never returned)', 'integrations.read'),
-        put: op('Save the SampIntel AI link (FIXTURE or LIVE over HTTPS; token sealed)', 'sampintel.manage', SampIntelConnectionUpdate),
+        put: op(
+          'Save the SampIntel AI link (FIXTURE or LIVE over HTTPS; token sealed)',
+          'sampintel.manage',
+          SampIntelConnectionUpdate,
+        ),
       },
       '/sampintel/connection/check': { post: op('Check the SampIntel AI link', 'sampintel.manage') },
       '/sampintel/projects': { get: op('QA mode of every project', 'projects.read') },
-      '/projects/{id}/qa-mode': { put: op('Set Human only, Synthetic QA only or Both kept separate', 'sampintel.manage', QaModeUpdate) },
-      '/projects/{id}/synthetic-qa': { get: op('Synthetic QA summary, shown beside human sample and never added to it', 'projects.read') },
-      '/intelligence/delivery': { get: op('Delivery forecast for every active project, riskiest first', 'projects.read') },
-      '/projects/{id}/forecast': { get: op('Delivery forecast: rates with denominators, ranges, risk, cells behind, next batch', 'projects.read') },
+      '/projects/{id}/qa-mode': {
+        put: op('Set Human only, Synthetic QA only or Both kept separate', 'sampintel.manage', QaModeUpdate),
+      },
+      '/projects/{id}/synthetic-qa': {
+        get: op('Synthetic QA summary, shown beside human sample and never added to it', 'projects.read'),
+      },
+      '/intelligence/delivery': {
+        get: op('Delivery forecast for every active project, riskiest first', 'projects.read'),
+      },
+      '/projects/{id}/forecast': {
+        get: op('Delivery forecast: rates with denominators, ranges, risk, cells behind, next batch', 'projects.read'),
+      },
       '/intelligence/assumptions': {
         get: op('Cold-start assumptions', 'projects.read'),
         put: op('Set cold-start assumptions (audited, with a reason)', 'settings.manage', ForecastAssumptions),
       },
       '/intelligence/audience': { get: op('Panel, country and segment performance (?days=1..730)', 'audience.read') },
-      '/intelligence/tick': { post: op('Record forecast snapshots and risk notifications now (not in production)', 'execution.control') },
+      '/intelligence/tick': {
+        post: op('Record forecast snapshots and risk notifications now (not in production)', 'execution.control'),
+      },
       '/copilot': { get: op('Your Copilot history and examples', 'copilot.use') },
-      '/copilot/ask': { post: op('Ask the Copilot; answers come from typed, permission-checked queries', 'copilot.use', CopilotAsk) },
-      '/copilot/{id}/decision': { post: op('Approve or reject a proposed action (a batch needs invitations.dispatch)', 'copilot.use', CopilotDecision) },
+      '/copilot/ask': {
+        post: op('Ask the Copilot; answers come from typed, permission-checked queries', 'copilot.use', CopilotAsk),
+      },
+      '/copilot/{id}/decision': {
+        post: op(
+          'Approve or reject a proposed action (a batch needs invitations.dispatch)',
+          'copilot.use',
+          CopilotDecision,
+        ),
+      },
       '/reports/exports': {
         get: op('Your exports', 'reports.read'),
         post: op('Queue an export (CSV, Excel or JSON; 24-hour expiry)', 'reports.export', ReportRequest),
       },
       '/reports/exports/{id}': { get: op('One export', 'reports.read') },
       '/reports/exports/{id}/download': { get: op('Download your export until it expires', 'reports.export') },
-      '/reports/tick': { post: op('Build queued exports and expire old ones now (not in production)', 'execution.control') },
+      '/reports/tick': {
+        post: op('Build queued exports and expire old ones now (not in production)', 'execution.control'),
+      },
       '/execution/tick': { post: op('Run one scheduler pass now (not in production)', 'execution.control') },
       '/i/{tenant}/{token}': {
         get: { ...op('Participation link: records the click and 302s to the approved entry link', null), security: [] },

@@ -3,6 +3,7 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { IngestionService } from '../src/ingestion/ingestion.service.js';
 import { fixtureProjects, fixtureStore } from '../src/ingestion/samptrek/fixture.js';
 import { signSampTrek } from '../src/ingestion/signature.js';
 import { prepareAudience } from './audience-setup.js';
@@ -88,15 +89,15 @@ describe('source connections', () => {
 describe('backfill and polling', () => {
   it('imports every FIXTURE project once, with the source status deciding the starting state', async () => {
     const r = await admin.post(`/api/v1/sources/${source.id}/sync`).set(csrf).send({ full: true });
-    expect(r.body).toMatchObject({ ok: true, seen: 4, created: 4 });
+    expect(r.body).toMatchObject({ ok: true, seen: 5, created: 5 });
     expect((await projectBy('PRX10001')).lifecycle).toBe('imported');
     expect((await projectBy('PRX10003')).lifecycle).toBe('source_hold');
   });
   it('a second run changes nothing and makes no new versions', async () => {
     const r = await admin.post(`/api/v1/sources/${source.id}/sync`).set(csrf).send({ full: true });
-    expect(r.body).toMatchObject({ ok: true, created: 0, updated: 0, unchanged: 4 });
+    expect(r.body).toMatchObject({ ok: true, created: 0, updated: 0, unchanged: 5 });
     const [v] = await db<{ n: string }>('select count(*) n from project_versions');
-    expect(Number(v!.n)).toBe(4);
+    expect(Number(v!.n)).toBe(5);
   });
   it('a content change at the source becomes version 2; progress alone does not', async () => {
     const p = fixtureStore(source.id).find((x) => x.projectCode === 'PRX10002')!;
@@ -201,7 +202,7 @@ describe('lifecycle (gate: source pause stops dispatch)', () => {
     expect((await act(p.id, 'mark_ready')).body.lifecycle).toBe('ready');
     const early = await act(p.id, 'launch');
     expect(early.status).toBe(409);
-    expect(early.body.detail).toContain('mapped to MADP');
+    expect(early.body.detail).toContain('Audience chosen');
     await prepareAudience(admin, p.id);
     const l = await act(p.id, 'launch');
     expect(l.body).toMatchObject({ lifecycle: 'live', dispatchAllowed: true });
@@ -225,6 +226,36 @@ describe('lifecycle (gate: source pause stops dispatch)', () => {
     d = await projectBy('PRX10001');
     expect(d).toMatchObject({ lifecycle: 'paused', dispatchAllowed: false });
     expect((await act(p.id, 'resume')).body).toMatchObject({ lifecycle: 'live', dispatchAllowed: true });
+  });
+
+  it('a country held at SampTrek stops sending in that country at once (country.status_changed); others go on', async () => {
+    const st = fixtureStore(source.id).find((x) => x.projectCode === 'PRX10001')!;
+    const country = (to: string) => {
+      st.markets.find((m) => m.countryCode === 'US')!.status = to;
+      st.updatedAt = new Date().toISOString();
+      return JSON.stringify({
+        id: `evt_cty_${to}`,
+        event: 'country.status_changed',
+        createdAt: new Date().toISOString(),
+        data: { project: { id: st.id }, country: { countryCode: 'US' }, from: 'LIVE', to, changedBy: { name: 'PM' } },
+      });
+    };
+    expect((await deliver(country('HOLD'))).body.status).toBe('processed');
+    let d = await projectBy('PRX10001');
+    const ok = () =>
+      Object.fromEntries(
+        d.markets.map((m: { countryCode: string; dispatchAllowed: boolean }) => [m.countryCode, m.dispatchAllowed]),
+      );
+    expect(d.lifecycle).toBe('live');
+    expect(ok().US).toBe(false);
+    expect(
+      Object.entries(ok())
+        .filter(([cc]) => cc !== 'US')
+        .every(([, v]) => v),
+    ).toBe(true);
+    expect((await deliver(country('LIVE'))).body.status).toBe('processed');
+    d = await projectBy('PRX10001');
+    expect(ok().US).toBe(true);
   });
 
   it('a poll that sees the hold does the same, without any webhook', async () => {
@@ -287,11 +318,88 @@ describe('lifecycle (gate: source pause stops dispatch)', () => {
   });
 });
 
+describe('project list', () => {
+  it('counts every state for the search, whatever state is picked', async () => {
+    const all = (await admin.get('/api/v1/projects')).body;
+    const sum = (c: Record<string, number>) => Object.values(c).reduce((a, n) => a + n, 0);
+    expect(sum(all.counts)).toBe(all.items.length);
+    for (const [state, n] of Object.entries(all.counts)) {
+      const r = (await admin.get(`/api/v1/projects?lifecycle=${state}`)).body;
+      expect(r.items).toHaveLength(n as number);
+      expect(r.counts).toEqual(all.counts);
+    }
+    expect(sum((await admin.get('/api/v1/projects?q=PRX10002')).body.counts)).toBe(1);
+  });
+
+  it('finds a project by the code with the suffix and by its SampTrek name, and shows only the topic', async () => {
+    for (const q of ['PRX10001', 'prx10001-s360', 'shopper tracker Q1']) {
+      const { items } = (await admin.get('/api/v1/projects').query({ q })).body;
+      expect(items).toHaveLength(1);
+      expect(items[0]).toMatchObject({ projectCode: 'PRX10001', name: 'Grocery shopping' });
+    }
+  });
+
+  it('never gives out the client or the SampTrek project name', async () => {
+    const { items } = (await admin.get('/api/v1/projects')).body as { items: { id: string }[] };
+    const pages = ['/api/v1/projects', '/api/v1/projects/updates'].concat(
+      items.flatMap((i) => [`/api/v1/projects/${i.id}`, `/api/v1/projects/${i.id}/versions`]),
+    );
+    for (const p of pages) {
+      const r = await admin.get(p);
+      expect(r.status, p).toBe(200);
+      expect(JSON.stringify(r.body), p).not.toMatch(/FIXTURE Client|clientName|sourceName|shopper tracker/);
+    }
+  });
+
+  it('gives projects imported before topics existed their topic once', async () => {
+    await db("update projects set name = source_name, source_name = null where project_code = 'PRX10001'");
+    const svc = h.app.get(IngestionService);
+    const [t] = await db<{ id: string }>("select id from tenants where slug = 'acme'");
+    expect(await svc.nameByTopic(t!.id)).toBe(1);
+    expect(await svc.nameByTopic(t!.id)).toBe(0);
+    const [p] = await db("select name, source_name from projects where project_code = 'PRX10001'");
+    expect(p).toEqual({ name: 'Grocery shopping', source_name: 'FIXTURE · Grocery shopper tracker Q1' });
+  });
+
+  it('takes several states at once and refuses an unknown one', async () => {
+    const all = (await admin.get('/api/v1/projects')).body;
+    const r = (await admin.get('/api/v1/projects?lifecycle=imported,source_hold')).body;
+    expect(r.items).toHaveLength((all.counts.imported ?? 0) + (all.counts.source_hold ?? 0));
+    expect((await admin.get('/api/v1/projects?lifecycle=imported,nope')).status).toBe(400);
+  });
+
+  it('adds up completes over every project', async () => {
+    const { items, totals } = (await admin.get('/api/v1/projects')).body as {
+      items: { vendorTarget: number; vendorCompletes: number }[];
+      totals: { vendorTarget: number; vendorCompletes: number };
+    };
+    expect(totals.vendorTarget).toBe(items.reduce((a, i) => a + i.vendorTarget, 0));
+    expect(totals.vendorCompletes).toBe(items.reduce((a, i) => a + i.vendorCompletes, 0));
+  });
+
+  it('lists the news of the projects, newest first, and never who did it', async () => {
+    const r = await admin.get('/api/v1/projects/updates');
+    const items = r.body.items as { at: string; to: string | null }[];
+    expect(items.length).toBeGreaterThan(0);
+    expect(items.length).toBeLessThanOrEqual(12);
+    expect(items.every((i) => i.to !== 'ready')).toBe(true);
+    expect(items.map((i) => i.at)).toEqual(
+      items
+        .map((i) => i.at)
+        .toSorted()
+        .reverse(),
+    );
+    expect(JSON.stringify(r.body)).not.toContain('@');
+  });
+});
+
 describe('tenant isolation', () => {
   it('another tenant sees none of these projects or events', async () => {
     const { agent } = await signIn(h, 'other', 'admin@other.example.invalid');
     expect((await agent.get('/api/v1/projects')).body.items).toHaveLength(0);
+    expect((await agent.get('/api/v1/projects')).body).toMatchObject({ counts: {}, totals: { vendorTarget: 0 } });
     expect((await agent.get('/api/v1/sources/events')).body.items).toHaveLength(0);
+    expect((await agent.get('/api/v1/projects/updates')).body.items).toEqual([]);
     const d = await projectBy('PRX10002');
     expect((await agent.get(`/api/v1/projects/${d.id}`)).status).toBe(404);
   });
@@ -332,13 +440,29 @@ describe('redirect endpoints', () => {
 describe('LIVE connection over HTTP', () => {
   let server: Server;
   let up = true;
+  /** How the stub's SampTrek answers sample requests for the first key: an old SampTrek (404) or no scope (403). */
+  let marketplace: 'old' | 'no-scope' = 'old';
   beforeAll(async () => {
     const p = fixtureProjects()[0]!;
-    Object.assign(p, { id: 'live-1', projectCode: 'PRX30001', name: 'Stub · Live project' });
+    Object.assign(p, {
+      id: 'live-1',
+      projectCode: 'PRX30001',
+      name: 'Stub · Live project',
+      client: { name: 'Stub Client' },
+    });
     server = createServer((req, res) => {
       res.setHeader('content-type', 'application/json');
       if (!up) {
         res.statusCode = 503;
+        return res.end('{}');
+      }
+      // A second key, made with marketplace:read, replaces the first one on the same connection.
+      if (req.headers.authorization === `Bearer pjx_${'m'.repeat(32)}`) {
+        if (req.url?.startsWith('/api/v1/public/sample-requests?'))
+          return res.end(JSON.stringify({ data: [], nextCursor: null }));
+        req.headers.authorization = `Bearer pjx_${'k'.repeat(32)}`;
+      } else if (req.url?.startsWith('/api/v1/public/sample-requests?') && marketplace === 'no-scope') {
+        res.statusCode = 403;
         return res.end('{}');
       }
       if (req.headers.authorization !== `Bearer pjx_${'k'.repeat(32)}`) {
@@ -353,7 +477,7 @@ describe('LIVE connection over HTTP', () => {
           }),
         );
       }
-      if (req.url === '/api/v1/public/projects/live-1') return res.end(JSON.stringify(p));
+      if (req.url?.split('?')[0] === '/api/v1/public/projects/live-1') return res.end(JSON.stringify(p));
       res.statusCode = 404;
       res.end('{}');
     });
@@ -378,7 +502,7 @@ describe('LIVE connection over HTTP', () => {
     expect(JSON.stringify(c.body)).not.toContain('kkkk');
     const s = await admin.post(`/api/v1/sources/${c.body.id}/sync`).set(csrf).send({ full: true });
     expect(s.body).toMatchObject({ ok: true, created: 1 });
-    expect((await projectBy('PRX30001')).sourceMode).toBe('live');
+    expect(await projectBy('PRX30001')).toMatchObject({ sourceMode: 'live' });
 
     up = false;
     const down = await admin.post(`/api/v1/sources/${c.body.id}/sync`).set(csrf).send({});
@@ -401,6 +525,75 @@ describe('LIVE connection over HTTP', () => {
     const failed = ev.body.items.find((x: { eventId: string }) => x.eventId === 'evt_live_new');
     const retry = await admin.post(`/api/v1/sources/events/${failed.id}/retry`).set(csrf).send({});
     expect(retry.body.status).toBe('failed');
+  });
+
+  it('says why sample requests are not read, and takes a new key on the same connection', async () => {
+    const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    const c = await admin
+      .post('/api/v1/sources')
+      .set(csrf)
+      .send({
+        kind: 'samptrek',
+        name: 'SampTrek keys',
+        mode: 'live',
+        baseUrl: base,
+        apiKey: `pjx_${'k'.repeat(32)}`,
+        vendorCode: 'S360',
+      });
+    expect(c.status).toBe(201);
+    const id = c.body.id as string;
+    const state = async () =>
+      (
+        (await admin.get('/api/v1/sample-requests')).body.sources as {
+          id: string;
+          notes: string[];
+          sampleRequests: number | null;
+        }[]
+      ).find((x) => x.id === id);
+
+    // An old SampTrek without the Marketplace: the sync is fine and says so.
+    marketplace = 'old';
+    const old = await admin.post(`/api/v1/sources/${id}/sync`).set(csrf).send({ full: true });
+    expect(old.body.ok).toBe(true);
+    expect(old.body.notes?.[0]).toMatch(/no sample requests endpoint/);
+    expect((await state())?.notes[0]).toMatch(/no sample requests endpoint/);
+
+    // A key without marketplace:read.
+    marketplace = 'no-scope';
+    const noScope = await admin.post(`/api/v1/sources/${id}/sync`).set(csrf).send({});
+    expect(noScope.body.ok).toBe(true);
+    expect(noScope.body.notes?.[0]).toMatch(/no marketplace:read/);
+    const list = await admin.get('/api/v1/sources');
+    expect(list.body.items.find((x: { id: string }) => x.id === id).lastSyncResult.notes[0]).toMatch(
+      /no marketplace:read/,
+    );
+
+    // Replacing the key: a bad one is refused, a FIXTURE connection has none, a reader cannot, and the old key is gone.
+    expect((await admin.patch(`/api/v1/sources/${id}`).set(csrf).send({ apiKey: 'nope' })).status).toBe(400);
+    expect((await admin.patch(`/api/v1/sources/${id}`).set(csrf).send({})).status).toBe(400);
+    const fx = (await admin.get('/api/v1/sources')).body.items.find((x: { mode: string }) => x.mode === 'fixture');
+    if (fx)
+      expect(
+        (
+          await admin
+            .patch(`/api/v1/sources/${fx.id}`)
+            .set(csrf)
+            .send({ apiKey: `pjx_${'m'.repeat(32)}` })
+        ).status,
+      ).toBe(400);
+    const put = await admin
+      .patch(`/api/v1/sources/${id}`)
+      .set(csrf)
+      .send({ apiKey: `pjx_${'m'.repeat(32)}` });
+    expect(put.status).toBe(200);
+    expect(put.body).toMatchObject({ id, hasApiKey: true, enabled: true });
+    expect(JSON.stringify(put.body)).not.toContain('mmmm');
+    const fixed = await admin.post(`/api/v1/sources/${id}/sync`).set(csrf).send({});
+    expect(fixed.body).toMatchObject({ ok: true, sampleRequests: 0 });
+    expect(fixed.body.notes).toBeUndefined();
+    expect(await state()).toMatchObject({ notes: [], sampleRequests: 0 });
+    const audit = await admin.get('/api/v1/audit').query({ targetId: id });
+    if (audit.status === 200) expect(JSON.stringify(audit.body)).not.toContain('mmmmmmmmmmmm');
   });
 });
 

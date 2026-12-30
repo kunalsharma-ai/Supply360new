@@ -1,4 +1,5 @@
 'use client';
+import { supplyCode } from '@s360/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useEffect } from 'react';
@@ -41,7 +42,7 @@ export function ProjectPicker({
       <Select id="project-pick" value={id ?? ''} onChange={(e) => onSelect(e.target.value)}>
         {items.map((p) => (
           <option key={p.id} value={p.id}>
-            {p.projectCode} · {p.name} ({lifecycleLabel(p.lifecycle)})
+            {supplyCode(p.projectCode)} · {p.name} ({lifecycleLabel(p.lifecycle)})
           </option>
         ))}
       </Select>
