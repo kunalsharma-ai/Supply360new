@@ -153,7 +153,7 @@ function SyncFacts({ c }: { c: Connection }) {
               {r.seen} checked, {r.created} new
             </Badge>
           ) : (
-            <Badge tone="danger">{r.errors.length} problems</Badge>
+            <Badge tone="danger">{r.errors.length === 1 ? '1 problem' : `${r.errors.length} problems`}</Badge>
           )}
         </dd>
         <dt className="text-muted">Refused webhooks</dt>
