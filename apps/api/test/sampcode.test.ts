@@ -247,14 +247,15 @@ describe('which surveys become projects', () => {
     expect(asked.every((a) => a.startsWith('GET /api/surveys'))).toBe(true);
     expect(asked.some((a) => /^GET \/api\/surveys\/[^/?]+$/.test(a))).toBe(false);
   });
-  it('a link that starts to need a signature is taken away and stops the launch, with the reason', async () => {
+  it('a link that starts to need a signature is taken away and is named, with the reason, before launch', async () => {
     const s = surveys[0]!;
     s.vendors[0]!.signed = true;
     await sync();
     const p = await project();
     expect(p.markets[0].entryUrl).toBeNull();
-    expect(p.launch).toMatchObject({ possible: false });
-    expect(p.launch.blockers.join(' ')).toContain('turn off signed entry links');
+    // A person may launch without it, but only by saying so: nobody is invited there until the link is back.
+    const link = p.launch.skippable.find((c: { key: string }) => c.key === 'entry_link');
+    expect(link.text).toContain('turn off signed entry links');
     const paste = await admin
       .put(`/api/v1/projects/${pid}/markets/IN/entry-link`)
       .set(csrf)

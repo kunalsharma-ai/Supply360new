@@ -1,5 +1,12 @@
 'use client';
-import { EntryLinkApproval, type QuickPlan, type QuickResult } from '@s360/contracts';
+import {
+  EntryLinkApproval,
+  IGNORE_EFFECT,
+  type IgnorableCheck,
+  type LaunchReadiness,
+  type QuickPlan,
+  type QuickResult,
+} from '@s360/contracts';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Info, PackageCheck, Rocket, Sparkles, TriangleAlert, Users } from 'lucide-react';
 import Link from 'next/link';
@@ -36,6 +43,7 @@ export function QuickDialog({
   projectName,
   launch,
   missingLinks = [],
+  skippable = [],
   onClose,
   onDone,
 }: {
@@ -43,6 +51,8 @@ export function QuickDialog({
   projectName: string;
   launch: boolean;
   missingLinks?: string[];
+  /** Failing checks the project can launch without. Pressing Launch here is the choice to do so. */
+  skippable?: LaunchReadiness['skippable'];
   onClose: () => void;
   onDone: () => void;
 }) {
@@ -55,11 +65,18 @@ export function QuickDialog({
   const attrs: Attribute[] = catalogue.data?.attributes ?? [];
   const [links, setLinks] = useState<Record<string, string>>({});
   const [result, setResult] = useState<QuickResult | null>(null);
+  const [noLinks, setNoLinks] = useState(false);
   const run = useMutation({
-    mutationFn: () =>
+    mutationFn: (skip: IgnorableCheck[]) =>
       api<QuickResult>(`/projects/${projectId}/quick-setup`, {
         method: 'POST',
-        body: { launch, entryLinks: Object.fromEntries(missingLinks.map((cc) => [cc, links[cc]!.trim()])) },
+        body: {
+          launch,
+          entryLinks: Object.fromEntries(
+            missingLinks.filter((cc) => linkOk(links[cc] ?? '')).map((cc) => [cc, links[cc]!.trim()]),
+          ),
+          ignore: launch ? [...skippable.map((c) => c.key), ...(noLinks ? ['entry_link'] : []), ...skip] : [],
+        },
       }),
     onSuccess: (r) => {
       onDone();
@@ -72,7 +89,8 @@ export function QuickDialog({
       toast.error(errMsg(e));
     },
   });
-  const linksReady = missingLinks.every((cc) => linkOk(links[cc] ?? ''));
+  // Without a link is fine once the person says so; a half-typed one is not.
+  const linksReady = missingLinks.every((cc) => linkOk(links[cc] ?? '') || (noLinks && !links[cc]?.trim()));
   const cells = plan.data?.cells ?? [];
 
   return (
@@ -90,7 +108,7 @@ export function QuickDialog({
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          run.mutate();
+          run.mutate([]);
         }}
       >
         <div className="max-h-[62vh] space-y-4 overflow-y-auto pr-2">
@@ -103,7 +121,7 @@ export function QuickDialog({
                 <Input
                   id={`link-${cc}`}
                   type="url"
-                  required
+                  required={!noLinks}
                   aria-invalid={bad}
                   aria-describedby={`link-${cc}-help`}
                   placeholder="https://samptrek.example/s/Ab12Cd34?vid=[UID]"
@@ -118,6 +136,33 @@ export function QuickDialog({
               </div>
             );
           })}
+          {launch && missingLinks.length > 0 && (
+            <label className="flex items-start gap-2 text-sm">
+              <input
+                type="checkbox"
+                className="mt-0.5 size-4 accent-[var(--accent)]"
+                checked={noLinks}
+                onChange={(e) => setNoLinks(e.target.checked)}
+              />
+              <span>
+                Launch without a missing link
+                <span className="block text-xs text-muted">{IGNORE_EFFECT.entry_link}</span>
+              </span>
+            </label>
+          )}
+          {skippable.length > 0 && (
+            <div className="rounded-lg border border-amber-500/40 bg-amber-400/20 p-4 text-sm">
+              <p className="font-semibold">Not complete, and ignored when you launch:</p>
+              <ul className="mt-1 list-disc space-y-1 pl-5">
+                {skippable.map((c) => (
+                  <li key={c.key}>
+                    {c.text}
+                    <span className="block text-xs">{IGNORE_EFFECT[c.key]}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
           {plan.isLoading ? (
             <Loading label="Finding the right people" />
           ) : plan.error ? (
@@ -185,6 +230,18 @@ export function QuickDialog({
                   </li>
                 ))}
               </ul>
+              {launch && result.canSkip && (
+                <div className="mt-3 space-y-2 text-text">
+                  <p>{IGNORE_EFFECT.audience}</p>
+                  <Button
+                    type="button"
+                    disabled={run.isPending || !linksReady}
+                    onClick={() => run.mutate(['audience'])}
+                  >
+                    <Rocket /> Ignore and launch
+                  </Button>
+                </div>
+              )}
             </div>
           )}
         </div>

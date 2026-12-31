@@ -37,7 +37,7 @@ web app, and no container publishes a port. Containers talk over the private `su
 
 ## Notes per release
 
-- **Redesign, accounts and help** (migrations `0034`, `0035`, both only add): `WEB_ORIGIN` must be the public address of
+- **Redesign, accounts and help** (migrations `0035`, `0036`, both only add): `WEB_ORIGIN` must be the public address of
   the web app, because password and confirmation links are built from it. Links are mailed only when the workspace has
   turned on e-mail under Notifications; otherwise an admin hands them over. People can ask for an account from the
   start: to prevent that, untick "People may ask for an account" in Settings.

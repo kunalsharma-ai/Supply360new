@@ -125,7 +125,7 @@ export const TOPICS: Topic[] = [
       {
         id: 'cannot-launch',
         q: 'Why can I not launch a project?',
-        a: 'The project page says why. The usual reasons are that the project is not live at its source yet, or that nobody on the panels matches the audience. For a SampTrek project you also paste the survey link once for each country, because SampTrek does not send it.',
+        a: 'The project page says why. The usual reasons are that the project is not live at its source yet, or that nobody on the panels matches the audience. For a SampTrek project you also paste the survey link once for each country, because SampTrek does not send it. Some of these can be ignored: the window then says what that means, and the project launches without them.',
       },
       {
         id: 'code-s360',
@@ -328,7 +328,7 @@ export const GUIDES: Guide[] = [
       },
       {
         title: 'Paste the survey link if it asks',
-        text: 'SampTrek projects need it once per country. SampCode projects bring theirs along.',
+        text: 'Once per country for SampTrek projects. SampCode projects bring theirs along. You can also launch without it and add it later.',
       },
       { title: 'Confirm', text: 'The project is live. Go on with "Invite people" on the same page.' },
     ],

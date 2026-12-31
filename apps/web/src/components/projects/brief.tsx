@@ -1,5 +1,5 @@
 'use client';
-import { CheckCircle2, CircleDashed, Clock, MapPin, PieChart, Target, Users, XCircle } from 'lucide-react';
+import { CheckCircle2, CircleDashed, CircleSlash, Clock, MapPin, PieChart, Target, Users, XCircle } from 'lucide-react';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { ProgressRing } from '@/components/fun/progress-ring';
@@ -94,10 +94,13 @@ export function ChecksCard({ d }: { d: ProjectDetail }) {
         {d.checks.map((c) => {
           // Before launch, these are not failures: Launch does them itself or asks for the link.
           const later = !c.ok && !!l && !!c.fix;
+          const skippable = !!l?.skippable.some((s) => s.key === c.key);
           return (
             <li key={c.key} className="flex items-start gap-2.5 px-5 py-2.5 text-sm">
               {c.ok ? (
                 <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-success" aria-label="Passed" />
+              ) : c.ignored ? (
+                <CircleSlash className="mt-0.5 size-4 shrink-0 text-muted" aria-label="Ignored" />
               ) : later ? (
                 <CircleDashed className="mt-0.5 size-4 shrink-0 text-accent" aria-label="Done while launching" />
               ) : (
@@ -110,7 +113,14 @@ export function ChecksCard({ d }: { d: ProjectDetail }) {
                     {c.fix === 'link' ? 'You paste it while launching' : 'Launch does this for you'}
                   </p>
                 ) : (
-                  !c.ok && c.detail && <p className="text-xs text-muted">{c.detail}</p>
+                  !c.ok &&
+                  (c.detail || c.ignored || skippable) && (
+                    <p className="text-xs text-muted">
+                      {[c.detail, c.ignored ? 'Ignored at launch' : skippable ? 'You can launch without it' : '']
+                        .filter(Boolean)
+                        .join('. ')}
+                    </p>
+                  )
                 )}
               </div>
             </li>

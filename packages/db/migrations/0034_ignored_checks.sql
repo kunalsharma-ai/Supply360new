@@ -1,0 +1,1 @@
+ALTER TABLE "projects" ADD COLUMN "ignored_checks" text[] DEFAULT '{}'::text[] NOT NULL;

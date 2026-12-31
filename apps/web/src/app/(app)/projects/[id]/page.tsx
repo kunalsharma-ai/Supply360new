@@ -244,10 +244,19 @@ export default function ProjectPage() {
                         </span>
                       ) : m.isSupply360Vendor ? (
                         <span className="text-muted">
-                          {d.source === 'sampcode' ? 'Not sent by SampCode yet' : 'Paste it when you launch'}
+                          {d.source === 'sampcode'
+                            ? 'Not sent by SampCode yet'
+                            : d.launch
+                              ? 'Paste it when you launch'
+                              : 'No link yet'}
                         </span>
                       ) : (
                         <span className="text-muted">—</span>
+                      )}
+                      {canManage && !m.entryUrl && m.isSupply360Vendor && !d.launch && d.source !== 'sampcode' && (
+                        <Button size="sm" variant="secondary" className="ml-2" onClick={() => setLinking(m)}>
+                          <Link2 /> Add link
+                        </Button>
                       )}
                       {canManage && m.isSupply360Vendor && m.entryFrom === 'person' && (
                         <Button size="sm" variant="secondary" className="ml-2" onClick={() => setLinking(m)}>
@@ -344,6 +353,7 @@ export default function ProjectPage() {
           projectName={d.name}
           launch
           missingLinks={d.launch?.missingLinks}
+          skippable={d.launch?.skippable}
           onClose={() => setLaunching(false)}
           onDone={() => {
             void refresh();

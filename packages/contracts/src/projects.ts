@@ -146,6 +146,29 @@ export const EntryLinkApproval = z.object({
     .refine((u) => u.includes('[UID]'), 'The link must contain [UID] where the respondent reference goes'),
 });
 
+/**
+ * Launch checks a person may launch without. The others cannot be left out: a project that is not LIVE at its source,
+ * has no country for Supply360 or has no quotas yet has nothing to send people to.
+ */
+export const IgnorableCheck = z.enum([
+  'vendor_link_active',
+  'target',
+  'loi_ir',
+  'entry_link',
+  'field_dates',
+  'audience',
+]);
+export type IgnorableCheck = z.infer<typeof IgnorableCheck>;
+/** What launching without a check means, in words. */
+export const IGNORE_EFFECT: Record<IgnorableCheck, string> = {
+  vendor_link_active: 'Nobody is invited in that country until the vendor link is active.',
+  target: 'Set the number of completes yourself on the audience page.',
+  loi_ir: 'Supply360 works out the numbers without the survey length and qualify rate.',
+  entry_link: 'Nobody is invited in that country until the link is there.',
+  field_dates: 'Invitations keep going after the end date, until you pause or close the project.',
+  audience: 'Nobody is invited for a quota without people until you add some.',
+};
+
 export interface LaunchCheck {
   key: string;
   label: string;
@@ -157,6 +180,8 @@ export interface LaunchCheck {
   stage?: 'launch';
   /** How a failing check gets fixed: 'auto' by pressing Launch, 'link' by pasting the entry link while launching. */
   fix?: 'auto' | 'link';
+  /** It fails, and a person launched without it. */
+  ignored?: boolean;
 }
 
 /** Where a market's entry link came from. */
@@ -170,6 +195,8 @@ export const QuickSetupRequest = z.object({
   launch: z.boolean().default(false),
   /** Entry links by market, for markets where SampTrek did not send one. */
   entryLinks: z.record(z.string().regex(/^[A-Z]{2}$/), EntryLinkApproval.shape.entryUrl).default({}),
+  /** Checks to launch without. One that is failing and not named here still stops the launch. */
+  ignore: z.array(IgnorableCheck).max(IgnorableCheck.options.length).default([]),
 });
 export type QuickSetupRequest = z.infer<typeof QuickSetupRequest>;
 
@@ -178,6 +205,8 @@ export interface LaunchReadiness {
   possible: boolean;
   /** Things to fix elsewhere, in words. */
   blockers: string[];
+  /** Failing checks a person may launch without. */
+  skippable: { key: IgnorableCheck; text: string }[];
   /** Markets whose entry link still has to be pasted. */
   missingLinks: string[];
 }
@@ -215,6 +244,8 @@ export interface QuickResult {
   held: number;
   /** Cells where people could not be held, with the reason. The project is not launched then. */
   problems: { cell: string; detail: string }[];
+  /** People are held for at least one quota, so the project can launch without the others. */
+  canSkip?: boolean;
 }
 
 /** Added to SampTrek's project code, so one project has the same number in both tools and nobody mixes them up. */
