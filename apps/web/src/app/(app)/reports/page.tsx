@@ -22,7 +22,7 @@ import {
   Users,
   type LucideIcon,
 } from 'lucide-react';
-import { useState, type FormEvent } from 'react';
+import { useState, type FormEvent, useSyncExternalStore } from 'react';
 import { toast } from 'sonner';
 import { errMsg } from '@/components/execution/use-batch-actions';
 import { PageHeader } from '@/components/page-header';
@@ -86,7 +86,12 @@ export default function ReportsPage() {
   const [kind, setKind] = useState<ReportKind>('invitation_funnel');
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
-  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  // The server has its own time zone and its own list of them, so both wait for the browser.
+  const zone = useSyncExternalStore(
+    () => () => {},
+    () => Intl.DateTimeFormat().resolvedOptions().timeZone,
+    () => '',
+  );
   const projects = useQuery({
     queryKey: ['projects', '', ''],
     queryFn: () => api<{ items: ProjectSummary[] }>('/projects'),
@@ -194,8 +199,8 @@ export default function ReportsPage() {
                     </Select>
                   </Field>
                   <Field label="Time zone" icon={Clock} id="r-tz">
-                    <Select name="timezone" defaultValue={zone}>
-                      {zonesWith(zone).map((z) => (
+                    <Select name="timezone" defaultValue={zone} key={zone}>
+                      {(zone ? zonesWith(zone) : []).map((z) => (
                         <option key={z}>{z}</option>
                       ))}
                     </Select>

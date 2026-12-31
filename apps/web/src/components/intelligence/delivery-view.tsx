@@ -454,7 +454,8 @@ export function DeliveryView() {
             />
           )}
         </Card>
-        <AssumptionsCard />
+        {/* Only once the table has its height, so this is not pushed down. */}
+        {!q.isLoading && <AssumptionsCard />}
       </div>
     </>
   );

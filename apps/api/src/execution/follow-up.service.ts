@@ -37,7 +37,7 @@ function resultOf(inv: { outcome: string | null; clickedAt: Date | null }, now: 
   if (!inv.clickedAt) return null;
   return now.getTime() - inv.clickedAt.getTime() >= DROPOUT_HOURS * 3_600_000 ? 'dropout' : 'in_survey';
 }
-const PAGE = 100;
+const PAGE = 25;
 
 /** Why a person can't be followed up now, in words; null when they can. */
 type Why = string | null;
