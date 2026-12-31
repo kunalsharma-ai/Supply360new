@@ -1,7 +1,7 @@
 'use client';
 import { FLAG_LABELS, supplyCode } from '@s360/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import { errMsg } from '@/components/execution/use-batch-actions';
 import { PageHeader } from '@/components/page-header';
@@ -51,7 +51,15 @@ export function QualityView() {
 }
 
 /** Quality flags of one project, or of all of them. */
-export function QualityCard({ projectId: project }: { projectId?: string }) {
+export function QualityCard({
+  projectId: project,
+  below,
+}: {
+  projectId?: string;
+  /** Appears once the flags have their height, so it is not pushed down. */
+  below?: ReactNode;
+}) {
+  const [ready, setReady] = useState(false);
   const qc = useQueryClient();
   const canReview = useCan('quality.review');
   const [status, setStatus] = useState<'open' | 'accepted' | 'dismissed' | ''>('open');
@@ -64,6 +72,7 @@ export function QualityCard({ projectId: project }: { projectId?: string }) {
         `/quality/flags?${new URLSearchParams({ ...(status ? { status } : {}), ...(project ? { projectId: project } : {}) })}`,
       ),
   });
+  if (!ready && !q.isLoading) setReady(true);
   const review = useMutation({
     mutationFn: () =>
       api(`/quality/flags/${pending!.f.id}/review`, { method: 'POST', body: { decision: pending!.decision, reason } }),
@@ -232,6 +241,7 @@ export function QualityCard({ projectId: project }: { projectId?: string }) {
           </div>
         </form>
       </Dialog>
+      {ready && below}
     </>
   );
 }

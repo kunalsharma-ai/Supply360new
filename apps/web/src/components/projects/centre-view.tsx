@@ -1,6 +1,7 @@
 'use client';
 import { SOURCE_NAMES } from '@s360/contracts';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useState } from 'react';
@@ -23,6 +24,9 @@ import {
 import { Panel, SearchBox, StatusTabs } from './parts';
 import { ProjectTable } from './project-table';
 
+/** Rows drawn at once. Drawing all of them made typing in the search slow. */
+const PAGE = 25;
+
 /** Every project on one page. The status is in the URL, so Back returns to it. */
 export function CentreView() {
   const canRead = useCan('projects.read');
@@ -32,6 +36,7 @@ export function CentreView() {
   const [sort, setSort] = useState<ProjectSort>('recent');
   const states = GROUPS.find((g) => g.key === group)?.states.join(',');
   const text = q.trim();
+  const [page, setPage] = useState({ of: '', at: 0 });
   const listing = (state: string, search: string) => ({
     queryKey: ['projects', state, search],
     queryFn: () =>
@@ -45,6 +50,10 @@ export function CentreView() {
 
   const counts = list.data && groupCounts(list.data.counts);
   const items = list.data?.items ?? [];
+  // Another status, search or order starts at the first page again.
+  const of = `${group}|${text}|${sort}`;
+  const pages = Math.max(1, Math.ceil(items.length / PAGE));
+  const at = page.of === of ? Math.min(page.at, pages - 1) : 0;
 
   return (
     <>
@@ -86,13 +95,33 @@ export function CentreView() {
           ) : list.error ? (
             <ErrorState error={list.error} />
           ) : items.length ? (
-            <ProjectTable items={sortProjects(items, sort)} />
+            <ProjectTable items={sortProjects(items, sort).slice(at * PAGE, (at + 1) * PAGE)} />
           ) : (
             <Empty title={group || text ? 'No projects match' : 'No projects yet'}>
               {group || text
                 ? 'Try another status or search.'
                 : 'Connect a source in Settings, then projects arrive here by themselves.'}
             </Empty>
+          )}
+          {items.length > PAGE && (
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-5 py-3 text-sm text-muted">
+              <p className="tabular-nums" role="status">
+                {at * PAGE + 1} to {Math.min((at + 1) * PAGE, items.length)} of {items.length}
+              </p>
+              <div className="flex gap-2">
+                <Button size="sm" disabled={!at} onClick={() => setPage({ of, at: at - 1 })} aria-label="Page before">
+                  <ChevronLeft /> Back
+                </Button>
+                <Button
+                  size="sm"
+                  disabled={at >= pages - 1}
+                  onClick={() => setPage({ of, at: at + 1 })}
+                  aria-label="Next page"
+                >
+                  Next <ChevronRight />
+                </Button>
+              </div>
+            </div>
           )}
           {counts && items.length < counts[group] && (
             <p className="border-t border-border px-5 py-3 text-xs text-muted">

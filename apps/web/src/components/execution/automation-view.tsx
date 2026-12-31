@@ -495,21 +495,24 @@ export function AutomationView() {
           {id && <AutopilotCard projectId={id} />}
         </div>
       )}
-      <Card className="mt-4">
-        <CardHeader
-          title="Waiting for approval"
-          description="Batches proposed in semi-automatic mode, or by people without approval rights, across all projects."
-        />
-        {ov.isLoading ? (
-          <Loading />
-        ) : ov.data?.approvals.length ? (
-          <CardBody>
-            <BatchesTable rows={ov.data.approvals} showProject actions={actions} />
-          </CardBody>
-        ) : (
-          <Empty title="Nothing waits for approval" />
-        )}
-      </Card>
+      {/* Only once the part above has its height, so this is not pushed down. */}
+      {!list.isLoading && (!id || d || q.error) && (
+        <Card className="mt-4">
+          <CardHeader
+            title="Waiting for approval"
+            description="Batches proposed in semi-automatic mode, or by people without approval rights, across all projects."
+          />
+          {ov.isLoading ? (
+            <Loading />
+          ) : ov.data?.approvals.length ? (
+            <CardBody>
+              <BatchesTable rows={ov.data.approvals} showProject actions={actions} />
+            </CardBody>
+          ) : (
+            <Empty title="Nothing waits for approval" />
+          )}
+        </Card>
+      )}
       {dialog}
       <Dialog
         open={stopOpen}
