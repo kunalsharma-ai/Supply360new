@@ -101,8 +101,11 @@ const SHAPES: Record<Section, ReactNode> = {
 
 export function HeroPattern({ section }: { section: Section }) {
   return (
-    <svg className="hero-pattern" viewBox="0 0 800 220" preserveAspectRatio="xMaxYMid slice" aria-hidden>
-      {SHAPES[section]}
-    </svg>
+    <>
+      <div className="hero-light" aria-hidden />
+      <svg className="hero-pattern" viewBox="0 0 800 220" preserveAspectRatio="xMaxYMid slice" aria-hidden>
+        {SHAPES[section]}
+      </svg>
+    </>
   );
 }

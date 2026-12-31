@@ -1,19 +1,14 @@
 'use client';
 import { FolderKanban, Rocket } from 'lucide-react';
 import Link from 'next/link';
-import { mix } from '@/lib/colour';
-import { themeOf } from '@/lib/look';
 import type { ProjectListing } from '@/lib/ingestion';
-import { Art } from '../art/art';
 import { HeroPattern } from '../art/hero-pattern';
-import { World } from '../art/world';
 import { useTodo } from '../projects/home-panels';
-import { useLook } from '../providers';
+import { Scene } from '../scene/scene';
 import { Button } from '../ui/button';
 
 /** Where things stand in one sentence, and the one button that moves the work on. */
 export function HomeHero({ name, data }: { name: string; data: ProjectListing | undefined }) {
-  const { look } = useLook();
   const todo = useTodo(data?.items ?? []);
   const first = todo[0];
   const live = data?.items.filter((p) => p.lifecycle === 'live').length ?? 0;
@@ -61,14 +56,11 @@ export function HomeHero({ name, data }: { name: string; data: ProjectListing | 
             </Button>
           </div>
         </div>
-        <div className="relative mx-auto hidden w-64 lg:block xl:w-72" aria-hidden>
-          <World className="film-globe" routes={[mix(themeOf(look.theme).g[2], '#ffffff', 0.4), '#ffd166']} />
-          <Art
-            name="projects"
-            eager
-            className="art-in absolute -bottom-2 -left-14 h-auto w-40 drop-shadow-2xl lg:w-44"
-          />
-        </div>
+        <Scene
+          name="hub"
+          bleed={0.08}
+          className="mx-auto -mt-4 mb-2 aspect-[25/19] w-60 sm:hidden lg:my-0 lg:block lg:w-full lg:max-w-md"
+        />
       </div>
     </section>
   );

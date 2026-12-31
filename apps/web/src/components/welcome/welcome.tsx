@@ -3,13 +3,10 @@ import { SkipForward } from 'lucide-react';
 import { Dialog as D } from 'radix-ui';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { cn } from '@/lib/cn';
-import { mix } from '@/lib/colour';
 import { sectionVars, themeOf, THEMES } from '@/lib/look';
-import { Art } from '../art/art';
-import { World } from '../art/world';
 import { useFunMotion } from '../fun/use-fun-motion';
 import { useLook } from '../providers';
-import { LogoMark } from '../shell/logo';
+import { Scene } from '../scene/scene';
 
 const SECONDS = 6.5;
 const d = (s: number) => ({ '--d': `${s * 1000}ms` }) as CSSProperties;
@@ -62,10 +59,7 @@ export default function Welcome({ name, onDone }: { name: string; onDone: () => 
             </div>
             <div className="mx-auto grid w-full max-w-7xl flex-1 content-center items-center gap-x-10 gap-y-4 lg:grid-cols-[1.05fr_1fr]">
               <div className="order-2 text-center lg:order-1 lg:text-left">
-                <div className="film-up flex justify-center lg:justify-start" style={d(0.1)}>
-                  <LogoMark onDark live={move} className="size-16 sm:size-20" />
-                </div>
-                <D.Title className="mt-5 text-4xl leading-[1.08] font-extrabold tracking-tight sm:text-6xl xl:text-7xl">
+                <D.Title className="text-4xl leading-[1.08] font-extrabold tracking-tight sm:text-6xl xl:text-7xl">
                   <span className="film-up block" style={d(0.5)}>
                     Welcome, {name}
                   </span>
@@ -83,16 +77,12 @@ export default function Welcome({ name, onDone }: { name: string; onDone: () => 
                   </p>
                 </D.Description>
               </div>
-              <div className="order-1 mx-auto grid w-[min(46vh,78vw)] gap-3 lg:order-2 lg:w-[min(66vh,38vw)]">
-                <World className="film-globe" routes={[mix(theme.g[1], '#ffffff', 0.35), '#ffd166']} />
-                <div className="hidden justify-center gap-6 sm:flex">
-                  {(['projects', 'people', 'reports'] as const).map((a, i) => (
-                    <div key={a} className="film-up" style={d(2.2 + i * 0.7)}>
-                      <Art name={a} eager className="h-auto w-24 drop-shadow-2xl xl:w-28" />
-                    </div>
-                  ))}
-                </div>
-              </div>
+              <Scene
+                name="hub"
+                bleed={0.45}
+                particles={220}
+                className="order-1 mx-auto aspect-[25/21] w-[min(48vh,84vw)] lg:order-2 lg:w-[min(80vh,46vw)]"
+              />
             </div>
             <div className="mx-auto w-full max-w-7xl shrink-0 pt-4">
               <div

@@ -4,6 +4,8 @@ import { moduleForPath } from './modules';
 /** The 3D pictures in public/art, drawn for Supply360 (see art/README.md). */
 export type ArtName =
   | 'globe'
+  | 'logo'
+  | 'hub'
   | 'projects'
   | 'people'
   | 'questions'

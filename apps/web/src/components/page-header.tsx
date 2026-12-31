@@ -1,8 +1,8 @@
 'use client';
 import type { ReactNode } from 'react';
 import type { ArtName } from '@/lib/sections';
-import { Art } from './art/art';
 import { HeroPattern } from './art/hero-pattern';
+import { Scene } from './scene/scene';
 import { usePlace } from './section';
 
 /** The banner of a page: what it is for, what can be done here, and the picture of its section. */
@@ -36,10 +36,9 @@ export function PageHeader({
             {actions && <div className="mt-4 flex flex-wrap items-center gap-2">{actions}</div>}
           </div>
         </div>
-        <Art
+        <Scene
           name={art ?? place.art}
-          eager
-          className="art-in -my-3 hidden h-auto w-44 shrink-0 drop-shadow-2xl sm:block lg:w-56"
+          className="-my-4 hidden aspect-[25/21] w-44 shrink-0 sm:block lg:mr-4 lg:w-60 xl:mr-10 xl:w-64"
         />
       </div>
     </div>

@@ -171,8 +171,28 @@ body::before {
   box-shadow: none;
 }
 /* A card that can be pressed. */
+.card-lift {
+  position: relative;
+}
+.card-lift::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(
+    16rem circle at var(--px, 50%) var(--py, 0%),
+    color-mix(in oklab, var(--m2, var(--accent)) 26%, transparent),
+    transparent 70%
+  );
+  transition: opacity 0.3s ease;
+}
+.card-lift:hover::after {
+  opacity: 1;
+}
 .card-lift:hover {
-  transform: translateY(-3px);
+  transform: perspective(900px) translateY(-5px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
   border-color: color-mix(in oklab, var(--m1, var(--accent)) 45%, var(--border));
   box-shadow: var(--shadow-lg);
 }
@@ -267,6 +287,46 @@ main table tbody tr {
   color: var(--hero-ink);
   background: #fff;
   box-shadow: 0 10px 24px -12px rgb(0 0 0 / 0.6);
+}
+/* Slow light behind the picture, never behind the words. */
+.hero-light {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: clip;
+  pointer-events: none;
+}
+@media (min-width: 640px) {
+  .hero-light::before,
+  .hero-light::after {
+    content: '';
+    position: absolute;
+    width: 26rem;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    pointer-events: none;
+    will-change: transform;
+  }
+  .hero-light::before {
+    top: -60%;
+    right: -4%;
+    background: radial-gradient(closest-side, color-mix(in oklab, var(--m3, #fff) 62%, transparent), transparent);
+    animation: hero-drift 13s ease-in-out infinite alternate;
+  }
+  .hero-light::after {
+    right: 8%;
+    bottom: -90%;
+    background: radial-gradient(closest-side, rgb(255 255 255 / 0.34), transparent);
+    animation: hero-drift 17s ease-in-out -6s infinite alternate-reverse;
+  }
+}
+@keyframes hero-drift {
+  from {
+    transform: translate(3rem, -1rem) scale(0.9);
+  }
+  to {
+    transform: translate(-3rem, 3rem) scale(1.2);
+  }
 }
 /* Drawn on the right only, so that nothing runs behind the words. */
 .hero-pattern {
@@ -614,6 +674,30 @@ html [data-sonner-toaster][data-sonner-theme='light'] {
 }
 
 /* ---------- Signing in: the card takes the colour of the answer ---------- */
+@property --turn {
+  syntax: '<angle>';
+  inherits: false;
+  initial-value: 0deg;
+}
+@keyframes auth-turn {
+  to {
+    --turn: 360deg;
+  }
+}
+/* A light that runs around the edge of the card while it waits for an answer. */
+.auth-card[data-mood='calm']::before {
+  content: '';
+  position: absolute;
+  inset: -2px;
+  padding: 3px;
+  border-radius: inherit;
+  pointer-events: none;
+  background: conic-gradient(from var(--turn), transparent 0 55%, var(--m1), var(--m2), #ff7a59, transparent);
+  mask:
+    linear-gradient(#000 0 0) content-box exclude,
+    linear-gradient(#000 0 0);
+  animation: auth-turn 6s linear infinite;
+}
 .auth-card {
   background: var(--surface);
   border: 2px solid var(--border);

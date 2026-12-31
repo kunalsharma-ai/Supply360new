@@ -7,6 +7,7 @@ import { Dialog as D } from 'radix-ui';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import { api } from '@/lib/api';
+import { Tilt } from '../fun/tilt';
 import { useLook } from '../providers';
 import { LookPanel } from '../look/look-panel';
 import { useSectionStyle, usePlace } from '../section';
@@ -106,6 +107,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         >
           Skip to content
         </a>
+        <Tilt />
         <Topbar
           onOpenPalette={() => setPalette(true)}
           onOpenHow={() => setHow(true)}
