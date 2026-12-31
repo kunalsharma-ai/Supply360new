@@ -39,8 +39,7 @@ export default function VerifyPage() {
         <div className="flex flex-col items-center gap-3 text-center" role="status">
           <Art
             name={state === 'good' ? 'success' : state === 'bad' ? 'trouble' : 'invitations'}
-            eager
-            className="art-in h-auto w-40"
+            className="h-auto w-40"
           />
           <h1 className="text-3xl font-extrabold tracking-tight">{title}</h1>
           <p className="text-base text-muted">{text}</p>

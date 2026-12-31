@@ -120,7 +120,7 @@ function Notifications() {
               ))
             ) : (
               <li className="px-5 py-6 text-center text-sm text-muted">
-                <Art name="bell" className="mx-auto mb-2 h-auto w-20" /> No notifications.
+                <Art small name="bell" className="mx-auto mb-2 size-14" /> No notifications.
               </li>
             )}
           </ul>

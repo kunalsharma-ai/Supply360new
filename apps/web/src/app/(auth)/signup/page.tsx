@@ -120,7 +120,7 @@ export default function SignupPage() {
     return (
       <AuthFrame mood="good" wide>
         <div role="status" className="flex flex-col items-center gap-3 text-center">
-          <Art name="success" eager className="art-in h-auto w-44" />
+          <Art name="success" className="h-auto w-44" />
           <h1 className="text-3xl font-extrabold tracking-tight">Your request is on its way</h1>
           <p className="text-base text-muted">
             An admin of <strong className="text-text">{f.tenant.trim().toLowerCase()}</strong> looks at it and chooses

@@ -48,9 +48,7 @@ function TopicCard({ t, on, onPick }: { t: Topic; on: boolean; onPick: () => voi
         on && 'ring-2 ring-m1',
       )}
     >
-      <span className="grid size-16 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-m1/20 to-m2/25">
-        <Art name={t.art} className="h-auto w-16" />
-      </span>
+      <Art small name={t.art} className="size-14 shrink-0" />
       <span className="min-w-0">
         <span className="block text-base leading-snug font-bold">{t.title}</span>
         <span className="block text-sm text-muted">{t.faqs.length} answers</span>
@@ -68,7 +66,7 @@ function GuideCard({ g, onOpen }: { g: Guide; onOpen: () => void }) {
       className="card card-lift flex flex-col overflow-hidden rounded-2xl text-left"
     >
       <span aria-hidden className="grid h-32 w-full place-items-center bg-gradient-to-br from-m1 to-m2">
-        <Art name={g.art} className="h-auto w-36 drop-shadow-xl" />
+        <Art name={g.art} className="h-auto w-32" />
       </span>
       <span className="flex flex-1 flex-col p-5">
         <span className="font-display text-lg font-bold">{g.title}</span>

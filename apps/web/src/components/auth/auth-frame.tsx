@@ -5,10 +5,10 @@ import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { cn } from '@/lib/cn';
 import { sectionVars } from '@/lib/look';
 import type { ArtName } from '@/lib/sections';
+import { Art } from '../art/art';
 import { useFunMotion } from '../fun/use-fun-motion';
 import { LookPanel } from '../look/look-panel';
 import { useLook } from '../providers';
-import { Scene } from '../scene/scene';
 import { Logo } from '../shell/logo';
 
 /** What Samp360 DIY does, in the order it happens. */
@@ -73,7 +73,7 @@ function ShortStory() {
         onClick={() => go((i + 1) % STORY.length)}
         className="relative flex min-h-28 w-full items-center gap-4 px-5 py-3 text-left"
       >
-        <Scene name={s.art} className="aspect-[25/21] w-28 shrink-0" />
+        <Art key={s.art} name={s.art} className="h-auto w-28 shrink-0" />
         <span key={i} className="fun-pop">
           <span className="font-display block text-lg leading-tight font-bold">
             {i + 1}. {s.title}
@@ -87,23 +87,12 @@ function ShortStory() {
 
 function Story() {
   const { i, s, go, move, stopped, setStopped } = useStory();
-  // The logo comes first, and then the story it stands for.
-  const [intro, setIntro] = useState(true);
-  useEffect(() => {
-    const t = setTimeout(() => setIntro(false), 3200);
-    return () => clearTimeout(t);
-  }, []);
   return (
     <div className="relative flex h-full flex-col justify-between gap-6 px-10 py-9 xl:px-14">
       <h2 className="film-up max-w-xl text-4xl leading-[1.1] font-extrabold tracking-tight xl:text-5xl">
         From a new project to finished answers.
       </h2>
-      <Scene
-        name={intro ? 'logo' : s.art}
-        bleed={0.6}
-        particles={150}
-        className="mx-auto aspect-[25/21] w-[min(66vh,44vw)]"
-      />
+      <Art key={s.art} name={s.art} className="mx-auto h-auto w-[min(62vh,38vw)]" />
       <div>
         <div key={i} className="fun-pop min-h-24" aria-live="off">
           <p className="font-display text-2xl font-bold">
@@ -118,10 +107,7 @@ function Story() {
               type="button"
               aria-label={`${k + 1}. ${x.title}`}
               aria-current={k === i ? 'step' : undefined}
-              onClick={() => {
-                setIntro(false);
-                go(k);
-              }}
+              onClick={() => go(k)}
               className="grid h-8 place-items-center px-0.5"
             >
               <span

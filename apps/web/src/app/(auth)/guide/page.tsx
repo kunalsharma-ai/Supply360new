@@ -2,7 +2,7 @@
 import { ArrowLeft, KeyRound, UserPlus } from 'lucide-react';
 import Link from 'next/link';
 import type { CSSProperties } from 'react';
-import { Scene } from '@/components/scene/scene';
+import { Art } from '@/components/art/art';
 import { HeroPattern } from '@/components/art/hero-pattern';
 import { HelpCentre } from '@/components/help/help-centre';
 import { useLook } from '@/components/providers';
@@ -45,7 +45,7 @@ export default function GuidePage() {
                 </Button>
               </div>
             </div>
-            <Scene name="help" className="hidden aspect-[25/21] w-56 shrink-0 sm:block lg:w-72" />
+            <Art name="help" className="hidden h-auto w-52 shrink-0 sm:block lg:w-64" />
           </div>
         </div>
         <HelpCentre inside={false} />

@@ -1,7 +1,7 @@
 /**
  * The shapes of the Samp360 DIY logo: a turning globe that is the S of the name, and the letters that come out of it.
- * The letters are outlines of Geist (SIL Open Font License), so the logo needs no font. The app, the icons
- * (art/icons.mjs) and the 3D model (scene/models.js) all draw from this file.
+ * The letters are outlines of Geist (SIL Open Font License), so the logo needs no font. The app and the
+ * icons (art/icons.mjs) both draw from this file.
  */
 
 /** The colours of the globe, from the top left to the bottom right. */

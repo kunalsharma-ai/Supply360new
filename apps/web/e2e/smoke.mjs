@@ -1070,49 +1070,28 @@ await page.getByRole('button', { name: 'Close the request' }).click();
 await page.getByRole('button', { name: 'Open it again' }).waitFor();
 check('a support request can be written, answered and closed', true);
 
-// 8b2. The logo in the browser tab, and the 3D models: a picture where there is no graphics chip or no motion wanted
+// 8b2. The logo in the browser tab, and the pictures: they move, but not when no motion is wanted
 for (const u of ['/icon.svg', '/apple-icon.png', '/manifest.webmanifest', '/icons/192.png'])
   check(
     `${u} is served`,
     (await page.request.get(BASE + u)).headers()['content-type']?.match(/image|manifest/) != null,
   );
-// 3D drawn by the processor, in a browser of its own: the other checks run without it, as before.
-const browser3d = await chromium.launch({
-  executablePath,
-  args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
-});
-for (const [reducedMotion, wanted] of [
-  ['no-preference', 1],
-  ['reduce', 0],
-]) {
-  const c = await browser3d.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion });
-  // The test machine has no graphics chip, which the app would respect.
-  await c.addInitScript(() => {
-    const get = HTMLCanvasElement.prototype.getContext;
-    HTMLCanvasElement.prototype.getContext = function (type, o) {
-      return get.call(this, type, o && { ...o, failIfMajorPerformanceCaveat: false });
-    };
-    const ext = WebGL2RenderingContext.prototype.getExtension;
-    WebGL2RenderingContext.prototype.getExtension = function (name) {
-      return name === 'WEBGL_debug_renderer_info' ? null : ext.call(this, name);
-    };
-  });
+for (const reducedMotion of ['no-preference', 'reduce']) {
+  const c = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion });
   const p = await c.newPage();
-  const wrong = [];
-  p.on('pageerror', (e) => wrong.push(e.message));
   await p.goto(`${BASE}/guide`);
-  await p.locator('[data-model=help] img').waitFor({ state: 'attached' });
-  if (wanted) await p.locator('[data-model=help] canvas').waitFor({ state: 'attached' });
-  else await p.waitForTimeout(1500);
-  const n = await p.locator('[data-model] canvas').count();
+  await p.locator('[data-art=help]').first().waitFor();
+  await p.waitForTimeout(1500);
+  const moving = await p.evaluate(
+    () => document.getAnimations().filter((a) => a.effect?.target?.closest('[data-art]')).length,
+  );
   check(
-    wanted ? 'the 3D model moves on the page' : 'with reduced motion the still picture stays',
-    n === wanted && !wrong.length,
-    wrong.join(', '),
+    reducedMotion === 'reduce' ? 'with reduced motion the pictures stand still' : 'the pictures move',
+    moving > 0 === (reducedMotion !== 'reduce'),
+    `${moving} animations`,
   );
   await c.close();
 }
-await browser3d.close();
 
 // 8c. Asking for an account, the approval, and a forgotten password
 const guestCtx = await browser.newContext({ viewport: { width: 1440, height: 900 } });

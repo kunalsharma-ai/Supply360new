@@ -4,9 +4,9 @@ import { Dialog as D } from 'radix-ui';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { cn } from '@/lib/cn';
 import { sectionVars, themeOf, THEMES } from '@/lib/look';
+import { Art } from '../art/art';
 import { useFunMotion } from '../fun/use-fun-motion';
 import { useLook } from '../providers';
-import { Scene } from '../scene/scene';
 
 const SECONDS = 6.5;
 const d = (s: number) => ({ '--d': `${s * 1000}ms` }) as CSSProperties;
@@ -77,12 +77,7 @@ export default function Welcome({ name, onDone }: { name: string; onDone: () => 
                   </p>
                 </D.Description>
               </div>
-              <Scene
-                name="hub"
-                bleed={0.45}
-                particles={220}
-                className="order-1 mx-auto aspect-[25/21] w-[min(48vh,84vw)] lg:order-2 lg:w-[min(80vh,46vw)]"
-              />
+              <Art name="home" className="order-1 mx-auto h-auto w-[min(44vh,80vw)] lg:order-2 lg:w-[min(80vh,42vw)]" />
             </div>
             <div className="mx-auto w-full max-w-7xl shrink-0 pt-4">
               <div
