@@ -1,17 +1,14 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
   <defs>
     <linearGradient id="t" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#2b2f94" /><stop offset="1" stop-color="#0a0f33" /></linearGradient>
+    <linearGradient id="three" gradientUnits="userSpaceOnUse" x1="-6" y1="-10" x2="6" y2="11"><stop stop-color="#ff5d7d" /><stop offset="1" stop-color="#e02fc8" /></linearGradient>
+    <linearGradient id="six" gradientUnits="userSpaceOnUse" x1="-6" y1="-10" x2="6" y2="11"><stop stop-color="#8f5bff" /><stop offset="1" stop-color="#2aa8ff" /></linearGradient>
+    <linearGradient id="zero" gradientUnits="userSpaceOnUse" x1="-6" y1="-10" x2="6" y2="11"><stop stop-color="#ffc42e" /><stop offset="1" stop-color="#ff7a2f" /></linearGradient>
   </defs>
   <rect class="tile" width="64" height="64" rx="15" fill="url(#t)" />
-  <g transform="translate(32 32) scale(.88) translate(-32 -32)" stroke-width="2.4" stroke-linejoin="round">
-    <path d="M32.00 4.50A27.5 27.5 0 0 1 53.50 14.85L44.46 31.00L38.99 21.64Z" fill="#ffb020" stroke="#ffb020" />
-    <path d="M53.50 14.85A27.5 27.5 0 0 1 58.81 38.12L40.55 41.12L44.46 31.00Z" fill="#ff6b4a" stroke="#ff6b4a" />
-    <path d="M58.81 38.12A27.5 27.5 0 0 1 43.93 56.78L30.20 44.37L40.55 41.12Z" fill="#f72585" stroke="#f72585" />
-    <path d="M43.93 56.78A27.5 27.5 0 0 1 20.07 56.78L21.21 38.30L30.20 44.37Z" fill="#b5179e" stroke="#b5179e" />
-    <path d="M20.07 56.78A27.5 27.5 0 0 1 5.19 38.12L20.34 27.49L21.21 38.30Z" fill="#6d3bf5" stroke="#6d3bf5" />
-    <path d="M5.19 38.12A27.5 27.5 0 0 1 10.50 14.85L28.26 20.07L20.34 27.49Z" fill="#2196f3" stroke="#2196f3" />
-    <path d="M10.50 14.85A27.5 27.5 0 0 1 32.00 4.50L38.99 21.64L28.26 20.07Z" fill="#06cfa8" stroke="#06cfa8" />
-    <circle cx="32" cy="28" r="4" fill="#fff" />
-    <path d="M25 39C25 34.6 28 33.2 32 33.2S39 34.6 39 39Z" fill="#fff" />
+  <g transform="translate(32 32) scale(.88)" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <g transform="translate(0 -23)"><path d="M0 -6A6 6 0 1 1 -.01 -6" stroke="url(#zero)" stroke-width="5.8" /></g>
+    <g transform="translate(0 -5.5) rotate(90) scale(1.45)"><path d="M-4.5 -7.2A5 5 0 1 1 0 0A5.4 5.4 0 1 1 -5 7.4" stroke="url(#three)" stroke-width="5" /></g>
+    <g transform="translate(0 18.8) scale(1.12)"><path d="M4.6 -9.6C-1.5 -8.6 -5.6 -3.6 -5.6 3.6A5.6 5.6 0 1 0 0 -2A5.6 5.6 0 0 0 -5.6 3.6" stroke="url(#six)" stroke-width="5.4" /></g>
   </g>
 </svg>

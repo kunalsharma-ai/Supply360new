@@ -26,7 +26,8 @@ const M = (c, { emissive, emissiveIntensity, ...o } = {}) => {
     clearcoatRoughness: 0.05,
     iridescence: 1,
     iridescenceIOR: 1.6,
-    iridescenceThicknessRange: [120, 480],
+    iridescenceThicknessMinimum: 120,
+    iridescenceThicknessMaximum: 480,
     envMapIntensity: 1.35,
     // A little light of its own, so that flat sides do not go dark.
     emissive: emissive ?? color,
@@ -464,59 +465,74 @@ const along = (o, stops) => {
   return o;
 };
 /**
- * The logo (src/components/shell/logo.tsx): the seven blades of a lens, which turn and open on one person. `open`
- * takes 0 (as in the drawing) to 1 (wide open).
+ * The logo (src/components/shell/logo.tsx): the digits 3, 6 and 0 come together as one person. The 3 turns into the
+ * raised arms, the 6 is the body and the 0 the head. It starts as the person; `play` gets the seconds.
  */
-const HUES = ['#ffb020', '#ff6b4a', '#f72585', '#b5179e', '#6d3bf5', '#2196f3', '#06cfa8'];
 const logo = () => {
-  const step = (Math.PI * 2) / HUES.length;
-  const [R, r, skew] = [3.44, 1.56, (34 * Math.PI) / 180];
-  const spot = (q, a) => [q * Math.sin(a), q * Math.cos(a)];
-  const blades = HUES.map((c, i) => {
-    const s = new THREE.Shape();
-    const a = i * step;
-    const [ox, oy] = spot(R, a);
-    s.moveTo(0, 0);
-    for (let k = 1; k <= 14; k++) {
-      const [x, y] = spot(R, a + (step * k) / 14);
-      s.lineTo(x - ox, y - oy);
-    }
-    [a + step + skew, a + skew].forEach((w) => {
-      const [x, y] = spot(r, w);
-      s.lineTo(x - ox, y - oy);
+  const round = (cx, cy, r, from, to) =>
+    Array.from({ length: 26 }, (_, i) => {
+      const a = ((from + ((to - from) * i) / 25) * Math.PI) / 180;
+      return [cx + r * Math.cos(a), cy + r * Math.sin(a), 0];
     });
-    s.closePath();
-    const g = new THREE.ExtrudeGeometry(s, {
-      depth: 0.16,
-      bevelEnabled: true,
-      bevelSize: 0.1,
-      bevelThickness: 0.24,
-      bevelSegments: 6,
+  const digit = (pts, w, colors) =>
+    G(
+      along(tube(pts, w, M('#ffffff', { emissive: colors[1], emissiveIntensity: 0.3 })), colors),
+      ball(w, colors[0], ...pts[0]),
+      ball(w, colors.at(-1), ...pts.at(-1)),
+    );
+  const three = digit([...round(0, 0.625, 0.625, 154, -90), ...round(0, -0.675, 0.675, 90, -158).slice(1)], 0.3, [
+    '#ff6f86',
+    '#ff4fa0',
+    '#e44be0',
+  ]);
+  const six = digit(
+    [[0.58, 1.2, 0], [0.15, 1.02, 0], [-0.3, 0.6, 0], [-0.6, 0.05, 0], ...round(0, -0.45, 0.7, 172, 520)],
+    0.31,
+    ['#b28bff', '#8a86ff', '#5cc8ff'],
+  );
+  // Rounds off the sharp corner in its middle.
+  three.add(ball(0.3, '#ff4fa0', 0, 0, 0));
+  const nil = along(torus(0.75, 0.34, M('#ffffff', { emissive: '#ff9f2e', emissiveIntensity: 0.22 }), 0, 0, 0), [
+    '#ffc42e',
+    '#ff7a2f',
+    '#ffc42e',
+  ]);
+  const man = G(three, six, nil);
+  const all = G(man);
+  // Where each digit stands as a person and in the number: x, y, z, turn, size across, size up.
+  const poses = [
+    [three, [0, 0.72, 0.1, -Math.PI / 2, 1.45, 1.45], [-2.5, 0, 0, 0, 1.3, 1.3]],
+    [six, [0, -2.35, 0, 0, 1.12, 1.12], [0, 0, 0, 0, 1.3, 1.3]],
+    [nil, [0, 2.95, 0, 0, 1, 1], [2.45, 0, 0, 0, 1.12, 1.5]],
+  ];
+  const smooth = (x) => {
+    const k = Math.min(1, Math.max(0, x));
+    return k * k * k * (k * (k * 6 - 15) + 10);
+  };
+  const play = (t) => {
+    // Seven seconds: a person who waves and hops, the number for a moment, and the person again.
+    const c = t % 7;
+    poses.forEach(([o, person, number], i) => {
+      const k = smooth((c - 3.6 - i * 0.12) / 0.9) - smooth((c - 5.7 - i * 0.12) / 0.9);
+      const v = person.map((x, j) => x + (number[j] - x) * k);
+      const jump = Math.sin(k * Math.PI);
+      o.position.set(v[0], v[1], v[2] + jump * [1.6, -1, 2.4][i]);
+      o.rotation.set(0, jump * 1.5, v[3]);
+      o.scale.set(v[4], v[5], v[4]);
     });
-    const blade = mesh(g, M(c), ox, oy, -0.15);
-    // Every blade lies a little under the next one.
-    blade.rotation.order = 'ZYX';
-    blade.rotation.x = -0.16 * Math.cos(a + step / 2);
-    blade.rotation.y = -0.16 * Math.sin(a + step / 2);
-    return blade;
-  });
-  const iris = G(...blades);
-  const who = at(person('#ffffff'), 0, -0.52, 0.35, 0, 0, 0, 0.86);
-  const open = (k) => blades.forEach((b) => (b.rotation.z = k * 0.26));
-  return { all: G(iris, who), iris, who, open };
-};
-/** The lens turns all the time and opens and closes like a breath. */
-const breathe = (l, t) => {
-  l.iris.rotation.z = -t * 0.35;
-  l.open(0.5 - 0.5 * Math.cos(t * 1.5));
-  l.who.rotation.y = Math.sin(t * 0.9) * 0.5;
+    const glad = smooth((c - 0.6) / 0.4) - smooth((c - 2.9) / 0.5);
+    three.rotation.z += Math.sin(t * 9) * 0.2 * glad;
+    man.position.y = Math.abs(Math.sin(t * 4.5)) * 0.5 * glad;
+  };
+  play(0);
+  return { all, play };
 };
 
 export const MODELS = {
   logo: () => {
     const l = logo();
     return live(l.all, (t) => {
-      breathe(l, t);
+      l.play(t);
       l.all.rotation.y = Math.sin(t * 0.6) * 0.35;
     });
   },
@@ -554,7 +570,7 @@ export const MODELS = {
     const track = at(G(path, ...riders), 0, -0.4, 0, 0.3, 0, -0.1);
     const fire = riders[0].children.slice(-2);
     return live(G(at(l.all, 0, 0, 0, 0, 0, 0, 0.82), track), (t) => {
-      breathe(l, t);
+      l.play(t);
       riders.forEach((o, i) => {
         const a = t * 0.38 + (i / riders.length) * Math.PI * 2;
         o.position.set(R * Math.cos(a), Math.sin(t * 1.4 + i * 2) * 0.16, R * Math.sin(a));
@@ -924,13 +940,13 @@ export const MODELS = {
       [x * 0.5, y * 0.35, -0.1],
       [x, y, -0.3],
     ]);
-    const lensed = logo();
-    const middle = at(lensed.all, 0, 0.05, 0.6, 0, 0, 0, 0.46);
+    const badge = logo();
+    const middle = at(badge.all, 0, 0.05, 0.6, 0, 0, 0, 0.46);
     const curves = ways.map((w) => new THREE.CatmullRomCurve3(w.map((p) => new THREE.Vector3(...p))));
     // What arrives travels along the wires into the middle.
     const parcels = ends.map(([c]) => ball(0.17, M(c, { emissive: c, emissiveIntensity: 0.6 }), 0, 0, 0));
     return live(G(middle, ...cubes, ...ways.map((w) => tube(w, 0.09, M('#c7d2e8'))), G(...parcels)), (t) => {
-      breathe(lensed, t);
+      badge.play(t);
       middle.rotation.y = Math.sin(t * 0.8) * 0.35;
       cubes.forEach((o, i) =>
         o.rotation.set(0.2 + Math.sin(t + i) * 0.15, ends[i][4] + Math.sin(t * 0.7 + i * 2) * 0.5, 0),
