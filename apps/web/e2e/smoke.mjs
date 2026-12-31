@@ -19,14 +19,16 @@ const check = (name, ok, detail = '') => {
   console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`);
 };
 
-const browser = await chromium.launch({
-  executablePath: process.env.PW_CHROMIUM_PATH,
-  // 3D drawn by the processor, for the one check that asks for it.
-  args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
-});
+const executablePath = process.env.PW_CHROMIUM_PATH;
+const browser = await chromium.launch({ executablePath });
 const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: SHOTS ? 2 : 1 });
 const page = await ctx.newPage();
 const consoleErrors = [];
+const waiting = new Set();
+page.on('request', (r) => waiting.add(r));
+for (const e of ['requestfinished', 'requestfailed']) page.on(e, (r) => waiting.delete(r));
+page.on('requestfailed', (r) => console.log(`${r.failure()?.errorText} ${r.url()}`));
+page.on('crash', () => console.log('The page crashed'));
 page.on('console', (m) => m.type() === 'error' && consoleErrors.push(m.text()));
 // The console only says "500"; the address tells which call it was.
 page.on('response', (r) => r.status() >= 500 && console.log(`${r.status()} ${r.request().method()} ${r.url()}`));
@@ -66,6 +68,12 @@ const shot = (name) => SHOTS && page.screenshot({ path: `${SHOTS}/${name}.png` }
 process.on('uncaughtException', async (e) => {
   console.error(e);
   console.error('Console errors:', consoleErrors.slice(-5));
+  console.error('Still waiting for:', [...waiting].map((r) => r.url()).slice(0, 10));
+  const text = page.evaluate(() => document.body.innerText.slice(0, 1500));
+  console.error(
+    'On the page:',
+    await Promise.race([text, new Promise((r) => setTimeout(r, 5000, 'no answer'))]).catch((x) => x.message),
+  );
   await page.screenshot({ path: `${SHOTS ?? '.'}/failure.png` }).catch(() => {});
   process.exit(1);
 });
@@ -1068,11 +1076,16 @@ for (const u of ['/icon.svg', '/apple-icon.png', '/manifest.webmanifest', '/icon
     `${u} is served`,
     (await page.request.get(BASE + u)).headers()['content-type']?.match(/image|manifest/) != null,
   );
+// 3D drawn by the processor, in a browser of its own: the other checks run without it, as before.
+const browser3d = await chromium.launch({
+  executablePath,
+  args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
+});
 for (const [reducedMotion, wanted] of [
   ['no-preference', 1],
   ['reduce', 0],
 ]) {
-  const c = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion });
+  const c = await browser3d.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion });
   // The test machine has no graphics chip, which the app would respect.
   await c.addInitScript(() => {
     const get = HTMLCanvasElement.prototype.getContext;
@@ -1099,6 +1112,7 @@ for (const [reducedMotion, wanted] of [
   );
   await c.close();
 }
+await browser3d.close();
 
 // 8c. Asking for an account, the approval, and a forgotten password
 const guestCtx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
