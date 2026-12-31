@@ -20,7 +20,8 @@ export interface ModuleDef {
     | 'Platform';
   href: string;
   phase: number;
-  permission: Permission;
+  /** Left out where everybody who is signed in may come. */
+  permission?: Permission;
   ready?: boolean;
   /** Not in the menu: the module it is reached from. It still opens from links and the command palette. */
   under?: 'execution' | 'audience-finder' | 'reports' | 'settings' | 'topbar';
@@ -503,6 +504,18 @@ export const MODULES: ModuleDef[] = [
     summary: 'Questions members ask about a survey: tell the client, then answer.',
     also: 'Survey Questions',
   },
+  {
+    n: 38,
+    key: 'help',
+    under: 'topbar',
+    name: 'Help and support',
+    group: 'Platform',
+    href: '/help',
+    phase: 7,
+    ready: true,
+    summary: 'Answers, step-by-step guides, and a way to ask your admin.',
+    also: 'FAQ guides tutorials support',
+  },
 ];
 
 /** The menu: everything else is reached from one of these. */
@@ -544,6 +557,16 @@ export const PAGE_TABS: { label: string; tabs: { href: string; label: string }[]
     ],
   },
 ];
+
+/** The pages of a menu entry, listed below it while it is open. */
+export const pagesUnder = (key: string): ModuleDef[] => {
+  const own = MODULES.find((m) => m.key === key)!;
+  const tabs = PAGE_TABS.find((g) => g.tabs.some((t) => t.href === own.href));
+  if (tabs) return tabs.tabs.map((t) => MODULES.find((m) => m.href === t.href)!);
+  return key === 'settings' ? MODULES.filter((m) => m.under === 'settings') : [];
+};
+export const mayOpen = (m: ModuleDef, permissions: readonly Permission[]) =>
+  !m.permission || permissions.includes(m.permission);
 
 export function moduleForPath(path: string): ModuleDef | undefined {
   return [...MODULES]

@@ -1,4 +1,6 @@
 import type { Metadata } from 'next';
+import { Art } from '@/components/art/art';
+import type { ArtName } from '@/lib/sections';
 
 /** Where respondents land after a survey. Public, no session, nothing tracked beyond the API's redirect record. */
 const COPY: Record<string, { title: string; body: string }> = {
@@ -34,6 +36,17 @@ const COPY: Record<string, { title: string; body: string }> = {
     body: 'This link was checked by a security scanner. If you are the person invited, open it from your invitation.',
   },
 };
+const ART: Record<string, ArtName> = {
+  complete: 'success',
+  partial: 'success',
+  terminate: 'people',
+  'quota-full': 'people',
+  duplicate: 'success',
+  'technical-error': 'trouble',
+  invalid: 'trouble',
+  'link-expired': 'bell',
+  'link-check': 'security',
+};
 const FALLBACK = { title: 'Thank you', body: 'You can close this page.' };
 
 export const metadata: Metadata = { title: 'Thank you', robots: { index: false, follow: false } };
@@ -42,10 +55,11 @@ export default async function Done({ params }: { params: Promise<{ outcome: stri
   const { outcome } = await params;
   const c = COPY[outcome] ?? FALLBACK;
   return (
-    <main className="grid min-h-screen place-items-center bg-bg px-4">
-      <div className="max-w-md rounded-xl border border-border bg-surface p-8 text-center">
-        <h1 className="text-xl font-semibold tracking-tight">{c.title}</h1>
-        <p className="mt-2 text-sm text-muted">{c.body}</p>
+    <main className="grid min-h-screen place-items-center px-4 py-10">
+      <div className="card fun-pop w-full max-w-lg rounded-3xl p-8 text-center sm:p-10">
+        <Art name={ART[outcome] ?? 'questions'} eager className="art-in mx-auto h-auto w-44" />
+        <h1 className="mt-4 text-3xl font-extrabold tracking-tight text-balance">{c.title}</h1>
+        <p className="mt-2 text-lg text-pretty text-muted">{c.body}</p>
       </div>
     </main>
   );

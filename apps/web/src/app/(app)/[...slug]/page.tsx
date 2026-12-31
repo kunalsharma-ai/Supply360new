@@ -25,7 +25,7 @@ export default function PlannedModule() {
   const m = MODULES.find((x) => x.href === path);
   const allowed = useCan(m?.permission ?? 'projects.read');
   if (!m) notFound();
-  if (!allowed) return <NoPermission permission={m.permission} />;
+  if (!allowed) return <NoPermission permission={m.permission ?? 'projects.read'} />;
   return (
     <>
       <PageHeader title={m.name} description={m.summary} />

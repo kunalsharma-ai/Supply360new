@@ -1,60 +1,52 @@
 'use client';
-import { ChevronsLeft, ChevronsRight } from 'lucide-react';
-import Link from 'next/link';
-import { usePathname } from 'next/navigation';
-import { MENU, moduleForPath } from '@/lib/modules';
+import { Bot, ChevronsLeft, ChevronsRight } from 'lucide-react';
 import { cn } from '@/lib/cn';
-import { useSession } from '../session';
-import { ModuleTile } from './icons';
-import { Logo } from './logo';
+import { MenuList } from './menu-list';
 
-export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle: () => void }) {
-  const path = usePathname();
-  const { permissions } = useSession();
-  const active = moduleForPath(path);
-  const visible = MENU.filter((m) => permissions.includes(m.permission));
+export function Sidebar({
+  collapsed,
+  onToggle,
+  onCopilot,
+}: {
+  collapsed: boolean;
+  onToggle: () => void;
+  /** Left out for people who may not use it. */
+  onCopilot?: () => void;
+}) {
+  const foot =
+    'flex h-11 w-full items-center gap-3 rounded-xl px-3 text-sm font-semibold text-muted transition-colors hover:bg-surface-2 hover:text-text';
   return (
     <aside
       aria-label="Main navigation"
       className={cn(
-        'shell-nav sticky top-0 hidden h-screen shrink-0 flex-col border-r border-border bg-surface transition-[width] duration-200 md:flex',
-        collapsed ? 'w-[4.5rem]' : 'w-64',
+        'shell-nav sticky top-16 hidden h-[calc(100vh-4rem)] shrink-0 flex-col overflow-hidden transition-[width] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] md:flex',
+        collapsed ? 'w-[4.75rem]' : 'w-[17rem]',
       )}
     >
-      <div className="flex h-[4.5rem] items-center gap-2 px-5">
-        <Logo compact={collapsed} />
-      </div>
-      <nav className="flex-1 overflow-y-auto px-3 py-2">
-        <ul className="space-y-1.5">
-          {visible.map((m) => {
-            const on = active?.key === m.key || active?.under === m.key;
-            return (
-              <li key={m.key}>
-                <Link
-                  href={m.href}
-                  title={collapsed ? m.name : undefined}
-                  aria-current={on ? 'page' : undefined}
-                  className={cn(
-                    'flex items-center gap-3 rounded-xl px-2 py-2 text-base font-medium text-muted transition-colors hover:bg-surface-2 hover:text-text',
-                    on && 'bg-accent/12 font-semibold text-text',
-                  )}
-                >
-                  <ModuleTile k={m.key} />
-                  {!collapsed && <span className="flex-1 truncate">{m.name}</span>}
-                </Link>
-              </li>
-            );
-          })}
-        </ul>
+      <nav aria-label="Sections" className="flex-1 overflow-x-hidden overflow-y-auto px-2.5 pt-4 pb-2">
+        <MenuList collapsed={collapsed} />
       </nav>
-      <button
-        onClick={onToggle}
-        className="flex h-12 items-center gap-2 border-t border-border px-5 text-sm text-muted hover:text-text"
-        aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-      >
-        {collapsed ? <ChevronsRight className="size-4" /> : <ChevronsLeft className="size-4" />}
-        {!collapsed && 'Collapse'}
-      </button>
+      <div className="space-y-1 border-t border-border p-2.5">
+        {onCopilot && (
+          <button
+            onClick={onCopilot}
+            className={cn(foot, collapsed && 'justify-center')}
+            aria-label="Open Copilot"
+            title="Ask Copilot"
+          >
+            <Bot className="size-5 shrink-0" />
+            {!collapsed && 'Ask Copilot'}
+          </button>
+        )}
+        <button
+          onClick={onToggle}
+          className={cn(foot, collapsed && 'justify-center')}
+          aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+        >
+          {collapsed ? <ChevronsRight className="size-5 shrink-0" /> : <ChevronsLeft className="size-5 shrink-0" />}
+          {!collapsed && 'Make the menu small'}
+        </button>
+      </div>
     </aside>
   );
 }

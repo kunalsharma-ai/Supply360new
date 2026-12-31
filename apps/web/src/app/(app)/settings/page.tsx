@@ -1,25 +1,31 @@
 'use client';
 import type { TenantSettings } from '@s360/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ChevronRight, Save } from 'lucide-react';
+import { ChevronRight, Palette, Play, Save } from 'lucide-react';
 import Link from 'next/link';
 import type { FormEvent } from 'react';
 import { toast } from 'sonner';
 import { FunSwitch } from '@/components/fun/fun-switch';
 import { PageHeader } from '@/components/page-header';
-import { useTheme } from '@/components/providers';
+import { useLook } from '@/components/providers';
 import { useCan, useSession } from '@/components/session';
 import { ModuleIcon } from '@/components/shell/icons';
+import { useShell } from '@/components/shell/shell-context';
 import { Button } from '@/components/ui/button';
 import { Card, CardBody, CardHeader } from '@/components/ui/card';
 import { Input, Label, Select } from '@/components/ui/input';
 import { ErrorState, Loading, NoPermission } from '@/components/ui/states';
 import { api, ApiError } from '@/lib/api';
-import { MODULES } from '@/lib/modules';
-import { THEMES, type ThemeId } from '@/lib/themes';
-import { cn } from '@/lib/cn';
+import { mayOpen, MODULES } from '@/lib/modules';
+import { THEMES, themeOf, type LookTheme } from '@/lib/look';
 
-const ZONES = typeof Intl.supportedValuesOf === 'function' ? Intl.supportedValuesOf('timeZone') : ['UTC'];
+// Browsers leave UTC out of their list, and it is what a new workspace has.
+const ZONES = [
+  'UTC',
+  ...(typeof Intl.supportedValuesOf === 'function'
+    ? Intl.supportedValuesOf('timeZone').filter((z) => z !== 'UTC')
+    : []),
+];
 
 const SETUP = [
   {
@@ -45,9 +51,7 @@ function SetupLinks() {
   return (
     <div className="mb-6 grid items-start gap-6 lg:grid-cols-3">
       {SETUP.map((g) => {
-        const mods = g.keys
-          .map((k) => MODULES.find((m) => m.key === k)!)
-          .filter((m) => permissions.includes(m.permission));
+        const mods = g.keys.map((k) => MODULES.find((m) => m.key === k)!).filter((m) => mayOpen(m, permissions));
         if (!mods.length) return null;
         return (
           <Card key={g.title}>
@@ -57,11 +61,11 @@ function SetupLinks() {
                 <li key={m.key}>
                   <Link
                     href={m.href}
-                    className="group flex items-center gap-3.5 rounded-xl px-3 py-3 hover:bg-surface-2"
+                    className="menu-link group flex items-center gap-3.5 rounded-xl px-3 py-3 transition-colors hover:bg-surface-2"
                   >
                     <span
                       aria-hidden
-                      className="grid size-10 shrink-0 place-items-center rounded-xl bg-accent/10 text-accent"
+                      className="menu-tile grid size-11 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-m1 to-m2 text-white"
                     >
                       <ModuleIcon k={m.key} className="size-5" />
                     </span>
@@ -85,7 +89,8 @@ function SetupLinks() {
 export default function SettingsPage() {
   const can = useCan('settings.read');
   const canManage = useCan('settings.manage');
-  const { theme, setTheme, motion, setMotion } = useTheme();
+  const { look, setLook } = useLook();
+  const { openLook, playWelcome } = useShell();
   const qc = useQueryClient();
   const q = useQuery({
     queryKey: ['settings'],
@@ -109,7 +114,8 @@ export default function SettingsPage() {
       displayName: String(f.get('displayName')),
       timezone: String(f.get('timezone')),
       locale: String(f.get('locale')),
-      defaultTheme: f.get('defaultTheme') as ThemeId,
+      defaultTheme: f.get('defaultTheme') as LookTheme,
+      signups: f.get('signups') === 'on',
       defaultExecutionMode: 'manual',
     });
   };
@@ -170,6 +176,21 @@ export default function SettingsPage() {
                       <Label htmlFor="execMode">Who sends invitations at first</Label>
                       <Input id="execMode" value="A person, until automation is set up" readOnly aria-readonly />
                     </div>
+                    <label className="flex items-start gap-3 rounded-xl border border-border p-3.5 text-sm sm:col-span-2">
+                      <input
+                        type="checkbox"
+                        name="signups"
+                        defaultChecked={q.data.value.signups}
+                        className="mt-0.5 size-5 shrink-0 accent-[var(--accent)]"
+                      />
+                      <span>
+                        <span className="block font-semibold">People may ask for an account</span>
+                        <span className="text-muted">
+                          The sign-up page sends you a request. Nobody gets in until you approve it under People and
+                          roles.
+                        </span>
+                      </span>
+                    </label>
                     {canManage && (
                       <div className="flex justify-end sm:col-span-2">
                         <Button type="submit" variant="primary" disabled={save.isPending}>
@@ -184,30 +205,39 @@ export default function SettingsPage() {
             )
           )}
         </Card>
-        <Card id="look" className="scroll-mt-24">
-          <CardHeader title="Colours and motion" description="Only for you, on this device" />
-          <CardBody className="grid gap-2">
-            <FunSwitch className="mb-2" checked={motion} onCheckedChange={setMotion} label="Motion effects" />
-            {THEMES.map((t) => (
-              <button
-                key={t.id}
-                onClick={() => setTheme(t.id)}
-                aria-pressed={theme === t.id}
-                className={cn(
-                  'flex items-center gap-3 rounded-lg border border-border p-3 text-left hover:bg-surface-2',
-                  theme === t.id && 'border-accent ring-1 ring-accent/40',
-                )}
-              >
-                <span className="flex h-8 w-12 overflow-hidden rounded-md ring-1 ring-border" aria-hidden>
-                  <span className="w-2/3" style={{ background: t.swatch[0] }} />
-                  <span className="w-1/3" style={{ background: t.swatch[1] }} />
-                </span>
-                <span>
-                  <span className="block text-sm font-medium">{t.name}</span>
-                  <span className="block text-xs text-muted">{t.hint}</span>
-                </span>
-              </button>
-            ))}
+        <Card id="look" className="scroll-mt-24 overflow-hidden">
+          <div
+            aria-hidden
+            className="h-24"
+            style={{ background: `linear-gradient(120deg, ${themeOf(look.theme).g.join(', ')})` }}
+          />
+          <CardBody className="space-y-4">
+            <div>
+              <h2 className="text-lg font-bold tracking-tight">Colours and style</h2>
+              <p className="mt-0.5 text-sm text-muted">
+                You use {themeOf(look.theme).name}. Only you see your choice, on every device you sign in on.
+              </p>
+            </div>
+            <Button variant="primary" onClick={openLook}>
+              <Palette /> Change the look
+            </Button>
+            <div className="space-y-3 border-t border-border pt-4">
+              <FunSwitch
+                checked={look.motion}
+                onCheckedChange={(motion) => setLook({ ...look, motion })}
+                label="Motion effects"
+              />
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <FunSwitch
+                  checked={look.welcome}
+                  onCheckedChange={(welcome) => setLook({ ...look, welcome })}
+                  label="Welcome film after signing in"
+                />
+                <Button size="sm" onClick={playWelcome}>
+                  <Play /> Play it
+                </Button>
+              </div>
+            </div>
           </CardBody>
         </Card>
       </div>

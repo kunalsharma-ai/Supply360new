@@ -7,7 +7,7 @@ import { fmtN, groupOf, GROUPS, type Group, type ProjectSummary } from '@/lib/in
 
 /** A calm surface for lists and dashboards: it does not lift on hover, because the rows inside are what you press. */
 export function Panel({ className, ...p }: HTMLAttributes<HTMLElement>) {
-  return <section className={cn('rounded-2xl border border-border bg-surface shadow-glow', className)} {...p} />;
+  return <section className={cn('card rounded-2xl', className)} {...p} />;
 }
 
 export const LOOK: Record<Group, { dot: string; pill: string }> = {
@@ -46,7 +46,7 @@ export function Progress({ done, target }: { done: number; target: number }) {
       </p>
       <div aria-hidden className="mt-1.5 h-2 overflow-hidden rounded-full bg-surface-3">
         <div
-          className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-teal-500"
+          className="h-full rounded-full bg-gradient-to-r from-m1 to-m2 transition-[width] duration-700"
           style={{ width: `${pct}%` }}
         />
       </div>
@@ -77,7 +77,7 @@ export function StatusTabs({
             className={cn(
               'inline-flex h-10 items-center gap-2 rounded-full border px-4 text-sm font-medium whitespace-nowrap transition-colors',
               active
-                ? 'border-accent bg-accent text-accent-contrast'
+                ? 'btn-primary border-transparent'
                 : 'border-border bg-surface text-muted hover:bg-surface-2 hover:text-text',
             )}
           >
@@ -121,8 +121,8 @@ export function RowAction({ children, strong }: { children: string; strong?: boo
   return (
     <span
       className={cn(
-        'inline-flex h-10 items-center justify-center rounded-xl border px-4 text-sm font-semibold whitespace-nowrap',
-        strong ? 'border-accent bg-accent text-accent-contrast' : 'border-border bg-surface text-text',
+        'btn inline-flex h-10 items-center justify-center rounded-xl border px-4 text-sm font-semibold whitespace-nowrap',
+        strong ? 'btn-primary border-transparent' : 'border-border bg-surface text-text',
       )}
     >
       {children}

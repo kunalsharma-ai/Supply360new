@@ -23,10 +23,10 @@ export function Dialog({
   return (
     <D.Root open={open} onOpenChange={onOpenChange}>
       <D.Portal>
-        <D.Overlay className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm" />
+        <D.Overlay className="fade-in fixed inset-0 z-50 bg-black/55 backdrop-blur-sm" />
         <D.Content
           className={cn(
-            'fixed top-1/2 left-1/2 z-50 -translate-x-1/2 -translate-y-1/2 rounded-3xl border border-border bg-surface p-6 shadow-2xl',
+            'fixed top-1/2 left-1/2 z-50 -translate-x-1/2 -translate-y-1/2 dialog-in overflow-hidden rounded-3xl border border-border bg-surface p-6 shadow-lift before:absolute before:inset-x-0 before:top-0 before:h-1.5 before:[background-image:var(--btn)]',
             size === 'lg' ? 'w-[min(94vw,960px)]' : 'w-[min(92vw,520px)]',
           )}
         >

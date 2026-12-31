@@ -1,11 +1,11 @@
 'use client';
 import { Command } from 'cmdk';
-import { LogOut, Palette, Search } from 'lucide-react';
+import { LifeBuoy, LogOut, Moon, Palette, Search, SlidersHorizontal, Sun } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { Dialog as D } from 'radix-ui';
-import { MODULES } from '@/lib/modules';
-import { THEMES } from '@/lib/themes';
-import { useTheme } from '../providers';
+import { mayOpen, MODULES } from '@/lib/modules';
+import { THEMES } from '@/lib/look';
+import { useLook } from '../providers';
 import { useSession } from '../session';
 import { ModuleIcon } from './icons';
 
@@ -18,25 +18,27 @@ export function CommandPalette({
   open,
   onOpenChange,
   onSignOut,
+  onLook,
 }: {
   open: boolean;
   onOpenChange: (o: boolean) => void;
   onSignOut: () => void;
+  onLook: () => void;
 }) {
   const router = useRouter();
   const { permissions } = useSession();
-  const { setTheme } = useTheme();
+  const { look, mode, setLook } = useLook();
   const go = (href: string) => {
     onOpenChange(false);
     router.push(href);
   };
   const item =
-    'flex cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-2 text-sm text-muted data-[selected=true]:bg-surface-3 data-[selected=true]:text-text';
+    'flex cursor-pointer items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm font-medium text-muted data-[selected=true]:bg-surface-3 data-[selected=true]:text-text';
   return (
     <D.Root open={open} onOpenChange={onOpenChange}>
       <D.Portal>
-        <D.Overlay className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm" />
-        <D.Content className="fixed top-[14vh] left-1/2 z-50 w-[min(92vw,640px)] -translate-x-1/2 overflow-hidden rounded-xl border border-border bg-surface shadow-2xl">
+        <D.Overlay className="fade-in fixed inset-0 z-50 bg-black/50 backdrop-blur-sm" />
+        <D.Content className="fixed top-[14vh] left-1/2 z-50 w-[min(92vw,640px)] -translate-x-1/2 floating dialog-in overflow-hidden rounded-2xl">
           <D.Title className="sr-only">Command palette</D.Title>
           <D.Description className="sr-only">Search modules and run commands</D.Description>
           <Command label="Command palette" loop>
@@ -55,7 +57,7 @@ export function CommandPalette({
                 heading="Pages"
                 className="text-xs tracking-wider text-muted uppercase [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1.5"
               >
-                {MODULES.filter((m) => !m.onProject && permissions.includes(m.permission)).map((m) => (
+                {MODULES.filter((m) => !m.onProject && mayOpen(m, permissions)).map((m) => (
                   <Command.Item
                     key={m.key}
                     value={`${m.name} ${m.also ?? ''} ${m.summary}${m.key === 'execution' ? ` ${ON_PROJECT}` : ''}`}
@@ -71,12 +73,34 @@ export function CommandPalette({
                 heading="Theme"
                 className="text-xs tracking-wider text-muted uppercase [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1.5"
               >
+                <Command.Item
+                  value="colours and style appearance customise"
+                  onSelect={() => {
+                    onOpenChange(false);
+                    onLook();
+                  }}
+                  className={item}
+                >
+                  <SlidersHorizontal className="size-4" />
+                  <span className="normal-case">Colours and style</span>
+                </Command.Item>
+                <Command.Item
+                  value="dark mode light mode"
+                  onSelect={() => {
+                    setLook({ ...look, mode: mode === 'dark' ? 'light' : 'dark' });
+                    onOpenChange(false);
+                  }}
+                  className={item}
+                >
+                  {mode === 'dark' ? <Sun className="size-4" /> : <Moon className="size-4" />}
+                  <span className="normal-case">Switch to {mode === 'dark' ? 'light' : 'dark'} mode</span>
+                </Command.Item>
                 {THEMES.map((t) => (
                   <Command.Item
                     key={t.id}
                     value={`theme ${t.name}`}
                     onSelect={() => {
-                      setTheme(t.id);
+                      setLook({ ...look, theme: t.id, accent: null, button: null, menuColour: null });
                       onOpenChange(false);
                     }}
                     className={item}
@@ -90,6 +114,10 @@ export function CommandPalette({
                 heading="Account"
                 className="text-xs tracking-wider text-muted uppercase [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1.5"
               >
+                <Command.Item value="ask for support help" onSelect={() => go('/help?view=requests')} className={item}>
+                  <LifeBuoy className="size-4" />
+                  <span className="normal-case">Ask for support</span>
+                </Command.Item>
                 <Command.Item value="sign out log out" onSelect={onSignOut} className={item}>
                   <LogOut className="size-4" />
                   <span className="normal-case">Sign out</span>

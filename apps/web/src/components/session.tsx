@@ -2,9 +2,10 @@
 import type { Me, Permission } from '@s360/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { usePathname, useRouter } from 'next/navigation';
-import { createContext, useContext, useEffect, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useRef, type ReactNode } from 'react';
 import { api, ApiError } from '@/lib/api';
-import { Loading } from './ui/states';
+import { useLook } from './providers';
+import { LogoMark } from './shell/logo';
 
 const SessionCtx = createContext<Me | null>(null);
 
@@ -22,6 +23,14 @@ export function SessionGate({ children }: { children: ReactNode }) {
   const router = useRouter();
   const path = usePathname();
   const q = useQuery({ queryKey: ['me'], queryFn: () => api<Me>('/auth/me'), retry: false });
+  const { adopt } = useLook();
+  const me = q.data;
+  const known = useRef(false);
+  useEffect(() => {
+    if (!me || known.current) return;
+    known.current = true;
+    adopt(me.look, me.defaultTheme);
+  }, [me, adopt]);
   const unauth = q.error instanceof ApiError && q.error.status === 401;
   useEffect(() => {
     if (unauth) router.replace(`/login?next=${encodeURIComponent(path)}`);
@@ -33,5 +42,10 @@ export function SessionGate({ children }: { children: ReactNode }) {
         The Supply360 API is not reachable. Check that it is running, then reload.
       </div>
     );
-  return <Loading label="Checking your session" />;
+  return (
+    <div role="status" className="grid min-h-screen place-content-center justify-items-center gap-4 text-sm text-muted">
+      <LogoMark live className="size-20" />
+      Opening Supply360…
+    </div>
+  );
 }

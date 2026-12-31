@@ -1,34 +1,65 @@
 'use client';
+import type { LookTheme } from '@s360/contracts';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Toaster } from 'sonner';
-import { ApiError } from '@/lib/api';
-import { DEFAULT_THEME, isLight, isTheme, MOTION_KEY, THEME_KEY, type ThemeId } from '@/lib/themes';
+import { api, ApiError } from '@/lib/api';
+import { DEFAULT_LOOK, LOOK_COOKIE, lookVars, MODE_COOKIE, sameLook, type Look, type Mode } from '@/lib/look';
 
-interface ThemeState {
-  theme: ThemeId;
-  setTheme: (t: ThemeId) => void;
-  /** Playful motion (tilt, floating shapes, count-ups). Always off when the OS asks for reduced motion. */
+interface LookState {
+  look: Look;
+  /** What `system` comes down to right now. */
+  mode: Mode;
+  /** Changes the look here at once, and keeps it with the account when signed in. */
+  setLook: (l: Look) => void;
+  /** Called once the account is known: its own look wins, unless one was just chosen on the sign-in page. */
+  adopt: (account: Look | null, workspace: LookTheme) => void;
   motion: boolean;
-  setMotion: (on: boolean) => void;
 }
-const ThemeCtx = createContext<ThemeState>({
-  theme: DEFAULT_THEME,
-  setTheme: () => {},
+const Ctx = createContext<LookState>({
+  look: DEFAULT_LOOK,
+  mode: 'light',
+  setLook: () => {},
+  adopt: () => {},
   motion: true,
-  setMotion: () => {},
 });
-export const useTheme = () => useContext(ThemeCtx);
+export const useLook = () => useContext(Ctx);
 
-const save = (k: string, v: string) => {
-  try {
-    localStorage.setItem(k, v);
-  } catch {
-    /* storage unavailable */
-  }
+const YEAR = 31_536_000;
+const setCookie = (k: string, v: string) => {
+  document.cookie = `${k}=${encodeURIComponent(v)}; path=/; max-age=${YEAR}; samesite=lax`;
 };
+/** Set when somebody picks a look before signing in, so that signing in does not undo it. */
+const FRESH = 's360-look-fresh';
+const session = {
+  get: () => {
+    try {
+      return sessionStorage.getItem(FRESH);
+    } catch {
+      return null;
+    }
+  },
+  set: (v: string | null) => {
+    try {
+      if (v) sessionStorage.setItem(FRESH, v);
+      else sessionStorage.removeItem(FRESH);
+    } catch {
+      /* storage unavailable */
+    }
+  },
+};
+const keep = (l: Look) => api('/auth/me/look', { method: 'PUT', body: l });
 
-export function Providers({ children }: { children: ReactNode }) {
+export function Providers({
+  children,
+  initial,
+  initialMode,
+}: {
+  children: ReactNode;
+  /** From the cookie, or null on a first visit. */
+  initial: Look | null;
+  initialMode: Mode;
+}) {
   const [client] = useState(
     () =>
       new QueryClient({
@@ -40,38 +71,63 @@ export function Providers({ children }: { children: ReactNode }) {
         },
       }),
   );
-  const [theme, setThemeState] = useState<ThemeId>(DEFAULT_THEME);
-  const [motion, setMotionState] = useState(true);
+  const [look, setState] = useState<Look>(initial ?? DEFAULT_LOOK);
+  const [account, setAccount] = useState(false);
+  const [systemDark, setSystemDark] = useState(initialMode === 'dark');
+  const mode: Mode = look.mode === 'system' ? (systemDark ? 'dark' : 'light') : look.mode;
+
   useEffect(() => {
-    try {
-      const saved = localStorage.getItem(THEME_KEY);
-      if (isTheme(saved)) setThemeState(saved);
-      if (localStorage.getItem(MOTION_KEY) === 'off') setMotionState(false);
-    } catch {
-      /* storage unavailable: keep the defaults */
-    }
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    const on = () => setSystemDark(mq.matches);
+    on();
+    mq.addEventListener('change', on);
+    return () => mq.removeEventListener('change', on);
   }, []);
+
   useEffect(() => {
-    document.documentElement.dataset.theme = theme;
-    document.documentElement.dataset.mode = isLight(theme) ? 'light' : 'dark';
-  }, [theme]);
-  useEffect(() => {
-    document.documentElement.dataset.motion = motion ? 'on' : 'off';
-  }, [motion]);
-  const setTheme = (t: ThemeId) => {
-    setThemeState(t);
-    save(THEME_KEY, t);
-  };
-  const setMotion = (on: boolean) => {
-    setMotionState(on);
-    save(MOTION_KEY, on ? 'on' : 'off');
-  };
+    const el = document.documentElement;
+    for (const [k, v] of Object.entries(lookVars(look, mode))) el.style.setProperty(k, v);
+    Object.assign(el.dataset, {
+      theme: look.theme,
+      mode,
+      motion: look.motion ? 'on' : 'off',
+      cards: look.cards,
+      background: look.background,
+    });
+    setCookie(MODE_COOKIE, mode);
+  }, [look, mode]);
+
+  const show = useCallback((l: Look) => {
+    setState(l);
+    setCookie(LOOK_COOKIE, JSON.stringify(l));
+  }, []);
+  const setLook = useCallback(
+    (l: Look) => {
+      show(l);
+      if (account) void keep(l).catch(() => {});
+      else session.set('1');
+    },
+    [account, show],
+  );
+  const adopt = useCallback(
+    (saved: Look | null, workspace: LookTheme) => {
+      setAccount(true);
+      if (session.get()) {
+        session.set(null);
+        void keep(look).catch(() => {});
+      } else if (saved) {
+        if (!sameLook(saved, look)) show(saved);
+      } else if (!initial && workspace !== look.theme) show({ ...look, theme: workspace });
+    },
+    [initial, look, show],
+  );
+  const value = useMemo(() => ({ look, mode, setLook, adopt, motion: look.motion }), [look, mode, setLook, adopt]);
   return (
-    <ThemeCtx.Provider value={{ theme, setTheme, motion, setMotion }}>
+    <Ctx.Provider value={value}>
       <QueryClientProvider client={client}>
         {children}
-        <Toaster theme={isLight(theme) ? 'light' : 'dark'} position="bottom-right" richColors closeButton />
+        <Toaster theme={mode} position="bottom-right" richColors closeButton />
       </QueryClientProvider>
-    </ThemeCtx.Provider>
+    </Ctx.Provider>
   );
 }

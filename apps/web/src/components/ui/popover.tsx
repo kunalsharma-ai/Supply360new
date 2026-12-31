@@ -18,7 +18,7 @@ export function PopoverContent({ className, ...p }: ComponentProps<typeof P.Cont
         sideOffset={8}
         collisionPadding={16}
         className={cn(
-          'z-50 flex max-h-[min(var(--radix-popover-content-available-height),26rem)] w-[min(92vw,34rem)] flex-col rounded-2xl border border-border bg-surface shadow-2xl focus-visible:outline-none',
+          'z-50 flex max-h-[min(var(--radix-popover-content-available-height),26rem)] w-[min(92vw,34rem)] flex-col floating pop-in rounded-2xl focus-visible:outline-none',
           className,
         )}
         {...p}

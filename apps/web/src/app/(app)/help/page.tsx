@@ -1,0 +1,42 @@
+'use client';
+import { Sparkles } from 'lucide-react';
+import { useSearchParams } from 'next/navigation';
+import { HelpCentre } from '@/components/help/help-centre';
+import { Support } from '@/components/help/support';
+import { PageHeader } from '@/components/page-header';
+import { LinkTabs } from '@/components/shell/page-tabs';
+import { useShell } from '@/components/shell/shell-context';
+import { Button } from '@/components/ui/button';
+
+export default function HelpPage() {
+  const asking = useSearchParams().get('view') === 'requests';
+  const { openHow } = useShell();
+  return (
+    <>
+      <PageHeader
+        title={asking ? 'Ask for support' : 'How can we help?'}
+        description={
+          asking
+            ? 'Write to the admins of your workspace and read their answers.'
+            : 'Answers, step-by-step guides, and people to ask.'
+        }
+        actions={
+          <Button onClick={openHow}>
+            <Sparkles /> How Supply360 works
+          </Button>
+        }
+      />
+      <LinkTabs
+        label="Help"
+        current={asking ? '/help?view=requests' : '/help'}
+        tabs={[
+          { href: '/help', label: 'Answers and guides' },
+          { href: '/help?view=requests', label: 'Ask for support' },
+        ]}
+      />
+      <div className="page-in" key={String(asking)}>
+        {asking ? <Support /> : <HelpCentre inside />}
+      </div>
+    </>
+  );
+}
