@@ -1,13 +1,15 @@
 'use client';
+import { PANEL_LABELS, type PanelCode } from '@s360/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
+import { Bar } from '@/components/fieldwork/fieldwork-views';
 import { PageHeader } from '@/components/page-header';
 import { useCan } from '@/components/session';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardHeader } from '@/components/ui/card';
 import { DataTable } from '@/components/ui/data-table';
-import { Label, Select } from '@/components/ui/input';
-import { Empty, ErrorState, Loading, NoPermission } from '@/components/ui/states';
+import { Select } from '@/components/ui/input';
+import { Block, Empty, ErrorState, NoPermission } from '@/components/ui/states';
 import { api } from '@/lib/api';
 import { fmtN } from '@/lib/audience';
 import type { Perf } from '@/lib/intelligence';
@@ -87,12 +89,47 @@ function PerfTable({ title, rows, keyLabel }: { title: string; rows: Perf[]; key
   );
 }
 
+/** The panels side by side: how many people start, and how many of those invited complete. */
+function PanelRace({ rows }: { rows: Perf[] }) {
+  const measures = [
+    { title: 'Start after an invitation', of: (r: Perf) => r.startRate },
+    { title: 'Complete after an invitation', of: (r: Perf) => r.completesPerInvite },
+  ];
+  return (
+    <div className="grid gap-4 md:grid-cols-2">
+      {measures.map((m) => {
+        const list = [...rows].sort((a, b) => (m.of(b) ?? -1) - (m.of(a) ?? -1));
+        const max = Math.max(1, ...rows.map((r) => m.of(r) ?? 0));
+        return (
+          <Card key={m.title} className="p-5">
+            <h2 className="mb-4 text-lg font-bold tracking-tight">{m.title}</h2>
+            <ol className="space-y-3.5">
+              {list.map((r) => (
+                <li key={r.key}>
+                  <p className="mb-1.5 flex items-baseline justify-between gap-3 text-sm">
+                    <span className="font-semibold">{r.key}</span>
+                    <span className="font-display text-lg leading-none font-bold tabular-nums">{rate(m.of(r))}</span>
+                  </p>
+                  <Bar value={m.of(r) ?? 0} max={max} label={`${r.key}: ${rate(m.of(r))}`} />
+                </li>
+              ))}
+            </ol>
+          </Card>
+        );
+      })}
+    </div>
+  );
+}
+
 export default function AudienceIntelligencePage() {
   const can = useCan('audience.read');
   const [days, setDays] = useState(90);
   const q = useQuery({
     queryKey: ['audience-intel', days],
-    queryFn: () => api<Data>(`/intelligence/audience?days=${days}`),
+    queryFn: async () => {
+      const d = await api<Data>(`/intelligence/audience?days=${days}`);
+      return { ...d, panels: d.panels.map((r) => ({ ...r, key: PANEL_LABELS[r.key as PanelCode] ?? r.key })) };
+    },
     enabled: can,
   });
   if (!can) return <NoPermission permission="audience.read" />;
@@ -101,22 +138,29 @@ export default function AudienceIntelligencePage() {
       <PageHeader
         title="Panel performance"
         description="Which panels, countries and quotas answer best, measured on your own invitations. Small samples are marked."
+        actions={
+          <Select aria-label="Period" className="w-44" value={days} onChange={(e) => setDays(Number(e.target.value))}>
+            <option value={7}>Last 7 days</option>
+            <option value={30}>Last 30 days</option>
+            <option value={90}>Last 90 days</option>
+            <option value={365}>Last year</option>
+          </Select>
+        }
       />
-      <div className="mb-4 w-48">
-        <Label htmlFor="ai-days">Period</Label>
-        <Select id="ai-days" value={days} onChange={(e) => setDays(Number(e.target.value))}>
-          <option value={7}>Last 7 days</option>
-          <option value={30}>Last 30 days</option>
-          <option value={90}>Last 90 days</option>
-          <option value={365}>Last year</option>
-        </Select>
-      </div>
       {q.isLoading ? (
-        <Loading />
+        <Block className="h-96 rounded-2xl" />
       ) : q.error ? (
         <ErrorState error={q.error} />
+      ) : !q.data!.panels.length ? (
+        <Card>
+          <Empty title="No invitations in this period" art="reports">
+            Once projects send invitations, you see here which panels, countries and quotas answer best. Try a longer
+            period.
+          </Empty>
+        </Card>
       ) : (
         <div className="space-y-6">
+          <PanelRace rows={q.data!.panels} />
           <p className="text-xs text-muted">
             Start rate: {q.data!.definitions.startRate}. Incidence: {q.data!.definitions.incidence}. A small sample has
             fewer than {q.data!.minSample.sent} invitations or {q.data!.minSample.screened} screened sessions.

@@ -1,7 +1,7 @@
 'use client';
 import type { TenantSettings } from '@s360/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ChevronRight, Palette, Play, Save } from 'lucide-react';
+import { ChevronRight, Palette, Save, Sparkles } from 'lucide-react';
 import Link from 'next/link';
 import type { FormEvent } from 'react';
 import { toast } from 'sonner';
@@ -40,8 +40,8 @@ const SETUP = [
   },
   {
     title: 'People and safety',
-    text: 'Who can sign in, and what was changed.',
-    keys: ['users', 'security', 'audit', 'super-admin'],
+    text: 'Who can sign in, how they are greeted, and what was changed.',
+    keys: ['users', 'greetings', 'security', 'audit', 'super-admin'],
   },
 ];
 
@@ -90,7 +90,7 @@ export default function SettingsPage() {
   const can = useCan('settings.read');
   const canManage = useCan('settings.manage');
   const { look, setLook } = useLook();
-  const { openLook, playWelcome } = useShell();
+  const { openLook } = useShell();
   const qc = useQueryClient();
   const q = useQuery({
     queryKey: ['settings'],
@@ -140,6 +140,7 @@ export default function SettingsPage() {
                       <Label htmlFor="displayName">Display name</Label>
                       <Input
                         id="displayName"
+                        data-icon="building"
                         name="displayName"
                         defaultValue={q.data.value.displayName}
                         required
@@ -148,7 +149,7 @@ export default function SettingsPage() {
                     </div>
                     <div>
                       <Label htmlFor="timezone">Time zone</Label>
-                      <Select id="timezone" name="timezone" defaultValue={q.data.value.timezone}>
+                      <Select id="timezone" data-icon="globe" name="timezone" defaultValue={q.data.value.timezone}>
                         {ZONES.map((z) => (
                           <option key={z}>{z}</option>
                         ))}
@@ -156,7 +157,7 @@ export default function SettingsPage() {
                     </div>
                     <div>
                       <Label htmlFor="locale">Locale</Label>
-                      <Select id="locale" name="locale" defaultValue={q.data.value.locale}>
+                      <Select id="locale" data-icon="language" name="locale" defaultValue={q.data.value.locale}>
                         {['en', 'en-GB', 'en-IN', 'en-US', 'de-DE', 'fr-FR', 'es-ES', 'ja-JP'].map((l) => (
                           <option key={l}>{l}</option>
                         ))}
@@ -164,7 +165,12 @@ export default function SettingsPage() {
                     </div>
                     <div>
                       <Label htmlFor="defaultTheme">Default theme for new people</Label>
-                      <Select id="defaultTheme" name="defaultTheme" defaultValue={q.data.value.defaultTheme}>
+                      <Select
+                        id="defaultTheme"
+                        data-icon="palette"
+                        name="defaultTheme"
+                        defaultValue={q.data.value.defaultTheme}
+                      >
                         {THEMES.map((t) => (
                           <option key={t.id} value={t.id}>
                             {t.name}
@@ -174,7 +180,13 @@ export default function SettingsPage() {
                     </div>
                     <div>
                       <Label htmlFor="execMode">Who sends invitations at first</Label>
-                      <Input id="execMode" value="A person, until automation is set up" readOnly aria-readonly />
+                      <Input
+                        id="execMode"
+                        data-icon="list"
+                        value="A person, until automation is set up"
+                        readOnly
+                        aria-readonly
+                      />
                     </div>
                     <label className="flex items-start gap-3 rounded-xl border border-border p-3.5 text-sm sm:col-span-2">
                       <input
@@ -227,16 +239,11 @@ export default function SettingsPage() {
                 onCheckedChange={(motion) => setLook({ ...look, motion })}
                 label="Motion effects"
               />
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <FunSwitch
-                  checked={look.welcome}
-                  onCheckedChange={(welcome) => setLook({ ...look, welcome })}
-                  label="Welcome film after signing in"
-                />
-                <Button size="sm" onClick={playWelcome}>
-                  <Play /> Play it
-                </Button>
-              </div>
+              <Button asChild>
+                <Link href="/settings/greetings">
+                  <Sparkles /> Your greetings
+                </Link>
+              </Button>
             </div>
           </CardBody>
         </Card>

@@ -12,9 +12,10 @@ import { useCan } from '@/components/session';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardBody, CardHeader } from '@/components/ui/card';
+import { DataTable } from '@/components/ui/data-table';
 import { Dialog } from '@/components/ui/dialog';
 import { Input, Label } from '@/components/ui/input';
-import { Empty, ErrorState, Loading } from '@/components/ui/states';
+import { Block, Empty, ErrorState, Loading } from '@/components/ui/states';
 import { api } from '@/lib/api';
 import { fmtN } from '@/lib/audience';
 import {
@@ -24,6 +25,7 @@ import {
   type PortfolioRow,
   type ProjectForecast,
   type Rate,
+  type Risk,
 } from '@/lib/intelligence';
 
 const BASIS: Record<Rate['basis'], string> = {
@@ -56,7 +58,7 @@ function RateRow({ name, def, r }: { name: string; def: string; r: Rate }) {
 /** The full forecast of one project. */
 export function ProjectForecastView({ id }: { id: string }) {
   const q = useQuery({ queryKey: ['forecast', id], queryFn: () => api<ProjectForecast>(`/projects/${id}/forecast`) });
-  if (q.isLoading) return <Loading />;
+  if (q.isLoading) return <Block className="h-[40rem] rounded-2xl" />;
   if (q.error) return <ErrorState error={q.error} />;
   const f = q.data!;
   const need = f.invitationsNeeded;
@@ -238,6 +240,7 @@ function AssumptionsCard() {
         }
       />
       <CardBody>
+        {!a && <Block className="h-[5.6rem] rounded-xl" />}
         {a && (
           <dl className="grid grid-cols-3 gap-3">
             <Stat label="Start rate" value={`${a.startRatePercent}%`} />
@@ -269,7 +272,7 @@ function AssumptionsCard() {
           ))}
           <div>
             <Label htmlFor="as-reason">Reason</Label>
-            <Input id="as-reason" name="reason" required minLength={3} maxLength={300} />
+            <Input id="as-reason" data-icon="note" name="reason" required minLength={3} maxLength={300} />
           </div>
           <div className="flex justify-end gap-2">
             <Button type="button" variant="ghost" onClick={() => setOpen(false)}>
@@ -281,6 +284,45 @@ function AssumptionsCard() {
           </div>
         </form>
       </Dialog>
+    </Card>
+  );
+}
+
+const ORDER: Risk[] = ['off_track', 'at_risk', 'not_enough_data', 'no_deadline', 'on_track', 'reached'];
+const RISK_COLOUR: Record<Risk, string> = {
+  off_track: '#e11d48',
+  at_risk: '#d97706',
+  not_enough_data: '#64748b',
+  no_deadline: '#a8a29e',
+  on_track: '#059669',
+  reached: '#2563eb',
+};
+/** How many projects are in which state of risk, at a glance. */
+function RiskStrip({ items }: { items: PortfolioRow[] }) {
+  const parts = ORDER.map((risk) => ({ risk, rows: items.filter((r) => r.risk === risk) })).filter(
+    (x) => x.rows.length,
+  );
+  return (
+    <Card className="flex flex-wrap items-center gap-x-8 gap-y-3 px-5 py-4" data-testid="risk-strip">
+      <p className="text-sm font-medium text-muted">
+        <span className="font-display mr-2 text-3xl leading-none font-extrabold text-text tabular-nums">
+          {items.length}
+        </span>
+        active {items.length === 1 ? 'project' : 'projects'}
+      </p>
+      <ul className="flex flex-wrap gap-x-6 gap-y-2">
+        {parts.map(({ risk, rows }) => (
+          <li key={risk} className="flex items-center gap-2 text-sm font-medium">
+            <span aria-hidden className="size-3 rounded" style={{ background: RISK_COLOUR[risk] }} />
+            {rows[0]!.riskLabel} <span className="font-bold tabular-nums">{rows.length}</span>
+          </li>
+        ))}
+      </ul>
+      <div aria-hidden className="flex h-3 min-w-40 flex-1 gap-0.5 overflow-hidden rounded-md">
+        {parts.map(({ risk, rows }) => (
+          <span key={risk} style={{ flexGrow: rows.length, background: RISK_COLOUR[risk] }} />
+        ))}
+      </div>
     </Card>
   );
 }
@@ -298,61 +340,119 @@ export function DeliveryView() {
         description="How many people each project still needs to invite, and which ones may be late. These are suggestions: nothing is sent from here."
       />
       <div className="space-y-6">
-        <Card>
+        {!!q.data?.items.length && <RiskStrip items={q.data.items} />}
+        {q.isLoading && <Block className="h-[5.5rem] rounded-2xl" />}
+        <Card className="overflow-hidden">
           <CardHeader title="Active projects" description="Riskiest first. Open one for its full forecast." />
-          <CardBody>
-            {q.isLoading ? (
-              <Loading />
-            ) : q.error ? (
-              <ErrorState error={q.error} />
-            ) : !q.data?.items.length ? (
-              <Empty title="No active projects">
-                Projects appear here once they are ready, live, paused or on hold at the source.
-              </Empty>
-            ) : (
-              <Table
-                head={
-                  <>
-                    <Th>Project</Th>
-                    <Th>Risk</Th>
-                    <Th right>Completes</Th>
-                    <Th right>Per day / needed</Th>
-                    <Th right>Invitations needed</Th>
-                    <Th right>Held</Th>
-                    <Th right>Cells behind</Th>
-                  </>
-                }
-              >
-                {q.data.items.map((r) => (
-                  <tr key={r.id} data-testid="delivery-row">
-                    <Td>
-                      <Link className="text-accent underline" href={`/projects/${r.id}/results`}>
+          {q.isLoading ? (
+            <Loading tall />
+          ) : q.error ? (
+            <ErrorState error={q.error} />
+          ) : !q.data?.items.length ? (
+            <Empty title="No active projects" art="reports">
+              Projects appear here once they are ready, live, paused or on hold at the source.
+            </Empty>
+          ) : (
+            <DataTable
+              id="delivery"
+              label="Active projects"
+              rows={q.data.items}
+              rowKey={(r) => r.id}
+              rowTestId="delivery-row"
+              search={(r) => `${supplyCode(r.projectCode)} ${r.name}`}
+              searchLabel="Search topic or code"
+              columns={[
+                {
+                  key: 'project',
+                  head: 'Project',
+                  wide: true,
+                  sort: (r) => r.name,
+                  cell: (r) => (
+                    <Link
+                      className="block font-semibold hover:text-accent hover:underline"
+                      href={`/projects/${r.id}/results`}
+                    >
+                      {r.name}
+                      <span className="block font-mono text-xs font-normal text-muted">
                         {supplyCode(r.projectCode)}
-                      </Link>
-                      <span className="block text-xs text-muted">{r.name}</span>
-                    </Td>
-                    <Td>
+                      </span>
+                    </Link>
+                  ),
+                },
+                {
+                  key: 'risk',
+                  head: 'Risk',
+                  sort: (r) => ORDER.indexOf(r.risk),
+                  cell: (r) => (
+                    <div className="whitespace-nowrap">
                       <Badge tone={RISK_TONE[r.risk]}>{r.riskLabel}</Badge>
-                      {r.usesAssumptions && <span className="block text-xs text-muted">uses assumptions</span>}
-                    </Td>
-                    <Td right>
-                      {fmtN(r.complete)} / {fmtN(r.target)}
-                    </Td>
-                    <Td right>
-                      {r.pace.perDay} / {r.pace.neededPerDay ?? '—'}
-                    </Td>
-                    <Td right>
-                      {r.invitationsNeeded
-                        ? `${fmtN(r.invitationsNeeded.low)} to ${fmtN(r.invitationsNeeded.high)}`
-                        : '—'}
-                    </Td>
-                    <Td right>{fmtN(r.heldNotInvited)}</Td>
-                    <Td right>{r.underperformingCells}</Td>
-                  </tr>
-                ))}
-              </Table>
-            )}
-          </CardBody>
+                      {r.usesAssumptions && <span className="mt-1 block text-xs text-muted">uses assumptions</span>}
+                    </div>
+                  ),
+                },
+                {
+                  key: 'done',
+                  head: 'Completes',
+                  right: true,
+                  sort: (r) => (r.target ? r.complete / r.target : 0),
+                  cell: (r) => (
+                    <span className="inline-flex min-w-28 flex-col gap-1.5">
+                      <span>
+                        <span className="font-semibold">{fmtN(r.complete)}</span> of {fmtN(r.target)}
+                      </span>
+                      <Bar
+                        value={r.complete}
+                        max={r.target ?? 0}
+                        label={`${r.complete} of ${r.target ?? 0} completes`}
+                      />
+                    </span>
+                  ),
+                },
+                {
+                  key: 'pace',
+                  head: 'A day, of what is needed',
+                  right: true,
+                  sort: (r) => (r.pace.neededPerDay ? r.pace.perDay / r.pace.neededPerDay : null),
+                  cell: (r) => (
+                    <span className="inline-flex min-w-28 flex-col gap-1.5">
+                      <span>
+                        <span className="font-semibold">{r.pace.perDay}</span> of {r.pace.neededPerDay ?? '—'}
+                      </span>
+                      <Bar
+                        value={r.pace.perDay}
+                        max={r.pace.neededPerDay ?? 0}
+                        label={`${r.pace.perDay} completes a day, ${r.pace.neededPerDay ?? 'an unknown number'} needed`}
+                      />
+                    </span>
+                  ),
+                },
+                {
+                  key: 'invite',
+                  head: 'Invitations needed',
+                  right: true,
+                  sort: (r) => r.invitationsNeeded?.value,
+                  cell: (r) =>
+                    r.invitationsNeeded ? `${fmtN(r.invitationsNeeded.low)} to ${fmtN(r.invitationsNeeded.high)}` : '—',
+                },
+                {
+                  key: 'held',
+                  head: 'Held',
+                  right: true,
+                  optional: true,
+                  sort: (r) => r.heldNotInvited,
+                  cell: (r) => fmtN(r.heldNotInvited),
+                },
+                {
+                  key: 'behind',
+                  head: 'Quotas behind',
+                  right: true,
+                  optional: true,
+                  sort: (r) => r.underperformingCells,
+                  cell: (r) => r.underperformingCells,
+                },
+              ]}
+            />
+          )}
         </Card>
         <AssumptionsCard />
       </div>

@@ -382,7 +382,14 @@ export default function SampCodePage() {
           )}
           <div>
             <Label htmlFor="vendorCode">Samp360 DIY&apos;s vendor ID in SampCode</Label>
-            <Input id="vendorCode" name="vendorCode" required pattern="[A-Za-z0-9_\-]{2,40}" defaultValue="S360" />
+            <Input
+              id="vendorCode"
+              data-icon="tag"
+              name="vendorCode"
+              required
+              pattern="[A-Za-z0-9_\-]{2,40}"
+              defaultValue="S360"
+            />
           </div>
           <div className="flex justify-end gap-2">
             <Button type="button" onClick={() => setAdding(false)}>

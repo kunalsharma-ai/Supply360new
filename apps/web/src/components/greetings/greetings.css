@@ -1,0 +1,276 @@
+/* The greetings. Every movement starts from somewhere else and ends at the drawing itself, so without motion a scene
+   is its own last picture. Only transform and opacity move. */
+.sky {
+  --glow: #7fa0ff;
+  background: linear-gradient(180deg, var(--s1), var(--s2) 58%, var(--s3));
+}
+/* Light behind the picture, and wide rings that open slowly: depth without a single image. */
+.greet-film::before,
+.greet-film::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.greet-film::before {
+  background:
+    radial-gradient(38rem 26rem at 50% 30%, color-mix(in oklab, var(--gold) 26%, transparent), transparent 70%),
+    radial-gradient(46rem 34rem at 88% 92%, rgb(255 255 255 / 0.12), transparent 70%),
+    radial-gradient(40rem 30rem at 6% 84%, color-mix(in oklab, var(--s1) 70%, transparent), transparent 72%);
+}
+.greet-film::after {
+  background: repeating-radial-gradient(circle at 50% 30%, transparent 0 9.4rem, rgb(255 255 255 / 0.07) 9.5rem 9.6rem);
+  animation: greet-open 4.6s ease-out backwards;
+}
+@keyframes greet-open {
+  from {
+    opacity: 0;
+    transform: scale(0.75);
+  }
+}
+.sky[data-sky='royal'] {
+  --s1: #0a1640;
+  --s2: #1c3bb0;
+  --s3: #4169e6;
+  --gold: #ffd166;
+}
+.sky[data-sky='morning'] {
+  --s1: #1d3f9a;
+  --s2: #3e63c9;
+  --s3: #b8674e;
+  --gold: #ffd58a;
+}
+.sky[data-sky='day'] {
+  --s1: #0c4a94;
+  --s2: #1767bd;
+  --s3: #2f7fcf;
+  --gold: #ffe08a;
+}
+.sky[data-sky='evening'] {
+  --s1: #1a1d57;
+  --s2: #4d3590;
+  --s3: #a2476f;
+  --gold: #ffc27a;
+}
+.sky[data-sky='night'] {
+  --s1: #050a20;
+  --s2: #101d52;
+  --s3: #23408f;
+  --gold: #f4ecc6;
+}
+.sky[data-sky='gold'] {
+  --s1: #0b1233;
+  --s2: #1d2c70;
+  --s3: #3a52b0;
+  --gold: #f6c453;
+}
+.sky[data-sky='festive'] {
+  --s1: #2a0f3d;
+  --s2: #6d1f5b;
+  --s3: #a83a3a;
+  --gold: #ffcf5c;
+}
+
+.greet-film {
+  animation: greet-in 0.45s ease-out backwards;
+}
+.greet-film[data-leaving] {
+  opacity: 0;
+  transform: scale(1.03);
+  transition:
+    opacity 0.4s ease,
+    transform 0.4s ease;
+}
+.greet-word {
+  animation: greet-rise 0.7s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  animation-delay: var(--d, 0ms);
+}
+.greet-time {
+  transform-origin: 0 50%;
+  animation: greet-x var(--long) linear both;
+}
+.greet-card {
+  animation: greet-card 0.5s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+.greet-card[data-leaving] {
+  opacity: 0;
+  transform: translateY(0.75rem);
+  transition:
+    opacity 0.25s ease,
+    transform 0.25s ease;
+}
+.greet-card:is(:hover, :focus-within) .greet-time {
+  animation-play-state: paused;
+}
+
+.scene {
+  overflow: visible;
+}
+.scene * {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.g-pop {
+  animation: greet-pop 0.55s cubic-bezier(0.3, 1.5, 0.5, 1) backwards;
+  animation-delay: var(--d, 0ms);
+}
+.g-fade {
+  animation: greet-in 0.8s ease-out backwards;
+  animation-delay: var(--d, 0ms);
+}
+.g-draw {
+  stroke-dasharray: 1;
+  animation: greet-draw var(--t, 1.4s) cubic-bezier(0.5, 0, 0.2, 1) backwards;
+  animation-delay: var(--d, 0ms);
+}
+.g-ring {
+  opacity: 0.35;
+  animation: greet-ring 2.4s ease-out backwards;
+  animation-delay: var(--d, 0ms);
+}
+.g-from {
+  animation: greet-from 1.1s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  animation-delay: var(--d, 0ms);
+}
+.g-sun {
+  animation: greet-sun 1.8s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+.g-drift {
+  animation: greet-drift 7s ease-out backwards;
+}
+.g-twinkle {
+  animation: greet-twinkle 1.6s ease-in-out 3 alternate backwards;
+  animation-delay: var(--d, 0ms);
+}
+.g-swing {
+  transform-origin: 50% 0 !important;
+  animation: greet-swing 1.5s ease-in-out 3 alternate both;
+  animation-delay: var(--d, 0ms);
+}
+.g-fly {
+  offset-path: path('M-190 210 C -60 230 40 200 110 130 C 130 110 180 80 232 74');
+  offset-distance: 100%;
+  offset-rotate: 0deg;
+  animation: greet-fly 1.7s cubic-bezier(0.3, 0.1, 0.2, 1) backwards;
+}
+.g-stamp {
+  animation: greet-stamp 0.6s cubic-bezier(0.3, 1.3, 0.5, 1) backwards;
+  animation-delay: var(--d, 0ms);
+}
+.g-turn {
+  animation: greet-turn 5s cubic-bezier(0.2, 0.7, 0.3, 1) backwards;
+}
+
+.g-float {
+  animation: greet-float 2.6s cubic-bezier(0.22, 0.8, 0.36, 1) backwards;
+  animation-delay: var(--d, 0ms);
+}
+.g-flame {
+  transform-origin: 50% 100% !important;
+  animation: greet-flame 0.45s ease-in-out 9 alternate both;
+  animation-delay: var(--d, 0ms);
+}
+@keyframes greet-float {
+  from {
+    opacity: 0;
+    transform: translateY(130px) rotate(6deg);
+  }
+}
+@keyframes greet-flame {
+  from {
+    transform: scale(0.85, 0.8) skewX(-5deg);
+  }
+  to {
+    transform: none;
+  }
+}
+@keyframes greet-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes greet-rise {
+  from {
+    opacity: 0;
+    transform: translateY(22px);
+  }
+}
+@keyframes greet-x {
+  from {
+    transform: scaleX(0);
+  }
+}
+@keyframes greet-card {
+  from {
+    opacity: 0;
+    transform: translateY(1.25rem) scale(0.97);
+  }
+}
+@keyframes greet-pop {
+  from {
+    opacity: 0;
+    transform: scale(0);
+  }
+}
+@keyframes greet-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes greet-ring {
+  from {
+    opacity: 0;
+    transform: scale(0.2);
+  }
+  60% {
+    opacity: 0.8;
+  }
+}
+@keyframes greet-from {
+  from {
+    opacity: 0;
+    transform: translate(var(--x, 0), var(--y, 0)) rotate(var(--r, 0deg)) scale(0.4);
+  }
+}
+@keyframes greet-sun {
+  from {
+    transform: translateY(110px);
+  }
+}
+@keyframes greet-drift {
+  from {
+    transform: translateX(var(--x, -40px));
+  }
+}
+@keyframes greet-twinkle {
+  from {
+    opacity: 0.15;
+  }
+}
+@keyframes greet-swing {
+  from {
+    transform: rotate(-7deg);
+  }
+  to {
+    transform: rotate(5deg);
+  }
+}
+@keyframes greet-fly {
+  from {
+    offset-distance: 0%;
+  }
+}
+@keyframes greet-stamp {
+  from {
+    opacity: 0;
+    transform: scale(2.1) rotate(-24deg);
+  }
+}
+@keyframes greet-turn {
+  from {
+    transform: rotate(-140deg);
+  }
+}

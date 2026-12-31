@@ -187,33 +187,53 @@ function ProjectPicks({ items, attributes }: { items: Selection[]; attributes: A
           </Link>
         </Button>
       </div>
-      <div className="overflow-x-auto border-t border-border">
-        <table className="w-full min-w-[52rem] text-sm">
-          <thead>
-            <tr className="bg-surface-2 text-left text-xs text-muted">
-              <th className={cn(th, 'pl-5')}>When</th>
-              <th className={th}>Quota</th>
-              <th className={th}>Who</th>
-              <th className={cn(th, 'text-right')}>Could be picked</th>
-              <th className={cn(th, 'text-right')}>Picked</th>
-              <th className={cn(th, 'pr-5')}>Left out by MADP</th>
+      <div className="border-t border-border dt dt-scroll" tabIndex={0}>
+        <table role="table" className="w-full text-sm">
+          <thead role="rowgroup">
+            <tr role="row" className="bg-surface-2 text-left text-xs text-muted">
+              <th role="columnheader" className={cn(th, 'pl-5')}>
+                When
+              </th>
+              <th role="columnheader" className={th}>
+                Quota
+              </th>
+              <th role="columnheader" className={th}>
+                Who
+              </th>
+              <th role="columnheader" className={cn(th, 'text-right')}>
+                Could be picked
+              </th>
+              <th role="columnheader" className={cn(th, 'text-right')}>
+                Picked
+              </th>
+              <th role="columnheader" className={cn(th, 'pr-5')}>
+                Left out by MADP
+              </th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-border">
+          <tbody role="rowgroup" className="divide-y divide-border">
             {(all ? items : items.slice(0, FEW)).map((s) => (
-              <tr key={s.id}>
-                <td className="px-3 py-3 pl-5 text-xs whitespace-nowrap text-muted tabular-nums">
+              <tr role="row" key={s.id}>
+                <td
+                  role="cell"
+                  data-head="When"
+                  className="px-3 py-3 pl-5 text-xs whitespace-nowrap text-muted tabular-nums"
+                >
                   {fmtTime(s.createdAt)}
                 </td>
-                <td className="px-3 py-3 font-medium">
+                <td role="cell" data-head="Quota" className="px-3 py-3 font-medium">
                   {s.countryCode} · {s.cellName}
                 </td>
-                <td className="px-3 py-3">
+                <td role="cell" data-head="Who" className="px-3 py-3">
                   <CriteriaChips criteria={s.criteria} attributes={attributes} />
                 </td>
-                <td className="px-3 py-3 text-right tabular-nums">{fmtN(s.eligible)}</td>
-                <td className="px-3 py-3 text-right text-base font-bold tabular-nums">{fmtN(s.refs)}</td>
-                <td className="px-3 py-3 pr-5 text-xs text-muted">
+                <td role="cell" data-head="Could be picked" className="px-3 py-3 text-right tabular-nums">
+                  {fmtN(s.eligible)}
+                </td>
+                <td role="cell" data-head="Picked" className="px-3 py-3 text-right text-base font-bold tabular-nums">
+                  {fmtN(s.refs)}
+                </td>
+                <td role="cell" data-head="Left out by MADP" className="px-3 py-3 pr-5 text-xs text-muted">
                   {leftOut(s.excluded)
                     .map((x) => `${fmtN(x.n)} ${x.label}`)
                     .join(', ') || 'Nobody'}

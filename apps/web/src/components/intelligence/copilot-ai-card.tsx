@@ -146,7 +146,13 @@ export function CopilotAiCard() {
         <CardBody className="grid gap-3 sm:grid-cols-2">
           <div className="sm:col-span-2">
             <Label htmlFor="cai-preset">Provider</Label>
-            <Select id="cai-preset" value={preset?.id ?? ''} disabled={off} onChange={(e) => pick(e.target.value)}>
+            <Select
+              id="cai-preset"
+              data-icon="server"
+              value={preset?.id ?? ''}
+              disabled={off}
+              onChange={(e) => pick(e.target.value)}
+            >
               <option value="">{d?.configured ? `${d.label} (saved)` : 'Choose an AI…'}</option>
               {AI_PRESETS.map((p) => (
                 <option key={p.id} value={p.id}>
@@ -159,7 +165,13 @@ export function CopilotAiCard() {
           </div>
           <div>
             <Label htmlFor="cai-kind">API type</Label>
-            <Select id="cai-kind" value={kind} disabled={off} onChange={(e) => setKind(e.target.value as ProviderKind)}>
+            <Select
+              id="cai-kind"
+              data-icon="list"
+              value={kind}
+              disabled={off}
+              onChange={(e) => setKind(e.target.value as ProviderKind)}
+            >
               {(Object.keys(PROVIDER_KIND_LABELS) as ProviderKind[]).map((k) => (
                 <option key={k} value={k}>
                   {PROVIDER_KIND_LABELS[k]}
@@ -222,6 +234,7 @@ export function CopilotAiCard() {
             <div className="flex gap-2">
               <Input
                 id="cai-model"
+                data-icon="tag"
                 list="cai-models"
                 required
                 value={model}

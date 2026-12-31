@@ -74,26 +74,38 @@ export function AllocationView({ projectId: id }: { projectId: string }) {
           Quotas in the same group share their market&apos;s target; different groups overlap by design. Preferred and
           exclusive allocation across several suppliers are not built yet.
         </p>
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-border text-left text-xs text-muted">
-                <th className="py-2 pr-3 font-medium">Quota</th>
-                <th className="px-3 py-2 text-right font-medium">Target</th>
-                <th className="px-3 py-2 text-right font-medium">Samp360 DIY completes</th>
-                <th className="px-3 py-2 text-right font-medium">Cap on people held</th>
-                <th className="py-2 pl-3 text-right font-medium">Held now</th>
+        <div className="dt dt-scroll rounded-xl border border-border" tabIndex={0}>
+          <table role="table" className="w-full text-sm">
+            <thead role="rowgroup">
+              <tr role="row" className="border-b border-border text-left text-xs text-muted">
+                <th role="columnheader" className="py-2 pr-3 font-medium">
+                  Quota
+                </th>
+                <th role="columnheader" className="px-3 py-2 text-right font-medium">
+                  Target
+                </th>
+                <th role="columnheader" className="px-3 py-2 text-right font-medium">
+                  Samp360 DIY completes
+                </th>
+                <th role="columnheader" className="px-3 py-2 text-right font-medium">
+                  Cap on people held
+                </th>
+                <th role="columnheader" className="py-2 pl-3 text-right font-medium">
+                  Held now
+                </th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-border">
+            <tbody role="rowgroup" className="divide-y divide-border">
               {cells.map((c) => (
-                <tr key={c.id}>
-                  <td className="py-2 pr-3">
+                <tr role="row" key={c.id}>
+                  <td role="cell" data-head="Quota" className="py-2 pr-3">
                     {cellLabel(c)}
                     {c.group && <span className="ml-1 text-xs text-muted">({c.group})</span>}
                   </td>
-                  <td className="px-3 py-2 text-right tabular-nums">{fmtN(c.sourceTarget)}</td>
-                  <td className="px-3 py-2 text-right">
+                  <td role="cell" data-head="Target" className="px-3 py-2 text-right tabular-nums">
+                    {fmtN(c.sourceTarget)}
+                  </td>
+                  <td role="cell" data-head="Samp360 DIY completes" className="px-3 py-2 text-right">
                     {mode === 'manual' ? (
                       <Input
                         aria-label={`Samp360 DIY completes for ${cellLabel(c)}`}
@@ -107,7 +119,7 @@ export function AllocationView({ projectId: id }: { projectId: string }) {
                       <span className="tabular-nums">{fmtN(c.allocation)}</span>
                     )}
                   </td>
-                  <td className="px-3 py-2 text-right">
+                  <td role="cell" data-head="Cap on people held" className="px-3 py-2 text-right">
                     <Input
                       aria-label={`Cap for ${cellLabel(c)}`}
                       type="number"
@@ -118,7 +130,9 @@ export function AllocationView({ projectId: id }: { projectId: string }) {
                     />
                     {!c.inviteCap && <p className="mt-1 text-xs text-muted">suggested {fmtN(c.suggestedCap)}</p>}
                   </td>
-                  <td className="py-2 pl-3 text-right tabular-nums">{fmtN(c.held)}</td>
+                  <td role="cell" data-head="Held now" className="py-2 pl-3 text-right tabular-nums">
+                    {fmtN(c.held)}
+                  </td>
                 </tr>
               ))}
             </tbody>

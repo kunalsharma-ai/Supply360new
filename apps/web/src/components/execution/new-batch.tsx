@@ -45,7 +45,13 @@ export function NewBatch({ d, policy }: { d: ProjectExecution; policy: Policy })
     >
       <div className="min-w-0">
         <Label htmlFor="b-cell">Quota</Label>
-        <Select id="b-cell" value={chosen?.id ?? ''} onChange={(e) => setCellId(e.target.value)} required>
+        <Select
+          id="b-cell"
+          data-icon="people"
+          value={chosen?.id ?? ''}
+          onChange={(e) => setCellId(e.target.value)}
+          required
+        >
           {cells.map((c) => (
             <option key={c.id} value={c.id}>
               {c.countryCode} · {c.name} ({fmtN(c.available)} to invite)
@@ -71,7 +77,14 @@ export function NewBatch({ d, policy }: { d: ProjectExecution; policy: Policy })
       </div>
       <div className="min-w-0">
         <Label htmlFor="b-reason">Reason</Label>
-        <Input id="b-reason" value={reason} onChange={(e) => setReason(e.target.value)} minLength={3} required />
+        <Input
+          id="b-reason"
+          data-icon="note"
+          value={reason}
+          onChange={(e) => setReason(e.target.value)}
+          minLength={3}
+          required
+        />
       </div>
       <Button
         type="submit"

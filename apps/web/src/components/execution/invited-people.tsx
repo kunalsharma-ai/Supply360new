@@ -29,7 +29,7 @@ import { Card, CardBody, CardHeader } from '@/components/ui/card';
 import { Flag } from '@/components/ui/flag';
 import { PanelLogo, PANEL_NAME } from '@/components/ui/panel-logo';
 import { Input } from '@/components/ui/input';
-import { Empty, ErrorState, Loading } from '@/components/ui/states';
+import { Block, Empty, ErrorState, Loading } from '@/components/ui/states';
 import { api } from '@/lib/api';
 import { fmtN } from '@/lib/audience';
 import { cn } from '@/lib/cn';
@@ -243,6 +243,7 @@ export function InvitedPeople({ projectId }: { projectId: string }) {
     });
 
   // Before the first batch there is nobody to show, and the sending plan says what to do.
+  if (q.isLoading) return <Block className="h-[34rem] rounded-2xl" />;
   if (!q.error && !d?.countries.length) return null;
   return (
     <Card>
@@ -387,11 +388,11 @@ export function InvitedPeople({ projectId }: { projectId: string }) {
                     }
                   />
                 ) : (
-                  <div className="overflow-x-auto rounded-xl border border-border">
-                    <table className="w-full text-sm">
-                      <thead className="bg-surface-2/70">
-                        <tr className="text-left text-xs tracking-wide text-muted uppercase">
-                          <th className="w-8 py-2.5 pl-3">
+                  <div className="dt dt-scroll rounded-xl border border-border" tabIndex={0}>
+                    <table role="table" className="w-full text-sm">
+                      <thead role="rowgroup" className="bg-surface-2/70">
+                        <tr role="row" className="text-left text-xs tracking-wide text-muted uppercase">
+                          <th role="columnheader" className="w-8 py-2.5 pl-3">
                             {canSend && remindable.length > 0 && (
                               <input
                                 type="checkbox"
@@ -404,14 +405,24 @@ export function InvitedPeople({ projectId }: { projectId: string }) {
                               />
                             )}
                           </th>
-                          <th className="py-2.5 pr-3 font-semibold">Member</th>
-                          <th className="px-3 py-2.5 font-semibold">Country</th>
-                          <th className="px-3 py-2.5 font-semibold">Where they are</th>
-                          <th className="px-3 py-2.5 font-semibold">Automatic follow-up</th>
-                          <th className="py-2.5 pr-4 pl-3 text-right font-semibold">Remind now</th>
+                          <th role="columnheader" className="py-2.5 pr-3 font-semibold">
+                            Member
+                          </th>
+                          <th role="columnheader" className="px-3 py-2.5 font-semibold">
+                            Country
+                          </th>
+                          <th role="columnheader" className="px-3 py-2.5 font-semibold">
+                            Where they are
+                          </th>
+                          <th role="columnheader" className="px-3 py-2.5 font-semibold">
+                            Automatic follow-up
+                          </th>
+                          <th role="columnheader" className="py-2.5 pr-4 pl-3 text-right font-semibold">
+                            Remind now
+                          </th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-border">
+                      <tbody role="rowgroup" className="divide-y divide-border">
                         {d.rows.map((r) => (
                           <PersonRow
                             key={r.id}
@@ -576,8 +587,8 @@ function PersonRow(p: {
   const next = whenNext(r);
   const can = r.state === 'waiting' && r.canFollowUp;
   return (
-    <tr className={cn('align-top transition hover:bg-surface-2/50', p.picked && 'bg-accent/5')}>
-      <td className="py-3 pl-3">
+    <tr role="row" className={cn('align-top transition hover:bg-surface-2/50', p.picked && 'bg-accent/5')}>
+      <td role="cell" className="py-3 pl-3">
         {p.canSend && can && (
           <input
             type="checkbox"
@@ -588,7 +599,7 @@ function PersonRow(p: {
           />
         )}
       </td>
-      <td className="py-3 pr-3">
+      <td role="cell" data-head="Member" className="py-3 pr-3">
         <div className="flex items-center gap-2.5">
           <PanelLogo panel={r.panel} size={34} />
           <div>
@@ -615,21 +626,21 @@ function PersonRow(p: {
           </div>
         </div>
       </td>
-      <td className="px-3 py-3">
+      <td role="cell" data-head="Country" className="px-3 py-3">
         <span className="inline-flex items-center gap-2">
           <Flag code={r.countryCode} />
           {countryName(r.countryCode)}
         </span>
         {r.cell && !/^whole market$/i.test(r.cell) && <p className="mt-0.5 text-xs text-muted">{r.cell}</p>}
       </td>
-      <td className="px-3 py-3">
+      <td role="cell" data-head="Where they are" className="px-3 py-3">
         <span className={cn('inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium', st.tone)}>
           <st.Icon className="size-3.5" aria-hidden />
           {st.label}
         </span>
         <Steps r={r} />
       </td>
-      <td className="px-3 py-3 text-xs">
+      <td role="cell" data-head="Automatic follow-up" className="px-3 py-3 text-xs">
         {r.state !== 'waiting' ? (
           <span className="text-muted">Stopped: not needed</span>
         ) : r.nextAutoAt ? (
@@ -644,7 +655,7 @@ function PersonRow(p: {
           {r.autoLeft > 1 ? ` · ${r.autoLeft} to go` : ''}
         </p>
       </td>
-      <td className="py-3 pr-4 pl-3 text-right">
+      <td role="cell" data-head="Remind now" className="py-3 pr-4 pl-3 text-right">
         {r.state !== 'waiting' ? (
           <span className="inline-flex items-center gap-1 text-xs text-success">
             <CheckCircle2 className="size-4" aria-hidden /> Done

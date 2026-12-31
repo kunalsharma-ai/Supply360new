@@ -1,5 +1,13 @@
 'use client';
-import { QA_MODE_HINTS, QA_MODE_LABELS, QA_MODES, type QaMode, supplyCode } from '@s360/contracts';
+import {
+  QA_MODE_HINTS,
+  QA_MODE_LABELS,
+  QA_MODES,
+  type QaMode,
+  supplyCode,
+  LIFECYCLE_LABELS,
+  type Lifecycle,
+} from '@s360/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Activity, FlaskConical, Save } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
@@ -30,7 +38,7 @@ interface Row {
   id: string;
   projectCode: string;
   name: string;
-  lifecycle: string;
+  lifecycle: Lifecycle;
   qaMode: QaMode;
 }
 
@@ -240,29 +248,31 @@ export default function SampIntelPage() {
 
           <Card className="lg:col-span-2">
             <CardHeader title="QA mode per project" description="Projects start as Human only." />
-            <div className="overflow-x-auto" tabIndex={0}>
-              <table className="w-full text-left text-sm">
-                <thead>
-                  <tr className="border-b border-border text-xs text-muted">
-                    <th scope="col" className="px-5 py-2.5 font-medium">
+            <div className="dt dt-scroll" tabIndex={0}>
+              <table role="table" className="w-full text-left text-sm">
+                <thead role="rowgroup">
+                  <tr role="row" className="border-b border-border text-xs text-muted">
+                    <th role="columnheader" scope="col" className="px-5 py-2.5 font-medium">
                       Project
                     </th>
-                    <th scope="col" className="px-5 py-2.5 font-medium">
-                      Lifecycle
+                    <th role="columnheader" scope="col" className="px-5 py-2.5 font-medium">
+                      State
                     </th>
-                    <th scope="col" className="px-5 py-2.5 font-medium">
+                    <th role="columnheader" scope="col" className="px-5 py-2.5 font-medium">
                       QA mode
                     </th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-border">
+                <tbody role="rowgroup" className="divide-y divide-border">
                   {(rows.data ?? []).map((r) => (
-                    <tr key={r.id} data-testid="qa-mode-row">
-                      <td className="px-5 py-2.5">
+                    <tr role="row" key={r.id} data-testid="qa-mode-row">
+                      <td role="cell" data-head="Project" className="px-5 py-2.5">
                         <span className="font-mono text-xs">{supplyCode(r.projectCode)}</span> · {r.name}
                       </td>
-                      <td className="px-5 py-2.5 text-muted">{r.lifecycle}</td>
-                      <td className="px-5 py-2.5">
+                      <td role="cell" data-head="State" className="px-5 py-2.5 text-muted">
+                        {LIFECYCLE_LABELS[r.lifecycle]}
+                      </td>
+                      <td role="cell" data-head="QA mode" className="px-5 py-2.5">
                         <Select
                           aria-label={`QA mode for ${supplyCode(r.projectCode)}`}
                           value={r.qaMode}
@@ -305,7 +315,7 @@ export default function SampIntelPage() {
             </p>
             <div>
               <Label htmlFor="qa-reason">Reason</Label>
-              <Input id="qa-reason" name="reason" required minLength={3} maxLength={300} />
+              <Input id="qa-reason" data-icon="note" name="reason" required minLength={3} maxLength={300} />
             </div>
             <div className="flex justify-end gap-2">
               <Button type="button" variant="ghost" onClick={() => setChange(null)}>

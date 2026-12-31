@@ -8,7 +8,9 @@ import {
   type DropoutKind,
   supplyCode,
 } from '@s360/contracts';
+import { Tabs } from '@/components/ui/tabs';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { RotateCcw, UserRoundCheck } from 'lucide-react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useMemo, useState } from 'react';
@@ -18,17 +20,20 @@ import { errMsg } from '@/components/execution/use-batch-actions';
 import { PageHeader } from '@/components/page-header';
 import { useCan } from '@/components/session';
 import { Badge } from '@/components/ui/badge';
+import { Status } from '@/components/ui/status';
 import { Button } from '@/components/ui/button';
 import { Card, CardBody, CardHeader } from '@/components/ui/card';
+import { CheckChip } from '@/components/ui/choice';
+import { DataTable } from '@/components/ui/data-table';
 import { Dialog } from '@/components/ui/dialog';
+import { Flag } from '@/components/ui/flag';
 import { Input, Label, Select } from '@/components/ui/input';
-import { Empty, ErrorState, Loading } from '@/components/ui/states';
+import { Empty, ErrorState, Loading, Skeleton } from '@/components/ui/states';
 import { api } from '@/lib/api';
 import { fmtN, type ProjectQuotas } from '@/lib/audience';
 import { when } from '@/lib/execution';
 import { OUTCOME_TONE, RANGES, type Dropout, type Participant } from '@/lib/fieldwork';
 import type { ProjectSummary } from '@/lib/ingestion';
-import { Table, Td, Th } from './fieldwork-views';
 
 /** Checkbox selection with "everything on this page" and "everyone matching" (the server applies the filter). */
 function useSelection() {
@@ -80,28 +85,15 @@ export function RecontactView() {
           </Button>
         }
       />
-      <div
-        role="tablist"
-        aria-label="Recontact or reinvite"
-        className="mb-4 inline-flex rounded-lg border border-border bg-surface-2 p-1"
-      >
-        {(
-          [
-            ['recontact', 'Recontact past participants'],
-            ['reinvite', 'Reinvite dropouts'],
-          ] as const
-        ).map(([k, label]) => (
-          <button
-            key={k}
-            role="tab"
-            aria-selected={tab === k}
-            className={`rounded-md px-3 py-1.5 text-sm ${tab === k ? 'bg-surface font-medium text-text shadow-sm' : 'text-muted hover:text-text'}`}
-            onClick={() => setTab(k)}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
+      <Tabs
+        label="Recontact or reinvite"
+        value={tab}
+        onChange={setTab}
+        items={[
+          { key: 'recontact', label: 'Recontact past participants', icon: UserRoundCheck },
+          { key: 'reinvite', label: 'Reinvite dropouts', icon: RotateCcw },
+        ]}
+      />
       {tab === 'recontact' ? <Recontact /> : <Reinvite />}
     </>
   );
@@ -190,7 +182,12 @@ function Recontact() {
         <CardBody className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <div>
             <Label htmlFor="rc-from">Earlier project</Label>
-            <Select id="rc-from" value={from} onChange={(e) => (setFrom(e.target.value), setCursor(null), sel.clear())}>
+            <Select
+              id="rc-from"
+              data-icon="folder"
+              value={from}
+              onChange={(e) => (setFrom(e.target.value), setCursor(null), sel.clear())}
+            >
               <option value="">Any project</option>
               {projects.data?.items.map((p) => (
                 <option key={p.id} value={p.id}>
@@ -203,6 +200,7 @@ function Recontact() {
             <Label htmlFor="rc-range">Took part</Label>
             <Select
               id="rc-range"
+              data-icon="clock"
               value={range}
               onChange={(e) => (setRange(e.target.value as typeof range), setCursor(null), sel.clear())}
             >
@@ -239,6 +237,7 @@ function Recontact() {
             <Label htmlFor="rc-country">Market</Label>
             <Input
               id="rc-country"
+              data-icon="globe"
               value={country}
               maxLength={2}
               placeholder="Any, or e.g. US"
@@ -246,35 +245,24 @@ function Recontact() {
             />
           </div>
           <fieldset className="sm:col-span-2 lg:col-span-4">
-            <legend className="mb-1.5 text-xs font-medium text-muted">
-              Outcome (none ticked means any, including no outcome yet)
-            </legend>
+            <legend className="mb-1.5 text-sm font-semibold">How it ended (none ticked means any)</legend>
             <div className="flex flex-wrap gap-2">
               {OUTCOMES.map((o) => (
-                <label
+                <CheckChip
                   key={o}
-                  className="flex items-center gap-1.5 rounded-md border border-border bg-surface-2 px-2 py-1 text-sm"
+                  checked={outcomes.includes(o)}
+                  onChange={(on) => {
+                    setOutcomes((s) => (on ? [...s, o] : s.filter((x) => x !== o)));
+                    setCursor(null);
+                    sel.clear();
+                  }}
                 >
-                  <input
-                    type="checkbox"
-                    checked={outcomes.includes(o)}
-                    onChange={(e) => {
-                      setOutcomes((s) => (e.target.checked ? [...s, o] : s.filter((x) => x !== o)));
-                      setCursor(null);
-                      sel.clear();
-                    }}
-                  />
                   {OUTCOME_LABELS[o]}
-                </label>
+                </CheckChip>
               ))}
-              <label className="flex items-center gap-1.5 rounded-md border border-border bg-surface-2 px-2 py-1 text-sm">
-                <input
-                  type="checkbox"
-                  checked={approvedOnly}
-                  onChange={(e) => (setApprovedOnly(e.target.checked), sel.clear())}
-                />
+              <CheckChip checked={approvedOnly} onChange={(on) => (setApprovedOnly(on), sel.clear())}>
                 Client-approved only
-              </label>
+              </CheckChip>
             </div>
           </fieldset>
         </CardBody>
@@ -301,70 +289,94 @@ function Recontact() {
         {q.error ? (
           <ErrorState error={q.error} />
         ) : !q.data ? (
-          <Loading />
+          <Skeleton />
         ) : !q.data.items.length ? (
           <Empty title="Nobody matches">Try a wider date range or fewer outcomes.</Empty>
         ) : (
-          <CardBody>
-            <Table
-              head={
+          <DataTable
+            id="recontact"
+            label="Participants"
+            rows={q.data.items}
+            rowKey={(p) => p.invitationId}
+            pageSize={50}
+            columns={[
+              {
+                key: 'pick',
+                head: 'Select',
+                top: (
+                  <input
+                    type="checkbox"
+                    aria-label="Select everyone on this page"
+                    checked={pageOn}
+                    onChange={(e) => sel.setPage(page, e.target.checked)}
+                  />
+                ),
+                cell: (p) => (
+                  <input
+                    type="checkbox"
+                    aria-label={`Select ${p.person}`}
+                    checked={sel.has(p.invitationId)}
+                    onChange={() => sel.toggle(p.invitationId)}
+                  />
+                ),
+              },
+              {
+                key: 'person',
+                head: 'Person',
+                cell: (p) => <span className="font-mono text-xs whitespace-nowrap">{p.person}</span>,
+              },
+              {
+                key: 'project',
+                head: 'Project',
+                wide: true,
+                cell: (p) => <span className="font-mono text-xs">{supplyCode(p.projectCode)}</span>,
+              },
+              {
+                key: 'market',
+                head: 'Market',
+                cell: (p) => (
+                  <span className="whitespace-nowrap">
+                    <Flag code={p.countryCode} /> {p.countryCode} · {p.panel}
+                  </span>
+                ),
+              },
+              {
+                key: 'outcome',
+                head: 'Outcome',
+                cell: (p) => (
+                  <span className="whitespace-nowrap">
+                    <Status
+                      value={p.outcome ?? 'none'}
+                      tone={OUTCOME_TONE(p.outcome)}
+                      label={p.outcome ? OUTCOME_LABELS[p.outcome as keyof typeof OUTCOME_LABELS] : 'No outcome'}
+                    />
+                    {p.approval && <span className="ml-1.5 text-xs text-muted">{p.approval}</span>}
+                  </span>
+                ),
+              },
+              {
+                key: 'when',
+                head: 'Took part',
+                cell: (p) => <span className="whitespace-nowrap text-muted">{when(p.participatedAt)}</span>,
+              },
+            ]}
+            footer={
+              (cursor || q.data.nextCursor) && (
                 <>
-                  <Th>
-                    <input
-                      type="checkbox"
-                      aria-label="Select everyone on this page"
-                      checked={pageOn}
-                      onChange={(e) => sel.setPage(page, e.target.checked)}
-                    />
-                  </Th>
-                  <Th>Person</Th>
-                  <Th>Project</Th>
-                  <Th>Market</Th>
-                  <Th>Outcome</Th>
-                  <Th>Took part</Th>
+                  {cursor && (
+                    <Button size="sm" onClick={() => setCursor(null)}>
+                      First page
+                    </Button>
+                  )}
+                  {q.data.nextCursor && (
+                    <Button size="sm" onClick={() => setCursor(q.data.nextCursor)}>
+                      Next page
+                    </Button>
+                  )}
                 </>
-              }
-            >
-              {q.data.items.map((p) => (
-                <tr key={p.invitationId}>
-                  <Td>
-                    <input
-                      type="checkbox"
-                      aria-label={`Select ${p.person}`}
-                      checked={sel.has(p.invitationId)}
-                      onChange={() => sel.toggle(p.invitationId)}
-                    />
-                  </Td>
-                  <Td mono>{p.person}</Td>
-                  <Td>
-                    <span className="font-mono text-xs">{supplyCode(p.projectCode)}</span>
-                  </Td>
-                  <Td mono>
-                    {p.countryCode} · {p.panel}
-                  </Td>
-                  <Td>
-                    <Badge tone={OUTCOME_TONE(p.outcome)}>{(p.outcome ?? '').replaceAll('_', ' ')}</Badge>
-                    {p.approval && <span className="ml-1 text-xs text-muted">{p.approval}</span>}
-                  </Td>
-                  <Td>
-                    <span className="text-xs text-muted">{when(p.participatedAt)}</span>
-                  </Td>
-                </tr>
-              ))}
-            </Table>
-            <div className="mt-3 flex justify-end gap-2">
-              {cursor && (
-                <Button size="sm" onClick={() => setCursor(null)}>
-                  First page
-                </Button>
-              )}
-              {q.data.nextCursor && (
-                <Button size="sm" onClick={() => setCursor(q.data.nextCursor)}>
-                  Next page
-                </Button>
-              )}
-            </div>
-          </CardBody>
+              )
+            }
+          />
         )}
       </Card>
 
@@ -386,6 +398,7 @@ function Recontact() {
                 <Label htmlFor="rc-target">New project</Label>
                 <Select
                   id="rc-target"
+                  data-icon="folder"
                   value={target}
                   onChange={(e) => (setTarget(e.target.value), setCellId(''))}
                   required
@@ -404,6 +417,7 @@ function Recontact() {
                 <Label htmlFor="rc-cell">Quota cell</Label>
                 <Select
                   id="rc-cell"
+                  data-icon="people"
                   value={cell?.id ?? ''}
                   onChange={(e) => setCellId(e.target.value)}
                   required
@@ -499,21 +513,17 @@ function Reinvite() {
         />
         <CardBody className="flex flex-wrap gap-2">
           {DROPOUT_KINDS.map((k) => (
-            <label
+            <CheckChip
               key={k}
-              className="flex items-center gap-1.5 rounded-md border border-border bg-surface-2 px-2 py-1 text-sm"
+              checked={kinds.includes(k)}
+              onChange={(on) => {
+                setKinds((s) => (on ? [...s, k] : s.filter((x) => x !== k)));
+                sel.clear();
+              }}
             >
-              <input
-                type="checkbox"
-                checked={kinds.includes(k)}
-                onChange={(e) => {
-                  setKinds((s) => (e.target.checked ? [...s, k] : s.filter((x) => x !== k)));
-                  sel.clear();
-                }}
-              />
               {DROPOUT_LABELS[k]}
               {q.data && <Badge>{fmtN(q.data.counts[k])}</Badge>}
-            </label>
+            </CheckChip>
           ))}
         </CardBody>
       </Card>
@@ -546,59 +556,81 @@ function Reinvite() {
         ) : !kinds.length ? (
           <Empty title="Tick at least one kind of dropout" />
         ) : !q.data ? (
-          <Loading />
+          <Skeleton />
         ) : !rows.length ? (
           <Empty title="No dropouts of these kinds" />
         ) : (
-          <CardBody>
-            <Table
-              head={
-                <>
-                  <Th>
-                    <input
-                      type="checkbox"
-                      aria-label="Select everyone on this page who can be reinvited"
-                      checked={pageOn}
-                      onChange={(e) => sel.setPage(eligible, e.target.checked)}
-                    />
-                  </Th>
-                  <Th>Person</Th>
-                  <Th>Dropout</Th>
-                  <Th>Invited</Th>
-                  <Th>Opened</Th>
-                  <Th right>Reinvites</Th>
-                </>
-              }
-            >
-              {rows.map((r) => (
-                <tr key={r.invitationId}>
-                  <Td>
-                    <input
-                      type="checkbox"
-                      aria-label={`Select ${r.person}`}
-                      disabled={!r.canReinvite}
-                      checked={r.canReinvite && sel.has(r.invitationId)}
-                      onChange={() => sel.toggle(r.invitationId)}
-                    />
-                  </Td>
-                  <Td mono>
-                    {r.countryCode} {r.person}
-                  </Td>
-                  <Td>{r.dropout ? DROPOUT_LABELS[r.dropout] : '—'}</Td>
-                  <Td>
-                    <span className="text-xs text-muted">{when(r.sentAt)}</span>
-                  </Td>
-                  <Td>
-                    <span className="text-xs text-muted">{when(r.clickedAt)}</span>
-                  </Td>
-                  <Td right>
-                    {r.reinviteCount} / {MAX_REINVITES}
-                    {!r.canReinvite && <span className="block text-xs text-muted">not now</span>}
-                  </Td>
-                </tr>
-              ))}
-            </Table>
-          </CardBody>
+          <DataTable
+            id="dropouts"
+            label="Dropouts"
+            rows={rows}
+            rowKey={(r) => r.invitationId}
+            pageSize={50}
+            columns={[
+              {
+                key: 'pick',
+                head: 'Select',
+                top: (
+                  <input
+                    type="checkbox"
+                    aria-label="Select everyone in this list who can be reinvited"
+                    checked={pageOn}
+                    onChange={(e) => sel.setPage(eligible, e.target.checked)}
+                  />
+                ),
+                cell: (r) => (
+                  <input
+                    type="checkbox"
+                    aria-label={`Select ${r.person}`}
+                    disabled={!r.canReinvite}
+                    checked={r.canReinvite && sel.has(r.invitationId)}
+                    onChange={() => sel.toggle(r.invitationId)}
+                  />
+                ),
+              },
+              {
+                key: 'person',
+                head: 'Person',
+                cell: (r) => (
+                  <span className="whitespace-nowrap">
+                    <Flag code={r.countryCode} />{' '}
+                    <span className="font-mono text-xs whitespace-nowrap">{r.person}</span>
+                  </span>
+                ),
+              },
+              {
+                key: 'kind',
+                head: 'Where they stopped',
+                wide: true,
+                sort: (r) => r.dropout,
+                cell: (r) => (r.dropout ? DROPOUT_LABELS[r.dropout] : '-'),
+              },
+              {
+                key: 'sent',
+                head: 'Invited',
+                sort: (r) => r.sentAt,
+                cell: (r) => <span className="whitespace-nowrap text-muted">{when(r.sentAt)}</span>,
+              },
+              {
+                key: 'opened',
+                head: 'Opened',
+                sort: (r) => r.clickedAt,
+                cell: (r) => <span className="whitespace-nowrap text-muted">{when(r.clickedAt)}</span>,
+              },
+              {
+                key: 'count',
+                head: 'Reinvites',
+                right: true,
+                sort: (r) => r.reinviteCount,
+                cell: (r) => (
+                  <>
+                    {r.reinviteCount} of {MAX_REINVITES}
+                    {!r.canReinvite && <span className="block text-xs text-muted">Not now</span>}
+                  </>
+                ),
+              },
+            ]}
+          />
         )}
       </Card>
       <Dialog
@@ -616,7 +648,14 @@ function Reinvite() {
         >
           <div>
             <Label htmlFor="ri-reason">Reason (kept in the audit log)</Label>
-            <Input id="ri-reason" value={reason} onChange={(e) => setReason(e.target.value)} minLength={3} required />
+            <Input
+              id="ri-reason"
+              data-icon="note"
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              minLength={3}
+              required
+            />
           </div>
           <div className="flex justify-end gap-2">
             <Button type="button" onClick={() => setConfirm(false)}>

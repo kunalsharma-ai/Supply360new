@@ -6,9 +6,21 @@ import { Art } from '../art/art';
 import { LogoMark } from '../shell/logo';
 
 /** The living logo. It shows only while something is really on its way, and not at all when that is quick. */
-export function Loading({ label = 'Loading' }: { label?: string }) {
+export function Loading({
+  label = 'Loading',
+  tall,
+}: {
+  label?: string;
+  /** As high as an empty list, so that nothing below it jumps. */ tall?: boolean;
+}) {
   return (
-    <div role="status" className="late flex min-h-36 flex-col items-center justify-center gap-3 p-6 text-sm text-muted">
+    <div
+      role="status"
+      className={cn(
+        'late flex flex-col items-center justify-center gap-3 p-6 text-sm text-muted',
+        tall ? 'min-h-[17.5rem]' : 'min-h-36',
+      )}
+    >
       <LogoMark live className="size-12" /> {label}…
     </div>
   );

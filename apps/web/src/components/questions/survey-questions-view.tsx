@@ -1,4 +1,5 @@
 'use client';
+import { Tabs } from '@/components/ui/tabs';
 import { supplyCode } from '@s360/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { MessageCircleQuestion, Send, UserCheck } from 'lucide-react';
@@ -61,21 +62,15 @@ export function SurveyQuestionsView() {
         title="Member questions"
         description="Questions members asked about a survey. Tell the client, then write the answer: MADP sends it to the member. No name, e-mail or phone is shown."
       />
-      <div className="mb-4 flex flex-wrap gap-2">
-        {TABS.map(([k, label]) => (
-          <button
-            key={k || 'all'}
-            type="button"
-            onClick={() => setTab(k)}
-            className={`rounded-full border px-3 py-1 text-xs font-medium ${
-              tab === k ? 'border-accent bg-accent/15 text-accent' : 'border-border bg-surface-2 text-muted'
-            }`}
-          >
-            {label}
-            {k && k !== 'open' && q.data ? ` · ${q.data.counts[k]}` : ''}
-          </button>
-        ))}
-      </div>
+      <Tabs
+        label="Which questions"
+        value={tab}
+        onChange={setTab}
+        items={TABS.map(([key, label]) => ({
+          key,
+          label: `${label}${key && key !== 'open' && q.data ? ` · ${q.data.counts[key]}` : ''}`,
+        }))}
+      />
       {q.error ? (
         <ErrorState error={q.error} />
       ) : !q.data ? (

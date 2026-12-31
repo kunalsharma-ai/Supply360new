@@ -260,6 +260,20 @@
       "when": 1798706613121,
       "tag": "0036_accounts_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1798745503788,
+      "tag": "0037_greetings",
+      "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1798745504862,
+      "tag": "0038_greetings_rls",
+      "breakpoints": true
     }
   ]
 }

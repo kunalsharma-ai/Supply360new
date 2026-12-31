@@ -2,7 +2,7 @@ import type { InputHTMLAttributes, LabelHTMLAttributes, SelectHTMLAttributes, Te
 import { cn } from '@/lib/cn';
 
 const field =
-  'h-11 w-full rounded-xl border border-border bg-surface px-3.5 text-sm text-text shadow-[inset_0_1px_2px_rgb(0_0_0/0.05)] transition-[border-color,box-shadow] placeholder:text-muted hover:border-accent/50 focus-visible:border-accent focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/25 aria-[invalid=true]:border-danger';
+  'field h-11 w-full rounded-xl border border-border bg-surface px-3.5 text-sm text-text shadow-[inset_0_1px_2px_rgb(0_0_0/0.05)] transition-[border-color,box-shadow] placeholder:text-muted hover:border-accent/50 focus-visible:border-accent focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/25 aria-[invalid=true]:border-danger';
 
 export function Input({ className, ...p }: InputHTMLAttributes<HTMLInputElement>) {
   return <input className={cn(field, className)} {...p} />;
