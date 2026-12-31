@@ -192,7 +192,7 @@ describe('how it looks, and asking for help', () => {
   it('keeps a look per person and refuses made-up values', async () => {
     const { agent } = await signIn(h, 'alpha', 'admin@alpha.example.invalid');
     const me = (await agent.get('/api/v1/auth/me')).body;
-    expect([me.look, me.defaultTheme]).toEqual([null, 'ocean']);
+    expect([me.look, me.defaultTheme]).toEqual([null, 'royal']);
     const look = { ...DEFAULT_LOOK, theme: 'sunset', mode: 'dark', accent: '#ff7700' };
     expect((await agent.put('/api/v1/auth/me/look').set(csrf).send(look)).status).toBe(204);
     expect((await agent.get('/api/v1/auth/me')).body.look).toEqual(look);

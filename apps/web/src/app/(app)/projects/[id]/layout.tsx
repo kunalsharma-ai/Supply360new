@@ -42,13 +42,13 @@ export default function ProjectLayout({ children }: { children: ReactNode }) {
     <>
       <Link
         href="/projects"
-        className="mb-4 inline-flex items-center gap-1.5 text-sm font-medium text-muted hover:text-text"
+        className="mb-4 inline-flex md:hidden items-center gap-1.5 text-sm font-medium text-muted hover:text-text"
       >
         <ArrowLeft className="size-4" /> All projects
       </Link>
       <PageHeader
         title={d.name}
-        lead={<TopicTile name={d.name} className="size-16 rounded-2xl ring-2 ring-white/60 [&_svg]:size-8" />}
+        lead={<TopicTile name={d.name} className="size-14 rounded-2xl [&_svg]:size-7" />}
         description={
           <>
             <span className="mb-2 flex flex-wrap items-center gap-2">

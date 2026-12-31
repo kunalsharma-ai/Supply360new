@@ -20,6 +20,15 @@ export interface ThemeDef {
 
 export const THEMES: readonly ThemeDef[] = [
   {
+    id: 'royal',
+    name: 'Samp360 Royal',
+    hint: 'Royal blue, deep navy and calm white',
+    g: ['#2448c8', '#4a6fe8', '#a9bdf5'],
+    light: '#f5f7fc',
+    dark: '#0a1022',
+    chart: 0,
+  },
+  {
     id: 'ocean',
     name: 'Ocean Blue',
     hint: 'Blue, cyan and white, like clear water',
@@ -45,15 +54,6 @@ export const THEMES: readonly ThemeDef[] = [
     light: '#ecfaf4',
     dark: '#04140f',
     chart: 2,
-  },
-  {
-    id: 'royal',
-    name: 'Royal Executive',
-    hint: 'Deep navy, royal blue and silver',
-    g: ['#1e3a8a', '#4169e1', '#b8c4d9'],
-    light: '#f0f3fa',
-    dark: '#070d20',
-    chart: 0,
   },
   {
     id: 'sunset',
@@ -121,13 +121,13 @@ const CHART: Record<Mode, Hex[]> = {
 export type Section = 'home' | 'projects' | 'people' | 'questions' | 'automation' | 'reports' | 'settings' | 'help';
 /** Each section has its own pair of colours. Home takes the theme's own. */
 export const SECTION_HUES: Record<Exclude<Section, 'home'>, [Hex, Hex, Hex]> = {
-  projects: ['#ea580c', '#f43f5e', '#fbbf24'],
-  people: ['#059669', '#0891b2', '#a3e635'],
-  questions: ['#7c3aed', '#c026d3', '#fbbf24'],
-  automation: ['#0284c7', '#4f46e5', '#22d3ee'],
-  reports: ['#9333ea', '#db2777', '#38bdf8'],
-  settings: ['#334155', '#2563eb', '#94a3b8'],
-  help: ['#0d9488', '#2563eb', '#fde047'],
+  projects: ['#b4530a', '#d97706', '#fcd9a0'],
+  people: ['#0f766e', '#0d9488', '#a4ede3'],
+  questions: ['#8b2f7f', '#b0529f', '#f3cdeb'],
+  automation: ['#4338ca', '#6366f1', '#c9d0ff'],
+  reports: ['#0369a1', '#0e8fd0', '#b9e4fb'],
+  settings: ['#334155', '#64748b', '#cbd5e1'],
+  help: ['#15803d', '#22935a', '#bdf0cd'],
 };
 
 export type Vars = Record<`--${string}`, string>;

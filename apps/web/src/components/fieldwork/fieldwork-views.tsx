@@ -12,7 +12,10 @@ import { Button } from '@/components/ui/button';
 import { Card, CardBody, CardHeader } from '@/components/ui/card';
 import { Input, Label, Select } from '@/components/ui/input';
 import { Empty, ErrorState, Loading } from '@/components/ui/states';
+import { DataTable } from '@/components/ui/data-table';
+import { Status } from '@/components/ui/status';
 import { api } from '@/lib/api';
+import { cn } from '@/lib/cn';
 import { fmtN } from '@/lib/audience';
 import { when } from '@/lib/execution';
 import {
@@ -35,22 +38,23 @@ export function useFieldwork(id: string) {
   });
 }
 
+/** A small table inside a card, drawn like the big ones. Lists of a whole page use DataTable. */
 export const Th = ({ children, right }: { children?: ReactNode; right?: boolean }) => (
-  <th className={`px-3 py-2 font-medium first:pl-0 ${right ? 'text-right' : ''}`}>{children}</th>
+  <th scope="col" className={right ? 'text-right' : undefined}>
+    {children}
+  </th>
 );
 export const Td = ({ children, right, mono }: { children?: ReactNode; right?: boolean; mono?: boolean }) => (
-  <td className={`px-3 py-2 first:pl-0 ${right ? 'text-right tabular-nums' : ''} ${mono ? 'font-mono text-xs' : ''}`}>
-    {children}
-  </td>
+  <td className={cn(right && 'dt-num', mono && 'font-mono text-xs')}>{children}</td>
 );
 export function Table({ head, children }: { head: ReactNode; children: ReactNode }) {
   return (
-    <div className="overflow-x-auto">
+    <div className="dt dt-scroll -mx-5 -my-5" data-plain>
       <table className="w-full text-sm">
         <thead>
-          <tr className="border-b border-border text-left text-xs text-muted">{head}</tr>
+          <tr>{head}</tr>
         </thead>
-        <tbody className="divide-y divide-border">{children}</tbody>
+        <tbody>{children}</tbody>
       </table>
     </div>
   );
@@ -58,10 +62,10 @@ export function Table({ head, children }: { head: ReactNode; children: ReactNode
 
 export function Stat({ label, value, hint }: { label: string; value: ReactNode; hint?: ReactNode }) {
   return (
-    <div className="rounded-lg border border-border bg-surface-2 p-3">
-      <dt className="text-xs text-muted">{label}</dt>
-      <dd className="mt-1 text-lg font-semibold tabular-nums">{value}</dd>
-      {hint && <dd className="text-xs text-muted">{hint}</dd>}
+    <div className="stat">
+      <dt className="text-xs font-medium text-muted">{label}</dt>
+      <dd className="font-display mt-1 text-xl font-bold tabular-nums">{value}</dd>
+      {hint && <dd className="mt-0.5 text-xs text-muted">{hint}</dd>}
     </div>
   );
 }
@@ -71,7 +75,7 @@ export function Bar({ value, max, label }: { value: number; max: number; label: 
   const w = max > 0 ? Math.min(100, (value / max) * 100) : 0;
   return (
     <div role="img" aria-label={label} className="h-2 w-full min-w-16 overflow-hidden rounded-full bg-surface-3">
-      <div className="h-full rounded-full bg-accent" style={{ width: `${w}%` }} />
+      <div className="grow-x h-full rounded-full bg-gradient-to-r from-m1 to-m2" style={{ width: `${w}%` }} />
     </div>
   );
 }
@@ -113,46 +117,72 @@ export function LiveView() {
         ) : !live.data ? (
           <Loading />
         ) : (
-          <CardBody>
-            <Table
-              head={
-                <>
-                  <Th>Project</Th>
-                  <Th>State</Th>
-                  <Th right>Invited</Th>
-                  <Th right>Opened</Th>
-                  <Th right>Started</Th>
-                  <Th right>Completes</Th>
-                  <Th>Progress</Th>
-                  <Th right>Qualify</Th>
-                </>
-              }
-            >
-              {live.data.items.map((r) => (
-                <tr key={r.id}>
-                  <Td>
-                    <Link className="block hover:underline" href={`/projects/${r.id}/results`}>
-                      <span className="font-mono text-xs">{supplyCode(r.projectCode)}</span>
-                      <span className="block text-xs text-muted">{r.name}</span>
-                    </Link>
-                  </Td>
-                  <Td>
-                    <Badge tone={r.lifecycle === 'live' ? 'success' : 'neutral'}>{r.lifecycle.replace('_', ' ')}</Badge>
-                  </Td>
-                  <Td right>{fmtN(r.sent)}</Td>
-                  <Td right>{fmtN(r.clicked)}</Td>
-                  <Td right>{fmtN(r.started)}</Td>
-                  <Td right>
-                    {fmtN(r.complete)} / {fmtN(r.target)}
-                  </Td>
-                  <Td>
+          <DataTable
+            id="live"
+            label="All projects"
+            rows={live.data.items}
+            rowKey={(r) => r.id}
+            search={(r) => `${supplyCode(r.projectCode)} ${r.name}`}
+            searchLabel="Search topic or code"
+            empty="No projects yet"
+            columns={[
+              {
+                key: 'project',
+                head: 'Project',
+                wide: true,
+                sort: (r) => r.name,
+                cell: (r) => (
+                  <Link
+                    className="block font-semibold hover:text-accent hover:underline"
+                    href={`/projects/${r.id}/results`}
+                  >
+                    {r.name}
+                    <span className="block font-mono text-xs font-normal text-muted">{supplyCode(r.projectCode)}</span>
+                  </Link>
+                ),
+              },
+              { key: 'state', head: 'State', sort: (r) => r.lifecycle, cell: (r) => <Status value={r.lifecycle} /> },
+              { key: 'sent', head: 'Invited', right: true, sort: (r) => r.sent, cell: (r) => fmtN(r.sent) },
+              {
+                key: 'opened',
+                head: 'Opened',
+                right: true,
+                optional: true,
+                sort: (r) => r.clicked,
+                cell: (r) => fmtN(r.clicked),
+              },
+              {
+                key: 'started',
+                head: 'Started',
+                right: true,
+                optional: true,
+                sort: (r) => r.started,
+                cell: (r) => fmtN(r.started),
+              },
+              {
+                key: 'completes',
+                head: 'Completes',
+                right: true,
+                sort: (r) => (r.target ? r.complete / r.target : 0),
+                cell: (r) => (
+                  <span className="inline-flex min-w-28 flex-col gap-1.5">
+                    <span>
+                      <span className="font-semibold">{fmtN(r.complete)}</span> of {fmtN(r.target)}
+                    </span>
                     <Bar value={r.complete} max={r.target} label={`${r.complete} of ${r.target} completes`} />
-                  </Td>
-                  <Td right>{pct(r.incidence)}</Td>
-                </tr>
-              ))}
-            </Table>
-          </CardBody>
+                  </span>
+                ),
+              },
+              {
+                key: 'qualify',
+                head: 'Qualify',
+                right: true,
+                optional: true,
+                sort: (r) => r.incidence,
+                cell: (r) => pct(r.incidence),
+              },
+            ]}
+          />
         )}
       </Card>
     </>
