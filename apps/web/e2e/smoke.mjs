@@ -1275,7 +1275,9 @@ await page.waitForSelector('#code');
 const nextSecret = (await page.locator('code.font-mono').first().textContent()).trim();
 await page.fill('#code', new TOTP({ secret: Secret.fromBase32(nextSecret), period: 30, digits: 6 }).generate());
 await page.click('button[type=submit]');
-await page.getByRole('button', { name: 'Skip intro' }).click();
+await greeting.waitFor();
+check('the greeting is not for the last person', !(await greeting.innerText()).includes('Tenant Admin'));
+await greeting.waitFor({ state: 'detached' });
 await page.getByRole('button', { name: 'Account menu' }).click();
 check(
   'the next person in the same tab gets their own account',
