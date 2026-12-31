@@ -15,7 +15,7 @@ export interface NormalizedMarket {
   vendorLinkStatus: string | null;
   vendorTarget: number | null;
   vendorCompletes: number | null;
-  /** Supply360's own entry link, when SampTrek sent a usable one. */
+  /** Samp360 DIY's own entry link, when SampTrek sent a usable one. */
   entryUrl: string | null;
 }
 
@@ -35,7 +35,7 @@ export interface NormalizedProject {
 }
 
 /**
- * Keeps only what Supply360 needs. Dropped on purpose: other vendors' links, every price (CPI, revenue, payout:
+ * Keeps only what Samp360 DIY needs. Dropped on purpose: other vendors' links, every price (CPI, revenue, payout:
  * finance is out of scope), project manager e-mail, and per-status session counts (live counts arrive as events).
  */
 export function normalize(p: StProject, vendorCode: string): NormalizedProject {

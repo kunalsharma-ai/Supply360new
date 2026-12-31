@@ -41,7 +41,7 @@ export default function ResetPage() {
           ? err.status === 400
             ? 'This link has been used already or has run out. Ask for a new one.'
             : (err.problem.detail ?? err.message)
-          : 'Supply360 cannot be reached right now.',
+          : 'Samp360 DIY cannot be reached right now.',
       );
       setShakes((n) => n + 1);
     } finally {

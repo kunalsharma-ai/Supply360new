@@ -103,7 +103,7 @@ describe('alert settings', () => {
     expect(r.body).toMatchObject({ ok: true });
     expect(sent.at(-1)).toMatchObject({
       channel: 'email',
-      subject: '[Supply360] Test alert',
+      subject: '[Samp360 DIY] Test alert',
       to: ['ops@frequent.example'],
     });
     expect(sent.at(-1)!.cfg).toMatchObject({ host: 'smtp.zoho.in', password: 'app-password-for-tests-only' });
@@ -119,7 +119,7 @@ describe('alert conditions and sending', () => {
     expect(r.raised).toBe(1);
     const mails = sent.slice(before);
     expect(mails).toHaveLength(1);
-    expect(mails[0]!.subject).toBe('[Supply360] PRX10001-S360: US Female is full');
+    expect(mails[0]!.subject).toBe('[Samp360 DIY] PRX10001-S360: US Female is full');
     expect(mails[0]!.text).toContain(`/projects/${ids.PRX10001}/audience`);
     expect((await run()).body).toMatchObject({ raised: 0, sent: 0 });
     expect(sent.length).toBe(before + 1);

@@ -10,7 +10,7 @@ import { DEFAULT_LOOK, LOOK_COOKIE, lookVars, MODE_COOKIE, parseLook, type Mode 
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: { default: 'Supply360', template: '%s · Supply360' },
+  title: { default: 'Samp360 DIY', template: '%s · Samp360 DIY' },
   description: 'Human sample supply and fieldwork automation',
 };
 

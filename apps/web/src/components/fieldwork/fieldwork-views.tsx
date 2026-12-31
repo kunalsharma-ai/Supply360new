@@ -81,7 +81,7 @@ export function Funnel({ fw }: { fw: Fieldwork }) {
   return (
     <dl className="grid gap-3 grid-cols-2 sm:grid-cols-3 xl:grid-cols-6">
       <Stat label="Invited" value={fmtN(t.sent)} />
-      <Stat label="Opened link" value={fmtN(t.clicked)} hint="From Supply360's router" />
+      <Stat label="Opened link" value={fmtN(t.clicked)} hint="From Samp360 DIY's router" />
       <Stat label="Started" value={fmtN(t.started)} hint="Reported by the survey platform, never inferred" />
       <Stat
         label="Completes"
@@ -107,7 +107,7 @@ export function LiveView() {
         description="How the running projects are doing. It refreshes by itself every 15 seconds."
       />
       <Card>
-        <CardHeader title="All projects" description="Supply360's own completes against its vendor target." />
+        <CardHeader title="All projects" description="Samp360 DIY's own completes against its vendor target." />
         {live.error ? (
           <ErrorState error={live.error} />
         ) : !live.data ? (
@@ -255,7 +255,7 @@ function Simulator({ projectId }: { projectId: string }) {
             Play a respondent <Badge tone="demo">Demo data</Badge>
           </span>
         }
-        description="Opens the person's link through the real survey router if they have not, then sends a signed S2S callback exactly as SampTrek would, so you can watch Supply360 react."
+        description="Opens the person's link through the real survey router if they have not, then sends a signed S2S callback exactly as SampTrek would, so you can watch Samp360 DIY react."
       />
       <CardBody>
         {!people.length ? (

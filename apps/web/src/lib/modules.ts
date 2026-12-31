@@ -1,7 +1,7 @@
 import type { Permission } from '@s360/contracts';
 
 /**
- * The Supply360 modules (spec §3, which numbers 35; 7 and 8 share one screen; 36 is SampTrek Marketplace sample requests, 37 members' survey questions). `phase` is when it is built; a module whose phase has not arrived opens an
+ * The Samp360 DIY modules (spec §3, which numbers 35; 7 and 8 share one screen; 36 is SampTrek Marketplace sample requests, 37 members' survey questions). `phase` is when it is built; a module whose phase has not arrived opens an
  * honest status page instead of a mock screen. `ready: true` marks modules that work in this build.
  */
 export interface ModuleDef {
@@ -413,7 +413,7 @@ export const MODULES: ModuleDef[] = [
     phase: 1,
     permission: 'notifications.read',
     ready: true,
-    summary: 'Everything Supply360 told you.',
+    summary: 'Everything Samp360 DIY told you.',
     also: 'Notifications Centre',
   },
   {

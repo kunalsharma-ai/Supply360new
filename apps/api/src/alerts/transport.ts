@@ -19,7 +19,7 @@ export interface SmtpConfig {
   to: string[];
 }
 
-/** How alerts leave Supply360. Tests swap in a fake that records what would be sent. */
+/** How alerts leave Samp360 DIY. Tests swap in a fake that records what would be sent. */
 export interface AlertTransport {
   email(cfg: SmtpConfig, mail: Mail): Promise<void>;
   webhook(url: string, text: string): Promise<void>;

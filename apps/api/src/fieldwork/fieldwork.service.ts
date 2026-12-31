@@ -95,7 +95,7 @@ const REWARD_REFUSALS: Record<string, string> = {
  *   two sources reporting the same thing never count twice, whatever order they arrive in.
  * - Quality flags are for a person to accept or dismiss. They never reject anyone by themselves.
  * - The client's decision on a complete is queued once and handed to MADP, which has the panel add the points the
- *   member was offered. Supply360 never credits a wallet.
+ *   member was offered. Samp360 DIY never credits a wallet.
  */
 @Injectable()
 export class FieldworkService {
@@ -259,8 +259,8 @@ export class FieldworkService {
   }
 
   /**
-   * SampTrek's vendor S2S callback: GET to the template Supply360 gave it, signed over the full URL. A bad
-   * signature is a 401 and counted on the connection. A valid one for someone Supply360 never invited is
+   * SampTrek's vendor S2S callback: GET to the template Samp360 DIY gave it, signed over the full URL. A bad
+   * signature is a 401 and counted on the connection. A valid one for someone Samp360 DIY never invited is
    * acknowledged and ignored, so SampTrek stops retrying it.
    */
   async callback(
@@ -341,7 +341,7 @@ export class FieldworkService {
   // ───────────────────────────── reconciliation ─────────────────────────────
 
   /**
-   * Pulls Supply360's sessions for a project from SampTrek's sessions API, the source of record, records what
+   * Pulls Samp360 DIY's sessions for a project from SampTrek's sessions API, the source of record, records what
    * was missing, and stores what differed. Safe to run any number of times: every event has a stable dedupe key.
    */
   async reconcile(tenantId: string, projectId: string, actor: Actor) {

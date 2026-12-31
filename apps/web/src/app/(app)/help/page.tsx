@@ -22,7 +22,7 @@ export default function HelpPage() {
         }
         actions={
           <Button onClick={openHow}>
-            <Sparkles /> How Supply360 works
+            <Sparkles /> How Samp360 DIY works
           </Button>
         }
       />

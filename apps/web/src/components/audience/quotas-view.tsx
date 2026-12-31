@@ -136,7 +136,7 @@ export function QuotasView({ projectId: id }: { projectId: string }) {
             />
             {!data.cells.length ? (
               <Empty title="No quota cells">
-                Supply360 is not a vendor in any market of this project, or the sync has not run.
+                Samp360 DIY is not a vendor in any market of this project, or the sync has not run.
               </Empty>
             ) : (
               <div className="overflow-x-auto">

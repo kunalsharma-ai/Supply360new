@@ -70,7 +70,7 @@ export function toJson(t: Table, tz: string, meta: Record<string, unknown>): str
 
 export async function toXlsx(t: Table, tz: string, sheetName: string): Promise<Buffer> {
   const wb = new ExcelJS.Workbook();
-  wb.creator = 'Supply360';
+  wb.creator = 'Samp360 DIY';
   wb.created = new Date();
   const ws = wb.addWorksheet(sheetName.slice(0, 31));
   if (t.notice) {

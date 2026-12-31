@@ -197,7 +197,7 @@ export function Topbar({
       </button>
       <Link
         href="/"
-        aria-label="Supply360, go to Home"
+        aria-label="Samp360 DIY, go to Home"
         className="shrink-0 rounded-lg transition-transform hover:scale-[1.03] md:w-[14.6rem]"
       >
         <Logo compact className="sm:hidden" />

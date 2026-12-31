@@ -62,7 +62,7 @@ const op = (summary: string, permission: string | null, body?: z.ZodType, ok?: z
 export function buildOpenApi() {
   return {
     openapi: '3.0.3',
-    info: { title: 'Supply360 API', version: '0.1.0' },
+    info: { title: 'Samp360 DIY API', version: '0.1.0' },
     servers: [{ url: '/api/v1' }],
     components: { securitySchemes: { session: { type: 'apiKey', in: 'cookie', name: 's360_session' } } },
     security: [{ session: [] }],
@@ -159,7 +159,7 @@ export function buildOpenApi() {
         ),
       },
       '/projects/{id}/markets/{cc}/entry-link': {
-        put: op("Paste Supply360's SampTrek entry link for a market", 'projects.manage', EntryLinkApproval),
+        put: op("Paste Samp360 DIY's SampTrek entry link for a market", 'projects.manage', EntryLinkApproval),
       },
       '/projects/{id}/quick-setup': {
         get: op('What one-click set-up would choose and hold, without changing anything', 'audience.read'),
@@ -189,7 +189,7 @@ export function buildOpenApi() {
       },
       '/audience/connections/{id}': { patch: op('Turn a MADP connection on or off', 'integrations.manage') },
       '/audience/connections/{id}/check': { post: op('Signed round trip to MADP', 'integrations.manage') },
-      '/audience/attributes': { get: op('MADP attributes Supply360 may filter on', 'audience.read') },
+      '/audience/attributes': { get: op('MADP attributes Samp360 DIY may filter on', 'audience.read') },
       '/audience/counts': { post: op('Unique people and memberships from MADP', 'audience.read', AudienceCriteria) },
       '/audience/segments': {
         get: op('Saved segments', 'audience.read'),
@@ -338,7 +338,7 @@ export function buildOpenApi() {
         get: { ...op('Participation link: records the click and 302s to the approved entry link', null), security: [] },
       },
       '/r/{tenant}/{project}/{outcome}': {
-        get: { ...op('Respondent redirect landing (302 to the Supply360 thank-you page)', null), security: [] },
+        get: { ...op('Respondent redirect landing (302 to the Samp360 DIY thank-you page)', null), security: [] },
       },
     },
   };

@@ -51,7 +51,7 @@ export const TOPICS: Topic[] = [
       {
         id: 'workspace',
         q: 'What do I write under Workspace?',
-        a: 'The short name your company uses for Supply360, in small letters. A colleague who already signs in knows it, because they type it too. With "Remember me here" ticked, the sign-in page fills it in for you next time.',
+        a: 'The short name your company uses for Samp360 DIY, in small letters. A colleague who already signs in knows it, because they type it too. With "Remember me here" ticked, the sign-in page fills it in for you next time.',
       },
       {
         id: 'forgot',
@@ -66,12 +66,12 @@ export const TOPICS: Topic[] = [
       {
         id: 'lost-phone',
         q: 'I lost the phone with my authenticator app.',
-        a: 'Tell your admin. The person who runs the Supply360 server can reset the second step for your account, and you then scan a new picture at your next sign-in. A new password alone does not reset it.',
+        a: 'Tell your admin. The person who runs the Samp360 DIY server can reset the second step for your account, and you then scan a new picture at your next sign-in. A new password alone does not reset it.',
       },
       {
         id: 'wrong',
         q: 'It says "Workspace, e-mail or password is wrong". Which one?',
-        a: 'Supply360 does not say which, on purpose: otherwise a stranger could find out who has an account. Check all three. After several wrong tries the account is locked for a while.',
+        a: 'Samp360 DIY does not say which, on purpose: otherwise a stranger could find out who has an account. Check all three. After several wrong tries the account is locked for a while.',
       },
     ],
   },
@@ -84,7 +84,7 @@ export const TOPICS: Topic[] = [
     faqs: [
       {
         id: 'what',
-        q: 'What does Supply360 do?',
+        q: 'What does Samp360 DIY do?',
         a: 'It takes a survey project from the moment it arrives to the finished answers: it finds the right panel members, invites them, reminds them, follows who completes the survey, and books their points once the client approves.',
       },
       {
@@ -135,7 +135,7 @@ export const TOPICS: Topic[] = [
       {
         id: 'name',
         q: 'Why do I see a topic and not the full project name?',
-        a: 'Supply360 makes a short topic from the project, such as "Grocery shopping". Members see only that, so neither the client nor the full name gets out.',
+        a: 'Samp360 DIY makes a short topic from the project, such as "Grocery shopping". Members see only that, so neither the client nor the full name gets out.',
       },
       {
         id: 'hold',
@@ -165,7 +165,7 @@ export const TOPICS: Topic[] = [
       {
         id: 'names',
         q: 'Can I see the names or e-mails of members?',
-        a: 'No. Supply360 works with member codes only. Names, addresses and answers stay in MADP. Use the member code to find a person there.',
+        a: 'No. Samp360 DIY works with member codes only. Names, addresses and answers stay in MADP. Use the member code to find a person there.',
       },
       {
         id: 'nobody',
@@ -190,7 +190,7 @@ export const TOPICS: Topic[] = [
       {
         id: 'ways',
         q: 'Manual, semi-automatic or automatic: what is the difference?',
-        a: 'Manual: you press a button for every batch. Semi-automatic: Supply360 makes a batch every day and it goes out only after you approve it. Automatic: Supply360 sends the batches and stops by itself when something looks wrong. For a first project, manual is a good choice.',
+        a: 'Manual: you press a button for every batch. Semi-automatic: Samp360 DIY makes a batch every day and it goes out only after you approve it. Automatic: Samp360 DIY sends the batches and stops by itself when something looks wrong. For a first project, manual is a good choice.',
       },
       {
         id: 'how-many',
@@ -255,7 +255,7 @@ export const TOPICS: Topic[] = [
       {
         id: 'points',
         q: 'When do members get their points?',
-        a: 'After the client has approved their complete. Supply360 then sends the points to MADP by itself. The number of points is always typed by a person when the invitations start.',
+        a: 'After the client has approved their complete. Samp360 DIY then sends the points to MADP by itself. The number of points is always typed by a person when the invitations start.',
         href: '/rewards',
         go: 'Rewards',
       },
@@ -324,7 +324,7 @@ export const GUIDES: Guide[] = [
       },
       {
         title: 'Press Launch',
-        text: 'Supply360 looks for the right people and shows how many it found for each quota.',
+        text: 'Samp360 DIY looks for the right people and shows how many it found for each quota.',
       },
       {
         title: 'Paste the survey link if it asks',
@@ -336,7 +336,7 @@ export const GUIDES: Guide[] = [
   {
     id: 'invite',
     title: 'Send the invitations',
-    text: 'Say how many days you have. Supply360 works out the batches.',
+    text: 'Say how many days you have. Samp360 DIY works out the batches.',
     section: 'automation',
     art: 'invitations',
     minutes: 3,
@@ -349,7 +349,10 @@ export const GUIDES: Guide[] = [
         title: 'Check the name and the points',
         text: 'The name is what members read. Points are always your decision.',
       },
-      { title: 'Choose who sends', text: 'You for every batch, you as the one who approves, or Supply360 by itself.' },
+      {
+        title: 'Choose who sends',
+        text: 'You for every batch, you as the one who approves, or Samp360 DIY by itself.',
+      },
       { title: 'Start', text: 'The same place then shows the progress and the next batch.' },
     ],
   },
@@ -394,7 +397,7 @@ export const GUIDES: Guide[] = [
       },
       {
         title: 'MADP',
-        text: 'Make a service client for Supply360 in MADP, add it here, and press Check. Now people can be found and invited.',
+        text: 'Make a service client for Samp360 DIY in MADP, add it here, and press Check. Now people can be found and invited.',
       },
       {
         title: 'Only practising?',

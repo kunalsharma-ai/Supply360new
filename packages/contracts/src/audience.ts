@@ -3,7 +3,7 @@ import { AdapterMode } from './projects.js';
 
 /**
  * Phase 3: audience from MADP (counts, match, reservations) and SampTrek quota cells mapped to MADP criteria.
- * Shapes follow MADP's service API (madp packages/contracts/src/supply360.ts). Supply360 receives aggregate counts
+ * Shapes follow MADP's service API (madp packages/contracts/src/supply360.ts). Samp360 DIY receives aggregate counts
  * and pseudonymous references only: never names, e-mail addresses, answers or health data.
  */
 
@@ -47,8 +47,8 @@ export const AudienceCriteria = z.object({
 export type AudienceCriteria = z.infer<typeof AudienceCriteria>;
 
 /**
- * A quota cell's mapping. The cell's market country is added by Supply360, and at least one panel is required.
- * MADP issues one reference per panel membership, so with several panels Supply360 asks MADP for one membership
+ * A quota cell's mapping. The cell's market country is added by Samp360 DIY, and at least one panel is required.
+ * MADP issues one reference per panel membership, so with several panels Samp360 DIY asks MADP for one membership
  * per person (`onePerPerson`). Within one panel, a reference is unique per project anyway.
  */
 export const CellMapping = z.object({
@@ -72,9 +72,9 @@ export const ALLOCATION_LABELS: Record<AllocationMode, string> = {
 
 export const AllocationUpdate = z.object({
   mode: AllocationMode,
-  /** Manual only: Supply360 completes needed per cell id. */
+  /** Manual only: Samp360 DIY completes needed per cell id. */
   targets: z.record(z.string().uuid(), z.number().int().min(0).max(1_000_000)).optional(),
-  /** Most people Supply360 may hold for each cell at once. */
+  /** Most people Samp360 DIY may hold for each cell at once. */
   caps: z.record(z.string().uuid(), z.number().int().min(0).max(100_000)),
 });
 export type AllocationUpdate = z.infer<typeof AllocationUpdate>;
@@ -95,7 +95,7 @@ export const AudienceConnectionCreate = z
       .url({ protocol: /^https?$/ })
       .max(300)
       .optional(),
-    /** The service client id MADP issued to Supply360. */
+    /** The service client id MADP issued to Samp360 DIY. */
     clientId: z
       .string()
       .trim()

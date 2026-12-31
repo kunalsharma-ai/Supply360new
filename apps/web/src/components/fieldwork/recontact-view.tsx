@@ -73,7 +73,7 @@ export function RecontactView() {
     <>
       <PageHeader
         title="Recontact and reinvite"
-        description="Invite people who took part before into a new project, or invite dropouts again to finish the same survey. Supply360 only handles MADP references; MADP rechecks consent and contact rules before anyone is contacted."
+        description="Invite people who took part before into a new project, or invite dropouts again to finish the same survey. Samp360 DIY only handles MADP references; MADP rechecks consent and contact rules before anyone is contacted."
         actions={
           <Button asChild>
             <Link href={from ? `/projects/${from}` : '/projects'}>{from ? 'Back to the project' : 'All projects'}</Link>

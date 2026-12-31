@@ -1,10 +1,10 @@
 import type { MetadataRoute } from 'next';
 
-/** What a phone or a computer shows when Supply360 is added to its home screen. */
+/** What a phone or a computer shows when Samp360 DIY is added to its home screen. */
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: 'Supply360',
-    short_name: 'Supply360',
+    name: 'Samp360 DIY',
+    short_name: 'Samp360 DIY',
     start_url: '/',
     display: 'standalone',
     background_color: '#edf5ff',

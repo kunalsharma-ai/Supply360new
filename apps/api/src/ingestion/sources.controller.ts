@@ -75,7 +75,7 @@ export class SourcesController {
             }))
           : [],
       hasCallbackSecret: !!c.callbackSecretSealed || c.mode === 'fixture',
-      /** SampCode's own secret has been pasted; SampTrek connections start with one Supply360 drew. */
+      /** SampCode's own secret has been pasted; SampTrek connections start with one Samp360 DIY drew. */
       hasWebhookSecret: c.kind === 'samptrek' || !!c.callbackSecretSealed,
       pollCheckpoint: c.pollCheckpoint?.toISOString() ?? null,
       lastSyncAt: c.lastSyncAt?.toISOString() ?? null,
@@ -318,7 +318,7 @@ export class SourcesController {
 
   /**
    * FIXTURE only, never in production: play a SampTrek user releasing the next batch of a Marketplace sample request
-   * (or stopping it), then sync, so Supply360's reaction can be seen end to end.
+   * (or stopping it), then sync, so Samp360 DIY's reaction can be seen end to end.
    */
   @Post(':id/fixture/sample-request')
   @HttpCode(200)

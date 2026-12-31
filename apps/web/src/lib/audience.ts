@@ -150,7 +150,7 @@ export function describeCriteria(c: AudienceCriteria | null, attrs: Attribute[] 
   return parts.join(' · ');
 }
 
-/** SampTrek conditions as a readable line. They name question and option ids, which is all Supply360 sees. */
+/** SampTrek conditions as a readable line. They name question and option ids, which is all Samp360 DIY sees. */
 export function describeConditions(conditions: unknown): string {
   if (!Array.isArray(conditions) || !conditions.length) return 'Everyone in the market';
   return conditions

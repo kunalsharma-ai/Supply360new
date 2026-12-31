@@ -174,7 +174,7 @@ export const SOURCE_LABEL: Record<string, string> = {
   samptrek_sessions: 'SampTrek sessions',
   sampcode_webhook: 'SampCode webhook',
   sampcode_sessions: 'SampCode responses',
-  router: 'Supply360 router',
+  router: 'Samp360 DIY router',
 };
 
 export const OUTCOME_TONE = (o: string | null): 'neutral' | 'success' | 'warning' | 'danger' | 'accent' =>

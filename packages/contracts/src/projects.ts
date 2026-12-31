@@ -49,7 +49,7 @@ export const outcomeFromSlug = (slug: string): OutcomeStatus | null => {
 };
 
 /**
- * Supply360's own lifecycle for a project. The source's status always wins over it: HOLD forces `source_hold`,
+ * Samp360 DIY's own lifecycle for a project. The source's status always wins over it: HOLD forces `source_hold`,
  * CLOSED or INVOICED forces `closed`, and a project only dispatches while it is `live` here and LIVE at the source.
  */
 export const Lifecycle = z.enum(['imported', 'ready', 'live', 'paused', 'source_hold', 'closed']);
@@ -101,7 +101,7 @@ export const SourceConnectionCreate = z
      * with the viewer role. Sealed at rest, never returned.
      */
     apiKey: z.string().trim().max(200).optional(),
-    /** Supply360's vendor code at the source, used to find Supply360's own vendor link in each market. */
+    /** Samp360 DIY's vendor code at the source, used to find Samp360 DIY's own vendor link in each market. */
     vendorCode: z
       .string()
       .trim()
@@ -116,8 +116,8 @@ export const SourceConnectionCreate = z
 export type SourceConnectionCreate = z.infer<typeof SourceConnectionCreate>;
 
 /**
- * The signing secret SampTrek or SampCode showed when its webhook endpoint for Supply360 was added. Both draw the
- * secret themselves and cannot take one from Supply360, so it is pasted here.
+ * The signing secret SampTrek or SampCode showed when its webhook endpoint for Samp360 DIY was added. Both draw the
+ * secret themselves and cannot take one from Samp360 DIY, so it is pasted here.
  */
 export const WebhookSecret = z.object({ secret: z.string().trim().min(16).max(200) });
 export type WebhookSecret = z.infer<typeof WebhookSecret>;
@@ -137,8 +137,8 @@ export type SourceConnectionPatch = z.infer<typeof SourceConnectionPatch>;
 
 export const EntryLinkApproval = z.object({
   /**
-   * The live entry link SampTrek gave Supply360 as a vendor, e.g. https://samptrek.example/s/Ab12Cd34?uid=[UID].
-   * Supply360 fills the [UID] placeholder with its own opaque participation token (Phase 4).
+   * The live entry link SampTrek gave Samp360 DIY as a vendor, e.g. https://samptrek.example/s/Ab12Cd34?uid=[UID].
+   * Samp360 DIY fills the [UID] placeholder with its own opaque participation token (Phase 4).
    */
   entryUrl: z
     .url({ protocol: /^https$/ })
@@ -148,7 +148,7 @@ export const EntryLinkApproval = z.object({
 
 /**
  * Launch checks a person may launch without. The others cannot be left out: a project that is not LIVE at its source,
- * has no country for Supply360 or has no quotas yet has nothing to send people to.
+ * has no country for Samp360 DIY or has no quotas yet has nothing to send people to.
  */
 export const IgnorableCheck = z.enum([
   'vendor_link_active',
@@ -163,7 +163,7 @@ export type IgnorableCheck = z.infer<typeof IgnorableCheck>;
 export const IGNORE_EFFECT: Record<IgnorableCheck, string> = {
   vendor_link_active: 'Nobody is invited in that country until the vendor link is active.',
   target: 'Set the number of completes yourself on the audience page.',
-  loi_ir: 'Supply360 works out the numbers without the survey length and qualify rate.',
+  loi_ir: 'Samp360 DIY works out the numbers without the survey length and qualify rate.',
   entry_link: 'Nobody is invited in that country until the link is there.',
   field_dates: 'Invitations keep going after the end date, until you pause or close the project.',
   audience: 'Nobody is invited for a quota without people until you add some.',
@@ -217,7 +217,7 @@ export interface QuickPlanCell {
   group: string;
   name: string;
   isMarketCell: boolean;
-  /** Completes Supply360 needs here. */
+  /** Completes Samp360 DIY needs here. */
   needed: number;
   /** True when a person already chose this cell's audience. */
   chosen: boolean;
@@ -250,7 +250,7 @@ export interface QuickResult {
 
 /** Added to SampTrek's project code, so one project has the same number in both tools and nobody mixes them up. */
 export const CODE_SUFFIX = '-S360';
-/** How Supply360 shows a project's code: PRX10020 in SampTrek is PRX10020-S360 here. */
+/** How Samp360 DIY shows a project's code: PRX10020 in SampTrek is PRX10020-S360 here. */
 export const supplyCode = (code: string) => (code.toUpperCase().endsWith(CODE_SUFFIX) ? code : `${code}${CODE_SUFFIX}`);
 /** SampTrek's own code from what a person typed or pasted, with the suffix or without it. */
 export const samptrekCode = (text: string) => text.replace(/-s360\b/gi, '');

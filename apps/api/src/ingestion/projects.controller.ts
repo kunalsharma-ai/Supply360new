@@ -388,7 +388,7 @@ export class ProjectsController {
     });
   }
 
-  /** SampTrek's API does not send vendor entry links yet, so a person can paste Supply360's own. */
+  /** SampTrek's API does not send vendor entry links yet, so a person can paste Samp360 DIY's own. */
   @Put(':id/markets/:cc/entry-link')
   @RequirePermissions('projects.manage')
   entryLink(
@@ -403,7 +403,7 @@ export class ProjectsController {
       const m = ms.find((x) => x.countryCode === cc);
       if (!m) throw problem.notFound('No such market');
       if (!m.vendorLinkId)
-        throw problem.conflict('not_a_vendor', `Supply360 is not a vendor in this market at ${SOURCE_NAMES[p.source]}`);
+        throw problem.conflict('not_a_vendor', `Samp360 DIY is not a vendor in this market at ${SOURCE_NAMES[p.source]}`);
       const [c] = await tx.select().from(sourceConnections).where(eq(sourceConnections.id, p.connectionId));
       checkEntryHost(c, body.entryUrl);
       await tx

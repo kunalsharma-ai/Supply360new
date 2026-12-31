@@ -121,7 +121,7 @@ export const StSession = z.looseObject({
   vendor: z.looseObject({ code: z.string().nullable().optional() }).nullable().optional(),
 });
 export type StSession = z.infer<typeof StSession>;
-/** What Supply360 keeps of a session: identifiers, status, approval and times only. */
+/** What Samp360 DIY keeps of a session: identifiers, status, approval and times only. */
 export interface SourceSession {
   id: string;
   status: string;
@@ -145,8 +145,8 @@ export const toSourceSession = (s: StSession): SourceSession => ({
 
 /**
  * `GET /sample-requests` (scope marketplace:read): a SampTrek Marketplace launch. Attribute keys and values are the
- * panel's own (T2O, MFR, MHO catalogues), not MADP's; Supply360 matches them. `plan` has every wave as planned at
- * SampTrek, so Supply360 shows the same batches with the same sizes.
+ * panel's own (T2O, MFR, MHO catalogues), not MADP's; Samp360 DIY matches them. `plan` has every wave as planned at
+ * SampTrek, so Samp360 DIY shows the same batches with the same sizes.
  */
 export const StSampleRequest = z.looseObject({
   code: z.string().min(1).max(80),

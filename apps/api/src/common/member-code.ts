@@ -3,7 +3,7 @@ import { sql, type SQL } from 'drizzle-orm';
 
 /**
  * A short, readable code for a panel member, shown in place of the long MADP reference. MADP shows the very same
- * code on its Supply360 project page and finds a member by it, so a person in Supply360 and the member in MADP can
+ * code on its Samp360 DIY project page and finds a member by it, so a person in Samp360 DIY and the member in MADP can
  * be matched without a name or e-mail leaving MADP. It is the panel and the first 8 hex digits of SHA-256 of the
  * reference, e.g. `T2O-3FA9-C21B`. Must stay the same as `memberCode` in MADP (packages/contracts supply360.ts).
  */

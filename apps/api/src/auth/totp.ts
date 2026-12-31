@@ -6,7 +6,7 @@ export function newTotpSecret(): string {
   return new Secret({ size: 20 }).base32;
 }
 
-export function otpauthUri(secret: string, label: string, issuer = 'Supply360'): string {
+export function otpauthUri(secret: string, label: string, issuer = 'Samp360 DIY'): string {
   return new TOTP({
     issuer,
     label,

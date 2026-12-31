@@ -13,7 +13,7 @@ import type {
 
 /**
  * FIXTURE mode: a labelled DEMO population answering exactly like MADP's service API, used until MADP issues
- * Supply360 a service client. Nobody here is real. The population is generated from a fixed seed, so counts are
+ * Samp360 DIY a service client. Nobody here is real. The population is generated from a fixed seed, so counts are
  * the same on every run, and many people belong to more than one panel, which is what the overlap rules are for.
  */
 const POPULATION = 6000;
@@ -69,7 +69,7 @@ const ATTRIBUTES: {
     sensitivity: 'standard',
     values: ['1-49', '50-249', '250-999', '1000+'],
   },
-  // Listed by MADP only to clients with health.aggregate; Supply360 refuses it either way. Nobody holds a value.
+  // Listed by MADP only to clients with health.aggregate; Samp360 DIY refuses it either way. Nobody holds a value.
   { key: 'demographics.ethnicity', label: 'Ethnicity (self-reported)', sensitivity: 'special_category', values: [] },
 ];
 

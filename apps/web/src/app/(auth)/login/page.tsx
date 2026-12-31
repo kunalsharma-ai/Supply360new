@@ -82,7 +82,7 @@ function LoginInner() {
       ? err.status === 429
         ? 'Too many tries. Wait a minute, then try again.'
         : (err.problem.detail ?? err.message)
-      : 'Supply360 cannot be reached right now. Check your connection and try again.';
+      : 'Samp360 DIY cannot be reached right now. Check your connection and try again.';
 
   async function submitPassword(e: FormEvent) {
     e.preventDefault();

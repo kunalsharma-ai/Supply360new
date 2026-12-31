@@ -214,7 +214,7 @@ export function FlowCard({
               </>
             ) : d.lifecycle === 'source_hold' ? (
               <Head title={`On hold at ${sourceName(d)}`}>
-                Supply360 has stopped it. When {sourceName(d)} resumes it, the project comes back as Paused and you
+                Samp360 DIY has stopped it. When {sourceName(d)} resumes it, the project comes back as Paused and you
                 resume it here.
               </Head>
             ) : (

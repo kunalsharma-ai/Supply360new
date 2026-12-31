@@ -10,13 +10,13 @@ import { Logo } from '@/components/shell/logo';
 import { Button } from '@/components/ui/button';
 import { sectionVars } from '@/lib/look';
 
-/** Help for people who are not signed in: getting an account, signing in, and what Supply360 is. */
+/** Help for people who are not signed in: getting an account, signing in, and what Samp360 DIY is. */
 export default function GuidePage() {
   const { look, mode } = useLook();
   return (
     <div className="min-h-screen" style={sectionVars('help', look, mode) as CSSProperties}>
       <header className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-4 sm:px-8">
-        <Link href="/login" aria-label="Supply360, sign in" className="rounded-lg">
+        <Link href="/login" aria-label="Samp360 DIY, sign in" className="rounded-lg">
           <Logo />
         </Link>
         <Button asChild>
@@ -31,7 +31,7 @@ export default function GuidePage() {
           <div className="flex items-center gap-6 px-6 py-8 sm:px-10">
             <div className="flex-1">
               <h1 className="text-3xl font-extrabold tracking-tight md:text-5xl">How can we help?</h1>
-              <p className="mt-2 text-lg text-muted">Getting in, and what Supply360 is. More guides wait inside.</p>
+              <p className="mt-2 text-lg text-muted">Getting in, and what Samp360 DIY is. More guides wait inside.</p>
               <div className="mt-5 flex flex-wrap gap-2">
                 <Button asChild variant="primary">
                   <Link href="/signup">

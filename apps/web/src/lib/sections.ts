@@ -1,7 +1,7 @@
 import type { Section } from './look';
 import { moduleForPath } from './modules';
 
-/** The 3D pictures in public/art, drawn for Supply360 (see art/README.md). */
+/** The 3D pictures in public/art, drawn for Samp360 DIY (see art/README.md). */
 export type ArtName =
   | 'globe'
   | 'logo'

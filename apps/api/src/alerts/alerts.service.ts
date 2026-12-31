@@ -47,7 +47,7 @@ export function categoryOf(kind: string): AlertCategory {
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 /**
- * Alerts (spec: keep people informed without watching screens). Supply360 already writes in-app notifications when
+ * Alerts (spec: keep people informed without watching screens). Samp360 DIY already writes in-app notifications when
  * delivery risk changes, automation escalates or the emergency stop is used. This service adds two more conditions
  * (a quota cell filling, IR far below what SampTrek expects) and sends the chosen notifications by email and to a
  * chat webhook, plus a morning digest. It only reads project data and never sends invitations.
@@ -311,11 +311,11 @@ export class AlertsService {
   private alertMail(n: Note): Mail {
     const link = n.link ? `${this.baseUrl}${n.link}` : this.baseUrl;
     return {
-      subject: `[Supply360] ${n.title}`,
+      subject: `[Samp360 DIY] ${n.title}`,
       text: `${n.body}\n\nOpen: ${link}`,
       html: mailFrame(
         this.baseUrl,
-        `<p style="font:15px/1.5 system-ui,sans-serif"><strong>${esc(n.title)}</strong><br>${esc(n.body)}</p><p><a href="${esc(link)}">Open in Supply360</a></p>`,
+        `<p style="font:15px/1.5 system-ui,sans-serif"><strong>${esc(n.title)}</strong><br>${esc(n.body)}</p><p><a href="${esc(link)}">Open in Samp360 DIY</a></p>`,
       ),
     };
   }
@@ -444,9 +444,9 @@ export class AlertsService {
         (open.length
           ? `\n\nNeeds attention (last 24 h):\n${open.map((n) => `• ${n.title}`).join('\n')}`
           : '\n\nNothing needs attention.') +
-        `\n\nOpen Supply360: ${this.baseUrl}`;
+        `\n\nOpen Samp360 DIY: ${this.baseUrl}`;
       return {
-        subject: `[Supply360] Daily digest, ${day}: ${ps.length} live project${ps.length === 1 ? '' : 's'}, ${open.length} alert${open.length === 1 ? '' : 's'}`,
+        subject: `[Samp360 DIY] Daily digest, ${day}: ${ps.length} live project${ps.length === 1 ? '' : 's'}, ${open.length} alert${open.length === 1 ? '' : 's'}`,
         text,
         html: mailFrame(
           this.baseUrl,
@@ -455,7 +455,7 @@ export class AlertsService {
             (open.length
               ? `<h3>Needs attention</h3><ul>${open.map((n) => `<li>${esc(n.title)}</li>`).join('')}</ul>`
               : '<p>Nothing needs attention.</p>') +
-            `<p><a href="${esc(this.baseUrl)}">Open Supply360</a></p>`,
+            `<p><a href="${esc(this.baseUrl)}">Open Samp360 DIY</a></p>`,
         ),
       };
     });
@@ -526,11 +526,11 @@ export class AlertsService {
       what === 'digest'
         ? await this.digest(ctx.tenantId, new Date())
         : {
-            subject: '[Supply360] Test alert',
-            text: `${ctx.name} sent this test from Supply360 Alerts. Real alerts look like this, with a link to the project.`,
+            subject: '[Samp360 DIY] Test alert',
+            text: `${ctx.name} sent this test from Samp360 DIY Alerts. Real alerts look like this, with a link to the project.`,
             html: mailFrame(
               this.baseUrl,
-              `<p style="font:15px/1.5 system-ui,sans-serif">${esc(ctx.name)} sent this test from Supply360 Alerts. Real alerts look like this, with a link to the project.</p>`,
+              `<p style="font:15px/1.5 system-ui,sans-serif">${esc(ctx.name)} sent this test from Samp360 DIY Alerts. Real alerts look like this, with a link to the project.</p>`,
             ),
           };
     const results = [];

@@ -179,7 +179,7 @@ describe('S2S callbacks', () => {
     await callback(uid, 'partial', { key: 'late-partial' });
     expect((await inv(people[2]!.id)).outcome).toBe('quota_full');
   });
-  it('acknowledges a valid callback for someone Supply360 never invited, and refuses unknown statuses', async () => {
+  it('acknowledges a valid callback for someone Samp360 DIY never invited, and refuses unknown statuses', async () => {
     expect((await callback('x'.repeat(44), 'complete')).body).toMatchObject({ status: 'ignored' });
     expect((await callback(tokenOf(people[3]!.id), 'abandoned')).status).toBe(400);
   });

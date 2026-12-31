@@ -216,7 +216,7 @@ export class FieldworkController {
       hasCallbackSecret: !!c.callbackSecretSealed || c.mode === 'fixture',
       method: 'GET',
       macros: ['{uid}', '{status}'],
-      note: 'Paste this into the Supply360 vendor in SampTrek as its callback URL, and the vendor callback secret here.',
+      note: 'Paste this into the Samp360 DIY vendor in SampTrek as its callback URL, and the vendor callback secret here.',
     };
   }
 

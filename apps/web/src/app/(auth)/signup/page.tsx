@@ -107,7 +107,7 @@ export default function SignupPage() {
           ? err.status === 429
             ? 'Too many tries. Wait a minute, then try again.'
             : (err.problem.detail ?? err.message)
-          : 'Supply360 cannot be reached right now. Try again in a moment.',
+          : 'Samp360 DIY cannot be reached right now. Try again in a moment.',
       );
       setMood('bad');
       setShakes((n) => n + 1);
@@ -221,7 +221,7 @@ export default function SignupPage() {
                 autoFocus
                 autoComplete="organization"
                 placeholder="your-workspace"
-                hint="The short name your company uses for Supply360. A colleague who signs in already knows it."
+                hint="The short name your company uses for Samp360 DIY. A colleague who signs in already knows it."
                 {...field('tenant')}
               />
               <Field

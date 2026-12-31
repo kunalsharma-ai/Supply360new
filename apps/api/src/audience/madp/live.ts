@@ -22,7 +22,7 @@ const TIMEOUT_MS = 10_000;
 
 /**
  * LIVE mode: MADP's signed service API. Not yet exercised against a real MADP, because no service client has been
- * issued to Supply360; the tests run it against a local stub that verifies signatures exactly as MADP does.
+ * issued to Samp360 DIY; the tests run it against a local stub that verifies signatures exactly as MADP does.
  */
 export class LiveMadp implements AudienceSource {
   readonly mode = 'live' as const;
@@ -127,7 +127,7 @@ export class LiveMadp implements AudienceSource {
   projectState(body: { projectRef: string; state: 'open' | 'hold' | 'closed'; name?: string; version: number }) {
     return this.call('POST', '/projects/state', MdProjectState, body);
   }
-  /** Supply360's answer to a member's survey question. MADP keeps it as a draft reply for its support team. */
+  /** Samp360 DIY's answer to a member's survey question. MADP keeps it as a draft reply for its support team. */
   answerQuestion(questionId: string, answer: string) {
     return this.call('POST', `/questions/${encodeURIComponent(questionId)}/answer`, MdQuestionAnswered, { answer });
   }

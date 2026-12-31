@@ -12,11 +12,11 @@ export type ExecutionMode = z.infer<typeof ExecutionMode>;
 export const MODE_LABELS: Record<ExecutionMode, string> = {
   manual: 'Manual: I send each batch',
   semi_auto: 'Semi-automatic: I approve each batch',
-  auto: 'Automatic: Supply360 sends',
+  auto: 'Automatic: Samp360 DIY sends',
 };
 
 /**
- * The sending plan of a launched project: Supply360 works out how many to invite, in how many daily batches, and a
+ * The sending plan of a launched project: Samp360 DIY works out how many to invite, in how many daily batches, and a
  * person confirms it with the survey name and points. It writes the same execution policy as Mode and limits.
  */
 export const SendingPlanStart = z.object({
@@ -71,7 +71,7 @@ export interface SendingPlanView {
   way: ExecutionMode | null;
   /** Automation stopped and waits for a person to save the plan again. */
   needsReview: string | null;
-  /** The confirmed survey name, or one Supply360 made from the topic. */
+  /** The confirmed survey name, or one Samp360 DIY made from the topic. */
   memberTitle: string;
   memberPoints: number | null;
   loiMinutes: number | null;

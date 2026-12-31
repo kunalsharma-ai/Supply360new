@@ -119,7 +119,8 @@ export function Logo({
       <LogoMark onDark={onDark} live={live} />
       {!compact && (
         <span className="font-display text-xl font-extrabold tracking-tight">
-          Supply<span className={onDark ? 'text-white' : 'logo-360'}>360</span>
+          Samp<span className={onDark ? 'text-white' : 'logo-360'}>360</span>
+          <span className="logo-diy">DIY</span>
         </span>
       )}
     </span>

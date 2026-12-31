@@ -29,7 +29,7 @@ import { criteriaFor } from './quotas.js';
 
 export type AudienceConnection = typeof audienceConnections.$inferSelect;
 export const madpSecretContext = (id: string) => `madp-secret:${id}`;
-/** Supply360's project reference at MADP: opaque, no tenant or client names. */
+/** Samp360 DIY's project reference at MADP: opaque, no tenant or client names. */
 export const projectRef = (projectId: string) => `s360:${projectId}`;
 
 const DAY = 86_400_000;
@@ -88,13 +88,13 @@ export class AudienceService {
     }
   }
 
-  /** Attributes Supply360 may filter on: never special-category (health and the like). */
+  /** Attributes Samp360 DIY may filter on: never special-category (health and the like). */
   async catalogue(c: AudienceConnection): Promise<MdAttributes> {
     const a = await this.call(() => this.sourceFor(c).attributes());
     return { ...a, attributes: a.attributes.filter((x) => x.sensitivity !== 'special_category') };
   }
 
-  /** Every attribute must be one MADP lists for Supply360, and none may be special-category. */
+  /** Every attribute must be one MADP lists for Samp360 DIY, and none may be special-category. */
   async validate(c: AudienceConnection, criteria: AudienceCriteria) {
     if (!criteria.attributes?.length) return;
     const all = await this.call(() => this.sourceFor(c).attributes());
@@ -104,7 +104,7 @@ export class AudienceService {
       if (a.sensitivity === 'special_category')
         throw problem.forbidden(
           'sensitive_attribute',
-          `${a.label} is special-category data; Supply360 never filters on it`,
+          `${a.label} is special-category data; Samp360 DIY never filters on it`,
         );
     }
   }

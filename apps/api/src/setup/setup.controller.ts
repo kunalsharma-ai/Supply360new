@@ -5,7 +5,7 @@ import { Ctx, RequirePermissions } from '../common/decorators.js';
 import { ZodPipe } from '../common/zod.pipe.js';
 import { SetupService } from './setup.service.js';
 
-/** Copy a project's Supply360 setup from another project or a saved template. */
+/** Copy a project's Samp360 DIY setup from another project or a saved template. */
 @Controller()
 export class SetupController {
   constructor(private readonly setup: SetupService) {}

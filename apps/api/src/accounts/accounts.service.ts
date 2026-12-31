@@ -93,7 +93,7 @@ export class AccountsService {
 
   private mail(subject: string, text: string, link?: { href: string; label: string }): Mail {
     return {
-      subject: `[Supply360] ${subject}`,
+      subject: `[Samp360 DIY] ${subject}`,
       text: `${text}${link ? `\n\n${link.label}: ${link.href}` : ''}`,
       html: mailFrame(
         this.baseUrl,
@@ -172,7 +172,7 @@ export class AccountsService {
           b.email,
           this.mail(
             'Confirm your e-mail address',
-            'Someone asked for a Supply360 account with this address. If it was you, confirm it. An admin then looks at your request. If it was not you, ignore this mail.',
+            'Someone asked for a Samp360 DIY account with this address. If it was you, confirm it. An admin then looks at your request. If it was not you, ignore this mail.',
             {
               href: `${this.baseUrl}/verify#${token}`,
               label: 'Confirm my address',
@@ -284,7 +284,7 @@ export class AccountsService {
               )
             : this.mail(
                 'Your account request',
-                'An admin looked at your request for a Supply360 account and did not approve it. Ask them if you think this is a mistake.',
+                'An admin looked at your request for a Samp360 DIY account and did not approve it. Ask them if you think this is a mistake.',
               ),
         ),
       );
@@ -369,7 +369,7 @@ export class AccountsService {
         email,
         this.mail(
           'Choose a new password',
-          `Someone asked for a new Supply360 password for this address. The link works once, for ${MAIL_LINK_MINUTES} minutes. If it was not you, ignore this mail: nothing has changed.`,
+          `Someone asked for a new Samp360 DIY password for this address. The link works once, for ${MAIL_LINK_MINUTES} minutes. If it was not you, ignore this mail: nothing has changed.`,
           {
             href: url,
             label: 'Choose a new password',

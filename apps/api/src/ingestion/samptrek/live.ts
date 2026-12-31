@@ -15,7 +15,7 @@ const TIMEOUT_MS = 10_000;
 /**
  * LIVE mode: SampTrek's public REST API with a `pjx_` key (scopes projects:read sessions:read quotas:read, and
  * marketplace:read for Marketplace sample requests).
- * Read-only by design: Supply360 never calls SampTrek's PATCH endpoints. Not yet exercised against a real SampTrek,
+ * Read-only by design: Samp360 DIY never calls SampTrek's PATCH endpoints. Not yet exercised against a real SampTrek,
  * because no key has been issued; the tests run it against a local stub that serves the documented shapes.
  */
 export class LiveSampTrek implements ProjectSource {
@@ -27,7 +27,7 @@ export class LiveSampTrek implements ProjectSource {
     private readonly apiKey: string,
     private readonly fetchImpl: typeof fetch = fetch,
     private readonly timeoutMs = TIMEOUT_MS,
-    /** Supply360's vendor code at SampTrek: SampTrek then adds the live entry link to Supply360's own links only. */
+    /** Samp360 DIY's vendor code at SampTrek: SampTrek then adds the live entry link to Samp360 DIY's own links only. */
     private readonly vendorCode?: string,
   ) {
     this.base = `${baseUrl.replace(/\/+$/, '')}/api/v1/public`;

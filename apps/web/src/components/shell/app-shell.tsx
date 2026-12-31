@@ -148,7 +148,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               <div className="mb-4 flex items-center justify-between pl-1.5">
                 <Logo onDark={look.menu !== 'light' || !!look.menuColour} />
                 <D.Title className="sr-only">Navigation</D.Title>
-                <D.Description className="sr-only">Pages of Supply360</D.Description>
+                <D.Description className="sr-only">Pages of Samp360 DIY</D.Description>
                 <D.Close aria-label="Close navigation" className="rounded-xl border border-border p-2.5 text-muted">
                   <X className="size-4" />
                 </D.Close>

@@ -746,7 +746,7 @@ await page.getByRole('button', { name: 'Send signed webhook' }).click();
 await page.getByText('Signed webhook delivered').waitFor();
 await openProject('PRX10001-S360');
 await page.getByRole('heading', { name: 'On hold at SampTrek' }).waitFor();
-check('a signed HOLD from SampTrek stops dispatch', await page.getByText('Supply360 has stopped it').isVisible());
+check('a signed HOLD from SampTrek stops dispatch', await page.getByText('Samp360 DIY has stopped it').isVisible());
 await shot('14-project-source-hold');
 
 await page.goto(`${BASE}/developers`);

@@ -1,8 +1,8 @@
 import { z } from 'zod';
 
 /**
- * Project setup reuse: copy a project's Supply360 setup onto another project, or save it as a named template.
- * The setup is what a person configures in Supply360 (the SampTrek project itself always comes from SampTrek):
+ * Project setup reuse: copy a project's Samp360 DIY setup onto another project, or save it as a named template.
+ * The setup is what a person configures in Samp360 DIY (the SampTrek project itself always comes from SampTrek):
  * the execution policy and reminders, the allocation mode, each quota cell's MADP criteria and invite cap, and the
  * synthetic QA mode.
  */

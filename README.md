@@ -1,4 +1,8 @@
-# Supply360
+# Samp360 DIY
+
+The application people see is called **Samp360 DIY** (since 31 December 2026; before that Supply360). The repository,
+packages, containers, cookies, vendor code `S360` and the `-S360` ending of project codes keep their names, because other systems match on
+them.
 
 Human sample supply and fieldwork automation for the Sampledge ecosystem. Supply360 imports projects from SampTrek,
 finds and selects audiences through MADP (the source of truth for people, consent and rewards), runs invitations and

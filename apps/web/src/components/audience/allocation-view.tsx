@@ -52,7 +52,7 @@ export function AllocationView({ projectId: id }: { projectId: string }) {
     <Card id="limits">
       <CardHeader
         title="Limits per quota"
-        description={`Supply360's targets: ${q.data.markets.map((m) => `${m.countryCode} ${fmtN(m.vendorTarget)}`).join(' · ')}`}
+        description={`Samp360 DIY's targets: ${q.data.markets.map((m) => `${m.countryCode} ${fmtN(m.vendorTarget)}`).join(' · ')}`}
       />
       <CardBody className="space-y-5">
         <fieldset className="flex flex-wrap gap-2">
@@ -80,7 +80,7 @@ export function AllocationView({ projectId: id }: { projectId: string }) {
               <tr className="border-b border-border text-left text-xs text-muted">
                 <th className="py-2 pr-3 font-medium">Quota</th>
                 <th className="px-3 py-2 text-right font-medium">Target</th>
-                <th className="px-3 py-2 text-right font-medium">Supply360 completes</th>
+                <th className="px-3 py-2 text-right font-medium">Samp360 DIY completes</th>
                 <th className="px-3 py-2 text-right font-medium">Cap on people held</th>
                 <th className="py-2 pl-3 text-right font-medium">Held now</th>
               </tr>
@@ -96,7 +96,7 @@ export function AllocationView({ projectId: id }: { projectId: string }) {
                   <td className="px-3 py-2 text-right">
                     {mode === 'manual' ? (
                       <Input
-                        aria-label={`Supply360 completes for ${cellLabel(c)}`}
+                        aria-label={`Samp360 DIY completes for ${cellLabel(c)}`}
                         type="number"
                         min={0}
                         className="ml-auto w-28 text-right"

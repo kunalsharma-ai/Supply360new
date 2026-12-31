@@ -154,7 +154,7 @@ function OwnColour({
   );
 }
 
-/** A small Supply360 in the colours being tried. Nothing on the real page changes until they are applied. */
+/** A small Samp360 DIY in the colours being tried. Nothing on the real page changes until they are applied. */
 function Preview({ look, mode }: { look: Look; mode: Mode }) {
   const vars = useMemo(() => ({ ...lookVars(look, mode), ...sectionVars('home', look, mode) }), [look, mode]);
   const line = (w: string) => <span className="block h-1.5 rounded-full bg-[var(--surface-3)]" style={{ width: w }} />;

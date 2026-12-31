@@ -434,7 +434,7 @@ export class IngestionService {
   }
 
   /**
-   * SampCode lists every survey of the organization. One becomes a project only when Supply360 itself is a vendor
+   * SampCode lists every survey of the organization. One becomes a project only when Samp360 DIY itself is a vendor
    * there. A survey sold through SampTrek has SampTrek as its vendor, so it arrives from SampTrek alone and never
    * twice. A project that is already here stays, so a removed vendor shows on it.
    */
@@ -447,7 +447,7 @@ export class IngestionService {
     return known.length > 0;
   }
 
-  /** Both Supply360 and SampTrek are vendors of one survey: a person has to make sure it is not run twice. */
+  /** Both Samp360 DIY and SampTrek are vendors of one survey: a person has to make sure it is not run twice. */
   private async twiceNote(conn: Connection, p: StProject): Promise<string> {
     const [same] = await withTenant(this.db, conn.tenantId, (tx) =>
       tx
@@ -502,7 +502,7 @@ export class IngestionService {
 
   /**
    * A SampCode webhook as an inbox event. SampCode sends the whole organization's events to one address, so what
-   * is not about Supply360's own respondents or a survey's status is dropped here and never stored.
+   * is not about Samp360 DIY's own respondents or a survey's status is dropped here and never stored.
    */
   private fromSampCode(e: ScEnvelope, conn: Connection): StEnvelope | null {
     const as = (event: string, data: Record<string, unknown>) => ({ id: e.id, event, createdAt: e.createdAt, data });
@@ -682,7 +682,7 @@ export class IngestionService {
           const taken = await withTenant(this.db, conn.tenantId, async (tx) => {
             if (detail) {
               if (!(await this.wanted(tx, conn, detail))) {
-                await mark('ignored', 'Supply360 is not a vendor of this survey', tx);
+                await mark('ignored', 'Samp360 DIY is not a vendor of this survey', tx);
                 return false;
               }
               await this.upsert(tx, conn, detail, 'webhook', correlationId, quotas);
@@ -786,7 +786,7 @@ export class IngestionService {
           return 'ignored';
         case 'invoice.status_changed':
         case 'bill.status_changed':
-          await mark('ignored', 'Finance is out of scope for Supply360');
+          await mark('ignored', 'Finance is out of scope for Samp360 DIY');
           return 'ignored';
         default:
           await mark('ignored', `Unknown event ${row.eventType}`);
@@ -818,7 +818,7 @@ export class IngestionService {
   }
 }
 
-/** Drops what Supply360 must not keep: the changer's e-mail, and any price fields. */
+/** Drops what Samp360 DIY must not keep: the changer's e-mail, and any price fields. */
 function sanitize(env: StEnvelope) {
   // Only project status events are used in Phase 2; others keep the envelope without data (no session details).
   if (env.event !== 'project.status_changed' && env.event !== 'country.status_changed')

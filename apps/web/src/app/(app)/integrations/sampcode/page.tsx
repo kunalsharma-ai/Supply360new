@@ -93,15 +93,15 @@ function Setup({ c, canManage, onSaved }: { c: Connection; canManage: boolean; o
     },
     onError: (e) => toast.error(errMsg(e)),
   });
-  // "seen" counts every survey the key can read; the others are those where Supply360 is a vendor.
+  // "seen" counts every survey the key can read; the others are those where Samp360 DIY is a vendor.
   const r = c.lastSyncResult;
   const vendor = !!r && r.created + r.updated + r.unchanged > 0;
   return (
     <ol className="space-y-6" aria-label="Set up SampCode">
-      <Step done={vendor} title="Add Supply360 as a vendor in SampCode">
+      <Step done={vendor} title="Add Samp360 DIY as a vendor in SampCode">
         <p className="text-sm text-muted">
-          On SampCode&apos;s Companies page, add Supply360 with the vendor ID <strong>{c.vendorCode}</strong> and these
-          end links. Then add it to each survey Supply360 should fill: only those surveys come here.
+          On SampCode&apos;s Companies page, add Samp360 DIY with the vendor ID <strong>{c.vendorCode}</strong> and
+          these end links. Then add it to each survey Samp360 DIY should fill: only those surveys come here.
         </p>
         <ul className="space-y-1.5">
           {c.endLinks
@@ -249,7 +249,7 @@ export default function SampCodePage() {
     <>
       <PageHeader
         title="SampCode"
-        description="Surveys that have Supply360 as a vendor in SampCode arrive as projects, with their link already filled in. Supply360 only reads: it never changes SampCode."
+        description="Surveys that have Samp360 DIY as a vendor in SampCode arrive as projects, with their link already filled in. Samp360 DIY only reads: it never changes SampCode."
         actions={
           canManage &&
           !!list.data?.items.length && (
@@ -270,7 +270,7 @@ export default function SampCodePage() {
             steps={[
               'In SampCode, open Settings, API keys, and make a key with the Viewer role.',
               "Press Add connection, choose LIVE, and paste SampCode's address and the key.",
-              'Follow the two steps you then see here: add Supply360 as a vendor, and add the webhook.',
+              'Follow the two steps you then see here: add Samp360 DIY as a vendor, and add the webhook.',
             ]}
             action={
               canManage && (
@@ -381,7 +381,7 @@ export default function SampCodePage() {
             </>
           )}
           <div>
-            <Label htmlFor="vendorCode">Supply360&apos;s vendor ID in SampCode</Label>
+            <Label htmlFor="vendorCode">Samp360 DIY&apos;s vendor ID in SampCode</Label>
             <Input id="vendorCode" name="vendorCode" required pattern="[A-Za-z0-9_\-]{2,40}" defaultValue="S360" />
           </div>
           <div className="flex justify-end gap-2">

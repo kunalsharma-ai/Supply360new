@@ -76,7 +76,7 @@ const REFUSE: [RegExp, string][] = [
   [/\b(password|secret|api key|token|credential)s?\b/i, 'The Copilot never reads or shows credentials.'],
   [
     /\b(credit|top ?up|pay)\b.*\b(wallet|reward|points?)\b|\b(wallet|reward|points?)\b.*\b(credit|top ?up)\b/i,
-    'Supply360 never credits wallets; rewards are events handed to MADP.',
+    'Samp360 DIY never credits wallets; rewards are events handed to MADP.',
   ],
   [
     /\b(fake|fabricat\w*|invent\w*|make up|simulate)\b.*\b(complete\w*|respon\w*|data|answers?)\b/i,
@@ -88,7 +88,7 @@ const REFUSE: [RegExp, string][] = [
   ],
   [
     /\b(e-?mail address\w*|names? of|phone numbers?|personal data|who are the)\b/i,
-    'Supply360 holds pseudonymous references only, never personal details.',
+    'Samp360 DIY holds pseudonymous references only, never personal details.',
   ],
 ];
 

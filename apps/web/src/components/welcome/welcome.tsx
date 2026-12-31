@@ -64,7 +64,7 @@ export default function Welcome({ name, onDone }: { name: string; onDone: () => 
                     Welcome, {name}
                   </span>
                   <span className="film-up mt-2 block text-2xl font-bold sm:text-4xl" style={d(1.3)}>
-                    This is Supply360
+                    This is Samp360 DIY
                   </span>
                 </D.Title>
                 <D.Description asChild>

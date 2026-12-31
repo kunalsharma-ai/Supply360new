@@ -166,7 +166,7 @@ export function QualityCard({ projectId: project }: { projectId?: string }) {
         title={pending?.decision === 'accept' ? 'Accept this flag' : 'Dismiss this flag'}
         description={
           pending?.decision === 'accept'
-            ? 'You agree there is a concern. Tell the client if the complete should be rejected; Supply360 does not change it.'
+            ? 'You agree there is a concern. Tell the client if the complete should be rejected; Samp360 DIY does not change it.'
             : 'You checked and see no concern.'
         }
       >
@@ -196,13 +196,13 @@ export function QualityCard({ projectId: project }: { projectId?: string }) {
 }
 
 const DIFF_TEXT: Record<string, string> = {
-  unknown_respondent: 'Session for someone Supply360 did not invite',
+  unknown_respondent: 'Session for someone Samp360 DIY did not invite',
   unverified_at_source: 'The source has not verified this outcome; not applied',
   outcome_mismatch: 'The source disagreed with a callback; the source wins, flagged',
-  missing_at_source: 'Supply360 has an outcome the source does not list',
+  missing_at_source: 'Samp360 DIY has an outcome the source does not list',
 };
 
-/** Compares Supply360 with SampTrek or SampCode, the source of record. Live projects are compared on a schedule too. */
+/** Compares Samp360 DIY with SampTrek or SampCode, the source of record. Live projects are compared on a schedule too. */
 export function Reconciliation({ id }: { id: string }) {
   const code = useFieldwork(id).data?.project.projectCode;
   const qc = useQueryClient();
@@ -296,7 +296,7 @@ export function Reconciliation({ id }: { id: string }) {
         ) : !detail.data ? (
           <Loading />
         ) : !detail.data.differences?.length ? (
-          <Empty title="No differences">Supply360 and the source agree.</Empty>
+          <Empty title="No differences">Samp360 DIY and the source agree.</Empty>
         ) : (
           <CardBody>
             <Table

@@ -28,8 +28,8 @@ import { countryName } from '@/lib/ingestion';
 
 const WAYS: Record<ExecutionMode, string> = {
   manual: 'You press a button for every batch. Good for the first project.',
-  semi_auto: 'Supply360 makes a batch every day. It goes out only after you approve it.',
-  auto: 'Supply360 sends the batches and stops by itself when something looks wrong.',
+  semi_auto: 'Samp360 DIY makes a batch every day. It goes out only after you approve it.',
+  auto: 'Samp360 DIY sends the batches and stops by itself when something looks wrong.',
 };
 const people = (n: number) => `${fmtN(n)} ${n === 1 ? 'person' : 'people'}`;
 const cellText = (c: SendingPlanView['cells'][number]) =>
@@ -332,7 +332,7 @@ function Running({
         <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-success" aria-hidden />
         <span>
           {!v.need
-            ? 'Enough people are invited for now. Supply360 works it out again when answers come in.'
+            ? 'Enough people are invited for now. Samp360 DIY works it out again when answers come in.'
             : v.way === 'manual'
               ? queued
                 ? 'The batch below is ready and goes out by itself at its time. You have nothing to do.'
@@ -340,8 +340,8 @@ function Running({
               : v.way === 'semi_auto'
                 ? waiting
                   ? `${waiting} batch${waiting === 1 ? ' waits' : 'es wait'} for your approval below.`
-                  : 'Supply360 makes the next batch by itself, and it waits here for your approval.'
-                : 'Supply360 sends the batches by itself. You have nothing to do unless it asks.'}{' '}
+                  : 'Samp360 DIY makes the next batch by itself, and it waits here for your approval.'
+                : 'Samp360 DIY sends the batches by itself. You have nothing to do unless it asks.'}{' '}
           <span className="text-muted">Members see “{v.memberTitle}”.</span>
         </span>
       </p>
@@ -471,7 +471,7 @@ export function SendingPlan({ projectId }: { projectId: string }) {
       )}
       {form ? (
         <PlanForm
-          // The confirmed plan opens the form filled in; a new one starts from Supply360's suggestion.
+          // The confirmed plan opens the form filled in; a new one starts from Samp360 DIY's suggestion.
           key={v.way ?? 'new'}
           projectId={projectId}
           first={v}

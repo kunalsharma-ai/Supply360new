@@ -37,7 +37,7 @@ export default function RedirectsPage() {
     <>
       <PageHeader
         title="End pages"
-        description="Where people land when a SampTrek survey ends. Always a page of Supply360, whatever the link says. SampCode's end links are on its own page."
+        description="Where people land when a SampTrek survey ends. Always a page of Samp360 DIY, whatever the link says. SampCode's end links are on its own page."
       />
       <Card className="mb-6">
         <CardBody className="flex items-start gap-3 text-sm text-muted">
@@ -61,7 +61,7 @@ export default function RedirectsPage() {
         <Card>
           <CardHeader
             title="Vendor redirect URLs"
-            description="Paste each into Supply360's redirect settings for the project in SampTrek. {respondent_uid} is SampTrek's macro."
+            description="Paste each into Samp360 DIY's redirect settings for the project in SampTrek. {respondent_uid} is SampTrek's macro."
             action={
               <div className="w-72">
                 <Label htmlFor="project" className="sr-only">

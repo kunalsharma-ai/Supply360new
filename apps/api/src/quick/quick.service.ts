@@ -183,7 +183,7 @@ export class QuickService {
       if (!before.ms.some((m) => m.countryCode === cc && m.vendorLinkId))
         throw problem.badRequest(
           'not_a_vendor',
-          `Supply360 is not a vendor in ${cc} at ${SOURCE_NAMES[before.p.source]}`,
+          `Samp360 DIY is not a vendor in ${cc} at ${SOURCE_NAMES[before.p.source]}`,
         );
       checkEntryHost(before.source, url);
     }

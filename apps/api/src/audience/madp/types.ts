@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 /**
  * MADP service API responses (madp packages/contracts/src/supply360.ts and apps/api/src/supply360/*). Parsed
- * loosely: a MADP addition never breaks Supply360, a missing field we rely on fails loudly.
+ * loosely: a MADP addition never breaks Samp360 DIY, a missing field we rely on fails loudly.
  */
 const iso = z.iso.datetime({ offset: true });
 const nullableIso = iso.nullable();

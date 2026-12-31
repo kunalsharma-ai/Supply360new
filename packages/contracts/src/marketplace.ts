@@ -1,13 +1,13 @@
 import { z } from 'zod';
 
 /**
- * SampTrek Marketplace sample requests in Supply360. Every step has an Automatic and a Manual way:
+ * SampTrek Marketplace sample requests in Samp360 DIY. Every step has an Automatic and a Manual way:
  * - matching: `auto` uses a MADP attribute straight away when its name and every value are the same as the panel's
  *   (nothing is guessed); anything else waits for a person. `manual`: a person confirms every match (the same-name
  *   ones are offered as suggestions).
  * - apply: `auto` puts each new request and each released batch on the project's quota cells as soon as everything
  *   is matched. `manual`: a person presses Apply (and Apply batch N).
- * - launch: `auto` launches the project in Supply360 (holds people, ready, live) as soon as a request is applied and
+ * - launch: `auto` launches the project in Samp360 DIY (holds people, ready, live) as soon as a request is applied and
  *   every launch check passes, with SampTrek's own entry link; `manual`: a person presses Launch on the project.
  * Sending stays with the project's execution mode (manual, semi-automatic or Autopilot).
  */
@@ -34,7 +34,7 @@ export type SampleRequestState =
 
 export const SAMPLE_REQUEST_STATES: Record<SampleRequestState, string> = {
   waiting_project: 'Waiting for the project from SampTrek',
-  needs_vendor: 'Supply360 is not a vendor in a market yet',
+  needs_vendor: 'Samp360 DIY is not a vendor in a market yet',
   needs_matching: 'Attributes to match with MADP',
   ready: 'Ready to apply',
   applied: 'Applied: audience on the project',

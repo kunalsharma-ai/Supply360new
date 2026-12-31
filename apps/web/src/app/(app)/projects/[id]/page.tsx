@@ -127,7 +127,7 @@ export default function ProjectPage() {
                 {d.members.state === d.members.wanted
                   ? `${MEMBER_STATE[d.members.wanted]}${d.members.name ? ` as “${d.members.name}”` : ''}.`
                   : d.members.error
-                    ? `MADP has not taken the last change yet (${d.members.error}). Supply360 keeps trying.`
+                    ? `MADP has not taken the last change yet (${d.members.error}). Samp360 DIY keeps trying.`
                     : 'Telling MADP about the last change; this takes about a minute.'}
               </p>
             )}
@@ -198,7 +198,7 @@ export default function ProjectPage() {
       <div className="space-y-6">
         <BriefCard d={d} />
         <Card>
-          <CardHeader title="Countries" description="What is needed in each country, and Supply360's share." />
+          <CardHeader title="Countries" description="What is needed in each country, and Samp360 DIY's share." />
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
@@ -294,7 +294,7 @@ export default function ProjectPage() {
               <Card className="lg:col-span-2">
                 <CardHeader
                   title="Redirect URLs for SampTrek"
-                  description="Paste these into Supply360's vendor redirect settings in SampTrek. Arrivals are recorded as unverified until the signed callback confirms them (Phase 5)."
+                  description="Paste these into Samp360 DIY's vendor redirect settings in SampTrek. Arrivals are recorded as unverified until the signed callback confirms them (Phase 5)."
                 />
                 <ul className="divide-y divide-border">
                   {d.redirects.map((r) => (
@@ -390,7 +390,7 @@ export default function ProjectPage() {
         open={!!linking}
         onOpenChange={(o) => !o && setLinking(null)}
         title={`Entry link for ${linking?.countryCode ?? ''}`}
-        description="Paste the live link SampTrek gave Supply360 for this country. Supply360 fills [UID] with its own reference for each person."
+        description="Paste the live link SampTrek gave Samp360 DIY for this country. Samp360 DIY fills [UID] with its own reference for each person."
       >
         <form onSubmit={onLink} className="space-y-4">
           <div>

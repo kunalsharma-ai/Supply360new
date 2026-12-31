@@ -22,8 +22,8 @@ import { errMsg, useBatchActions } from './use-batch-actions';
 
 const MODE_HELP: Record<ExecutionMode, string> = {
   manual: 'You press a button for every batch. Good for the first project.',
-  semi_auto: 'Supply360 prepares each batch. It goes out only after a person approves it.',
-  auto: 'Supply360 sends by itself within these limits, and stops when something looks wrong.',
+  semi_auto: 'Samp360 DIY prepares each batch. It goes out only after a person approves it.',
+  auto: 'Samp360 DIY sends by itself within these limits, and stops when something looks wrong.',
 };
 
 type Form = Omit<Policy, 'escalatedAt' | 'escalationReason' | 'version' | 'lastReviewAt' | 'updatedAt'> & {

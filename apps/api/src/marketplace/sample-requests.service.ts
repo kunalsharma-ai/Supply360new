@@ -96,7 +96,7 @@ const same = (a: unknown, b: unknown) => stableJson(a ?? null) === stableJson(b 
 
 /**
  * SampTrek Marketplace sample requests: read on every SampTrek sync, matched to MADP attributes, and applied to the
- * project's quota cells (audience criteria, Supply360 target per batch, a cap on people held). Every step runs
+ * project's quota cells (audience criteria, Samp360 DIY target per batch, a cap on people held). Every step runs
  * automatically or waits for a person, per the tenant's settings. Invitations then go out through the project's own
  * execution mode; nothing here sends anything.
  */
@@ -241,7 +241,7 @@ export class SampleRequestsService {
         details: { status: r.status, released: r.released, waves: plan.length },
       },
     );
-    // Stopped at SampTrek after Supply360 applied it: pause the project so no more invitations go out.
+    // Stopped at SampTrek after Samp360 DIY applied it: pause the project so no more invitations go out.
     if (prev && prev.sourceStatus === 'OPEN' && r.status === 'CANCELLED' && prev.projectId && prev.applied > 0) {
       const [p] = await tx.select().from(projects).where(eq(projects.id, prev.projectId));
       if (p?.lifecycle === 'live') {
@@ -256,7 +256,7 @@ export class SampleRequestsService {
     }
   }
 
-  /** Links requests to the Supply360 project once SampTrek's project has been imported. */
+  /** Links requests to the Samp360 DIY project once SampTrek's project has been imported. */
   private async link(tenantId: string) {
     await withTenant(this.db, tenantId, async (tx) => {
       const open = await tx.select().from(sampleRequests).where(isNull(sampleRequests.projectId));
@@ -293,7 +293,7 @@ export class SampleRequestsService {
     return !!m && a.values.every((v) => (m.values[v]?.length ?? 0) > 0);
   }
 
-  /** Every panel attribute in open requests, with its match (or Supply360's same-name suggestion). */
+  /** Every panel attribute in open requests, with its match (or Samp360 DIY's same-name suggestion). */
   async attributes(tenantId: string) {
     return withTenant(this.db, tenantId, async (tx) => {
       const rows = await tx.select().from(sampleRequests).where(eq(sampleRequests.sourceStatus, 'OPEN'));
@@ -423,7 +423,7 @@ export class SampleRequestsService {
     if (noVendor.length)
       return {
         state: 'needs_vendor',
-        blockers: [`Ask SampTrek to add Supply360 as a vendor in ${noVendor.map((m) => m.countryCode).join(', ')}.`],
+        blockers: [`Ask SampTrek to add Samp360 DIY as a vendor in ${noVendor.map((m) => m.countryCode).join(', ')}.`],
       };
     const open = (r.attributes as RequestAttribute[]).filter(
       (a) => !this.covers(a, matches.get(`${a.panel}/${a.key}`)),
@@ -560,7 +560,7 @@ export class SampleRequestsService {
 
   /**
    * Puts the request on the project's open quota cells in its markets: the audience criteria (on a SampTrek quota
-   * cell a person mapped, the request's filters are added to the cell's own), and a Supply360 target of the
+   * cell a person mapped, the request's filters are added to the cell's own), and a Samp360 DIY target of the
    * completes released so far, split across the cells. Raises each cell's cap on people held to at least the
    * suggested one. Returns a reason when it cannot go ahead. Reads only; applyRow writes it.
    */

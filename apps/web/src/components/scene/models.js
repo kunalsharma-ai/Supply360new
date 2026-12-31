@@ -3,7 +3,7 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import land from '../art/land.json';
 
 /*
- * The 3D models of Supply360. The app draws them moving (engine.js), and art/render.mjs makes the still pictures in
+ * The 3D models of Samp360 DIY. The app draws them moving (engine.js), and art/render.mjs makes the still pictures in
  * public/art from the same models. Everything is built from code; nothing in them is bought or copied.
  */
 
@@ -501,7 +501,7 @@ export const MODELS = {
       l.spark.position.set(3.62 * Math.cos(t * 1.5), 3.62 * Math.sin(t * 1.5), 0);
     });
   },
-  /** Supply360 in one picture: everything the work needs travels around the logo. */
+  /** Samp360 DIY in one picture: everything the work needs travels around the logo. */
   hub: () => {
     const l = logo();
     const R = 5.1;

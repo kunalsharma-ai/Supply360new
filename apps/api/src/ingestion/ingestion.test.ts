@@ -11,7 +11,7 @@ import { signSampTrek, verifySampTrek } from './signature.js';
 
 describe('normalize', () => {
   const p = fixtureProjects()[0]!;
-  it("keeps only Supply360's own vendor link and drops prices and e-mails", () => {
+  it("keeps only Samp360 DIY's own vendor link and drops prices and e-mails", () => {
     const n = normalize(p, FIXTURE_VENDOR_CODE);
     const us = n.markets.find((m) => m.countryCode === 'US')!;
     expect(us.vendorLinkId).toBe('fx-vl-1');
@@ -29,7 +29,7 @@ describe('normalize', () => {
     retargeted.markets[0]!.loiMinutes = 15;
     expect(contentHash(normalize(retargeted, 'S360'))).not.toBe(a);
   });
-  it("takes Supply360's entry link from SampTrek when it is usable, without making a new version", () => {
+  it("takes Samp360 DIY's entry link from SampTrek when it is usable, without making a new version", () => {
     const linked = structuredClone(p);
     const own = linked.markets[0]!.vendorLinks[0]!;
     own.entryLink = 'https://st.example/s/abc?vid=[UID]';
@@ -124,7 +124,7 @@ describe('launch checks', () => {
     );
     expect(c.find((x) => x.key === 'entry_link')).toMatchObject({ ok: false, detail: 'Missing in US' });
   });
-  it('fails when Supply360 is not a vendor anywhere, and no check is left pending', () => {
+  it('fails when Samp360 DIY is not a vendor anywhere, and no check is left pending', () => {
     const c = launchChecks({ sourceStatus: 'LIVE', fieldEndAt: null }, [{ ...m, vendorLinkId: null }], []);
     expect(c.find((x) => x.key === 'vendor_link')?.ok).toBe(false);
     expect(c.filter((x) => x.pendingPhase)).toEqual([]);
@@ -224,7 +224,7 @@ describe('LIVE adapter against a local stub of the documented SampTrek API', () 
     expect((await a.getProject('fx-prj-10001'))!.markets).toHaveLength(2);
     expect(await a.getProject('missing')).toBeNull();
   });
-  it("asks for Supply360's own live entry link by its vendor code", async () => {
+  it("asks for Samp360 DIY's own live entry link by its vendor code", async () => {
     const a = new LiveSampTrek(base, `pjx_${'a'.repeat(32)}`, fetch, 10_000, 'S360');
     const p = (await a.getProject('fx-prj-10001'))!;
     expect(seen.at(-1)!.url).toBe('/api/v1/public/projects/fx-prj-10001?vendor=S360');

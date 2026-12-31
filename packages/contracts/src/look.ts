@@ -31,7 +31,7 @@ const Colour = z
   .nullable();
 const Level = z.number().int().min(0).max(100);
 
-/** How Supply360 looks for one person. Kept with their account, so it follows them to every device. */
+/** How Samp360 DIY looks for one person. Kept with their account, so it follows them to every device. */
 export const Look = z.object({
   theme: LookTheme,
   mode: z.enum(['light', 'dark', 'system']),

@@ -108,7 +108,7 @@ describe('what cannot be ignored', () => {
     expect((await project('PRX10002')).launch.possible).toBe(false);
     expect((await quick('PRX10002', { ignore: all })).status).toBe(409);
   });
-  it('a project without a country for Supply360', async () => {
+  it('a project without a country for Samp360 DIY', async () => {
     const c = new pg.Client({ connectionString: h.adminUrl });
     await c.connect();
     await c.query("update projects set source_status = 'LIVE' where id = $1", [ids.PRX10002]);

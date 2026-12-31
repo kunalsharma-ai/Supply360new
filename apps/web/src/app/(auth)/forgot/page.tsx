@@ -32,7 +32,7 @@ export default function ForgotPage() {
       setError(
         err instanceof ApiError && err.status === 429
           ? 'Too many tries. Wait a minute, then try again.'
-          : 'Supply360 cannot be reached right now. Try again in a moment.',
+          : 'Samp360 DIY cannot be reached right now. Try again in a moment.',
       );
       setShakes((n) => n + 1);
     } finally {

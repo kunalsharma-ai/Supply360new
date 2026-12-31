@@ -120,7 +120,7 @@ describe('Audience Finder (gate: overlap is counted once)', () => {
 });
 
 describe('quota cells from SampTrek', () => {
-  it('imports cells for Supply360 markets only, with a whole-market cell where SampTrek has none', async () => {
+  it('imports cells for Samp360 DIY markets only, with a whole-market cell where SampTrek has none', async () => {
     const q = await quotas(admin, ids.PRX10001!);
     expect(q.cells.map((c) => `${c.countryCode} ${c.name}`).sort()).toEqual([
       'GB Whole market',
@@ -128,7 +128,7 @@ describe('quota cells from SampTrek', () => {
       'US Male',
     ]);
     const us = q.cells.find((c) => c.name === 'Female')!;
-    // SampTrek's US cell is 400 of 800; Supply360's US target is 400, so its share is 200.
+    // SampTrek's US cell is 400 of 800; Samp360 DIY's US target is 400, so its share is 200.
     expect(us.allocation).toBe(200);
     expect(q.checks.find((c) => c.key === 'quota_map')).toMatchObject({ ok: false });
   });

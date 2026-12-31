@@ -4,16 +4,16 @@ import { AudienceError } from './madp/source.js';
 
 /**
  * Delivery channel for invitations, reminders and reinvites. MADP delivers them (no second communication platform):
- * Supply360 hands over the MADP invitation id and its own participation link, and MADP renders the brand's message,
+ * Samp360 DIY hands over the MADP invitation id and its own participation link, and MADP renders the brand's message,
  * checks consent, opt-outs, caps and quiet hours again, and sends it through the provider set up in MADP. Member
- * e-mail addresses and phone numbers never come to Supply360.
+ * e-mail addresses and phone numbers never come to Samp360 DIY.
  *
  * - FIXTURE: a labelled DEMO channel that accepts the hand-off and sends nothing anywhere.
  * - LIVE: MADP's signed `POST /api/v1/supply360/invitations/send` (scope `invitations.send`). While MADP's sending
  *   switch is off, or on a MADP without the endpoint, it answers `unavailable`, so batches stop safely.
  */
 export interface SurveyInfo {
-  /** Supply360's project reference at MADP (`s360:<project id>`). */
+  /** Samp360 DIY's project reference at MADP (`s360:<project id>`). */
   projectRef: string;
   /** The survey name members see; null lets MADP use a neutral one. */
   name?: string | null;
@@ -24,7 +24,7 @@ export interface DeliveryRequest {
   idempotencyKey: string;
   kind: 'invitation' | 'reminder' | 'reinvite';
   madpInvitationId: string;
-  /** Supply360's participation link: an opaque token, no personal data. */
+  /** Samp360 DIY's participation link: an opaque token, no personal data. */
   link: string;
   channel: 'email' | 'sms';
   /** Points for an approved complete. Without it MADP only mails the survey and shows nothing on the Surveys page. */
@@ -66,7 +66,7 @@ export const REFUSAL_TEXT: Record<string, string> = {
 
 export const MAX_SEND = 500;
 
-/** MADP's Supply360 invitations switch (or its master or brand switch) is off: wait, nothing was sent. */
+/** MADP's Samp360 DIY invitations switch (or its master or brand switch) is off: wait, nothing was sent. */
 const PAUSED: DeliveryResult = {
   status: 'unavailable',
   detail: 'Sending from MADP is switched off; nothing was sent',
@@ -140,7 +140,7 @@ export class LiveMadpDelivery implements DeliveryChannel {
         status === 404
           ? 'MADP has no invitation send endpoint yet; nothing was sent'
           : status === 403
-            ? `MADP refused sending (${err.message}); give the Supply360 client the invitations.send scope`
+            ? `MADP refused sending (${err.message}); give the Samp360 DIY client the invitations.send scope`
             : `MADP could not take the invitations: ${(e as Error).message}`;
       const retryable = err instanceof AudienceError && err.retryable;
       return rs.map(() => ({ status: 'unavailable' as const, detail, retryable }));

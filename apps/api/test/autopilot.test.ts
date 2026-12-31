@@ -11,7 +11,7 @@ import { PASSWORD, signIn, startHarness, tenant, type Harness } from './harness.
 /**
  * MADP invitation sending (the endpoint agreed in the MADP brief), MADP's signed delivery reports, and Autopilot:
  * paced waves, best responders first, quality pause, behind-schedule alert, automatic reinvites. A local stub
- * stands in for MADP and verifies Supply360's signature exactly as MADP does.
+ * stands in for MADP and verifies Samp360 DIY's signature exactly as MADP does.
  */
 let h: Harness;
 const csrf = { 'x-s360-csrf': '1' };

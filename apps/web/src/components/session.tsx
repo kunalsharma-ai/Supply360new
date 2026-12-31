@@ -39,13 +39,13 @@ export function SessionGate({ children }: { children: ReactNode }) {
   if (q.error && !unauth)
     return (
       <div className="grid min-h-screen place-items-center p-6 text-center text-sm text-muted">
-        The Supply360 API is not reachable. Check that it is running, then reload.
+        The Samp360 DIY API is not reachable. Check that it is running, then reload.
       </div>
     );
   return (
     <div role="status" className="grid min-h-screen place-content-center justify-items-center gap-4 text-sm text-muted">
       <LogoMark live className="size-20" />
-      Opening Supply360…
+      Opening Samp360 DIY…
     </div>
   );
 }

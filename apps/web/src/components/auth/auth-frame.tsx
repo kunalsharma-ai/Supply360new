@@ -11,7 +11,7 @@ import { useLook } from '../providers';
 import { Scene } from '../scene/scene';
 import { Logo } from '../shell/logo';
 
-/** What Supply360 does, in the order it happens. */
+/** What Samp360 DIY does, in the order it happens. */
 const STORY: { art: ArtName; title: string; text: string }[] = [
   {
     art: 'connect',
@@ -21,7 +21,7 @@ const STORY: { art: ArtName; title: string; text: string }[] = [
   {
     art: 'people',
     title: 'The right people are found',
-    text: 'Supply360 reads the brief and finds matching panel members in MADP.',
+    text: 'Samp360 DIY reads the brief and finds matching panel members in MADP.',
   },
   {
     art: 'projects',
@@ -63,7 +63,7 @@ function ShortStory() {
   const { i, s, go } = useStory();
   return (
     <aside
-      aria-label="What Supply360 does"
+      aria-label="What Samp360 DIY does"
       className="film relative mx-4 overflow-hidden rounded-3xl text-white sm:mx-8 lg:hidden"
     >
       <div aria-hidden className="film-sky absolute inset-0" />
@@ -172,7 +172,7 @@ export function AuthFrame({
       style={sectionVars('home', look, mode) as CSSProperties}
     >
       <aside
-        aria-label="What Supply360 does"
+        aria-label="What Samp360 DIY does"
         className="film sticky top-0 hidden h-screen overflow-hidden text-white lg:block"
       >
         <div aria-hidden className="film-sky absolute inset-0" />
@@ -180,7 +180,7 @@ export function AuthFrame({
       </aside>
       <div className="relative flex min-w-0 flex-col">
         <header className="flex items-center justify-between gap-3 px-5 py-4 sm:px-8">
-          <Link href="/login" aria-label="Supply360, sign in" className="rounded-lg">
+          <Link href="/login" aria-label="Samp360 DIY, sign in" className="rounded-lg">
             <Logo />
           </Link>
           <div className="flex gap-2">

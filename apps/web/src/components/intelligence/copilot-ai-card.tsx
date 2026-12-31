@@ -134,7 +134,7 @@ export function CopilotAiCard() {
     <Card className="mt-6" data-testid="copilot-ai">
       <CardHeader
         title="AI for the Copilot"
-        description="Connect any AI, free or paid, and ask the Copilot in Hindi, Hinglish or any language. The AI only works out what you are asking; every number in the answer comes from Supply360, and nothing is sent or changed without a person approving it."
+        description="Connect any AI, free or paid, and ask the Copilot in Hindi, Hinglish or any language. The AI only works out what you are asking; every number in the answer comes from Samp360 DIY, and nothing is sent or changed without a person approving it."
         action={d?.enabled ? <Badge tone="success">On · {d.usedToday} today</Badge> : <Badge>Rules only</Badge>}
       />
       <form
