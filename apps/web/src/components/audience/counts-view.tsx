@@ -2,6 +2,7 @@
 import { CATEGORY_LABELS, PANEL_LABELS, type AudienceCategory, type PanelCode } from '@s360/contracts';
 import { Users } from 'lucide-react';
 import { useEffect, useRef } from 'react';
+import { useScene } from '../dots/scene';
 import { useFunMotion } from '@/components/fun/use-fun-motion';
 import { Badge } from '@/components/ui/badge';
 import { fmtN, type Counts } from '@/lib/audience';
@@ -59,6 +60,7 @@ function Breakdown({
 /** Unique people is the number to plan with. Memberships count a person once per panel, so they are larger. */
 export function CountsView({ counts }: { counts: Counts }) {
   const overlap = counts.panelMemberships - counts.uniquePeople;
+  useScene([{ text: fmtN(counts.uniquePeople), say: 'People you can reach.' }]);
   const smooth = useFunMotion();
   const total = useRef<HTMLDivElement>(null);
   // The total sits under the form; bring it into view when an answer arrives.
@@ -70,14 +72,14 @@ export function CountsView({ counts }: { counts: Counts }) {
     <div className="@container space-y-4">
       <div
         ref={total}
-        className="flex scroll-my-6 flex-wrap items-center gap-x-8 gap-y-4 rounded-2xl bg-accent p-5 text-accent-contrast"
+        className="flex scroll-my-6 flex-wrap items-center gap-x-8 gap-y-4 rounded-3xl bg-(--panel) p-6 text-white sm:p-8"
       >
-        <span aria-hidden className="grid size-14 place-items-center rounded-2xl bg-white/20">
-          <Users className="size-7" />
-        </span>
         <div>
-          <p className="text-sm font-medium">People you can reach</p>
-          <p className="text-4xl leading-tight font-extrabold tabular-nums" data-testid="unique-people">
+          <p className="mb-2 text-lg font-bold">People you can reach</p>
+          <p
+            className="font-display text-6xl leading-none font-extrabold text-(--panel-hot) sm:text-7xl tabular-nums"
+            data-testid="unique-people"
+          >
             {fmtN(counts.uniquePeople)}
           </p>
         </div>

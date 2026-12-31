@@ -6,7 +6,6 @@ import Link from 'next/link';
 import { api } from '@/lib/api';
 import { fmtN, type ProjectListing } from '@/lib/ingestion';
 import { useScene, type Shot } from '../dots/scene';
-import { Slab } from '../page-header';
 import { useTodo } from '../projects/home-panels';
 import { useCan } from '../session';
 import { Button } from '../ui/button';
@@ -37,7 +36,6 @@ export function HomeHero({ name, data }: { name: string; data: ProjectListing | 
   const live = data?.items.filter((p) => p.lifecycle === 'live').length ?? 0;
   return (
     <section className="mb-7" aria-labelledby="home-title">
-      <Slab />
       <p className="text-lg font-semibold text-muted">Hello {name}</p>
       <div className="mt-1 flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
         <div className="min-w-0 flex-1 basis-80">

@@ -93,7 +93,7 @@ export function TimelinePanel({ items }: { items: ProjectSummary[] }) {
     .slice(0, 5);
   if (!list.length) return null;
   return (
-    <section aria-labelledby="timeline" className="mb-10">
+    <section aria-labelledby="timeline" className="-mx-3 mb-10 px-3">
       <h2 id="timeline" className="mb-1 text-2xl font-extrabold">
         Coming up
       </h2>

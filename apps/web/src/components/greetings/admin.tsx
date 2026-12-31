@@ -132,7 +132,7 @@ function Rules({ data }: { data: GreetingAdmin }) {
                   // The picture stands still here: thirteen that move would be too much.
                   data-motion="off"
                 >
-                  <Scene scene={g.scene} sky={g.sky} className="h-16 w-auto" />
+                  <Scene scene={g.scene} sky={g.sky} className="h-14 w-24" />
                 </div>
                 <div className="min-w-0 flex-1">
                   <FunSwitch

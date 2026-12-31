@@ -22,6 +22,7 @@ export function StatusPill({ p }: { p: Pick<ProjectSummary, 'lifecycle'> }) {
   const g = groupOf(p.lifecycle);
   return (
     <span
+      data-pill
       className={cn(
         'inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-sm font-semibold whitespace-nowrap',
         LOOK[g.key].pill,

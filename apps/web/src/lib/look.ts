@@ -261,7 +261,12 @@ function menuVars(look: Look, mode: Mode, t: ThemeDef, c: MenuColours): Vars {
 }
 /** A coloured panel deep enough for white words, with quieter ones and a hot colour that read on it too. */
 function panelVars(colour: Hex, hot: Hex, mode: Mode): Vars {
-  const panel = underWhite(mode === 'dark' ? mix(colour, '#050816', 0.3) : colour, 6.4);
+  // A deep colour gets lighter on a dark page, or its edge would be lost.
+  const deep = ratio('#ffffff', colour) > 12;
+  const panel = underWhite(
+    mode === 'dark' ? (deep ? mix(colour, '#4f74ff', 0.24) : mix(colour, '#050816', 0.3)) : colour,
+    6.4,
+  );
   return {
     '--menu': panel,
     '--menu-text': '#ffffff',
@@ -281,6 +286,7 @@ export function sectionVars(section: Section, look: Look, mode: Mode): Vars {
   const [m1, m2] = [mix(h1, t.g[0], own), mix(h2, t.g[1], own)];
   const panel = panelVars(m1, h3, mode);
   const { ink, word } = groundsOf(look, mode);
+  const btn = mode === 'dark' ? underWhite(m2, 4.7) : panel['--menu']!;
   return {
     // On a dark page the deep colour would hardly show.
     '--m1': mode === 'dark' ? m2 : m1,
@@ -293,7 +299,12 @@ export function sectionVars(section: Section, look: Look, mode: Mode): Vars {
     ...(look.accent ? {} : accentVars(word(mode === 'dark' ? mix(m2, '#ffffff', 0.2) : m1), ink)),
     ...(look.accent || look.button
       ? {}
-      : { '--btn': 'none', '--btn-1': mode === 'dark' ? underWhite(m2, 4.7) : panel['--menu']! }),
+      : {
+          '--btn': look.gradient
+            ? `linear-gradient(120deg, ${btn}, ${underWhite(mix(btn, m2, look.gradient / 100))})`
+            : 'none',
+          '--btn-1': btn,
+        }),
   };
 }
 

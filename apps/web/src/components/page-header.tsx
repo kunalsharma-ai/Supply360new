@@ -1,14 +1,13 @@
 'use client';
 import { usePathname } from 'next/navigation';
 import { useEffect, type ReactNode } from 'react';
-import { MENU, moduleForPath } from '@/lib/modules';
+import { moduleForPath, startsSection } from '@/lib/modules';
 import { visit } from '@/lib/nav-memory';
-import { Scene } from './dots/scene';
 import { Title } from './ui/title';
 
 /**
  * The top of a page: its name in very large letters where a section starts, smaller on the pages below it, and one line
- * of dots in the section's colour. On a phone, where the panel is not there, the section's scene stands above it.
+ * of dots in the section's colour. On a phone, where the panel is not there, the frame puts the section's scene above it.
  */
 export function PageHeader({
   title,
@@ -31,10 +30,9 @@ export function PageHeader({
   const mod = moduleForPath(path);
   const key = mod?.key ?? 'command-centre';
   useEffect(() => visit({ href: path, title, key }), [path, title, key]);
-  const big = path === mod?.href && (key === 'help' || MENU.includes(mod));
+  const big = startsSection(path);
   return (
     <header className="mb-6" data-header={big ? 'section' : 'page'}>
-      {big && <Slab />}
       <div className="flex flex-wrap items-end gap-x-6 gap-y-4">
         <div className="flex min-w-0 flex-1 basis-72 items-center gap-4">
           {lead}
@@ -53,14 +51,5 @@ export function PageHeader({
       </div>
       <div aria-hidden className="dot-rule mt-5" />
     </header>
-  );
-}
-
-/** The scene of the section, where there is no panel to show it. It joins the bar above it. */
-export function Slab() {
-  return (
-    <div aria-hidden className="slab -mx-4 -mt-5 mb-6 px-4 pb-5 md:-mx-7 md:-mt-6 md:px-7 lg:hidden">
-      <Scene words={false} className="h-40 w-full sm:h-52" />
-    </div>
   );
 }

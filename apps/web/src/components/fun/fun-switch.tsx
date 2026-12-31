@@ -19,9 +19,9 @@ export function FunSwitch({
       <Switch.Root
         checked={checked}
         onCheckedChange={onCheckedChange}
-        className="relative h-7 w-12 shrink-0 rounded-full bg-surface-3 ring-1 ring-border transition-colors data-[state=checked]:bg-(--panel,var(--btn-1))"
+        className="relative h-7 w-12 shrink-0 rounded-full bg-surface-3 ring-1 ring-border transition-colors data-[state=checked]:bg-accent"
       >
-        <Switch.Thumb className="block size-6 translate-x-0.5 rounded-full bg-white shadow-sm data-[state=checked]:bg-(--panel-hot,#fff) transition-transform duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] data-[state=checked]:translate-x-[22px]" />
+        <Switch.Thumb className="block size-6 translate-x-0.5 rounded-full bg-white shadow-sm data-[state=checked]:bg-accent-contrast transition-transform duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] data-[state=checked]:translate-x-[22px]" />
       </Switch.Root>
       {label}
     </label>

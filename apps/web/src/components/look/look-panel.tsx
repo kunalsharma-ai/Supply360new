@@ -33,7 +33,7 @@ const CARDS: Pick<'cards'> = [
   { v: 'outline', label: 'Outline' },
 ];
 const MENUS: Pick<'menu'> = [
-  { v: 'theme', label: 'Gradient' },
+  { v: 'theme', label: 'Like the section' },
   { v: 'dark', label: 'Dark' },
   { v: 'light', label: 'Light' },
 ];
@@ -167,7 +167,7 @@ function Preview({ look, mode }: { look: Look; mode: Mode }) {
       style={
         {
           ...vars,
-          background: `radial-gradient(14rem 9rem at 90% 0%, var(--wash-2), transparent 70%), radial-gradient(12rem 9rem at 40% 110%, var(--wash-1), transparent 70%), var(--bg)`,
+          background: 'var(--bg)',
         } as CSSProperties
       }
     >
@@ -316,7 +316,7 @@ export function LookPanel({
                         aria-hidden
                         className="relative block h-14"
                         style={{
-                          background: `radial-gradient(5rem 4rem at 85% 10%, ${t.g[2]}, transparent 75%), linear-gradient(120deg, ${t.g[0]}, ${t.g[1]})`,
+                          background: `radial-gradient(circle, ${t.g[2]} 0.28rem, transparent 0.32rem) 0 0 / 1.1rem 1.1rem ${t.g[0]}`,
                         }}
                       >
                         {on && (

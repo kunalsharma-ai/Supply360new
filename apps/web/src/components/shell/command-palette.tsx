@@ -39,17 +39,17 @@ export function CommandPalette({
   return (
     <D.Root open={open} onOpenChange={onOpenChange}>
       <D.Portal>
-        <D.Overlay className="fade-in fixed inset-0 z-50 bg-black/50 backdrop-blur-sm" />
-        <D.Content className="fixed top-[14vh] left-1/2 z-50 w-[min(92vw,640px)] -translate-x-1/2 floating dialog-in overflow-hidden rounded-2xl">
+        <D.Overlay className="fade-in fixed inset-0 z-50 bg-[#050816]/65" />
+        <D.Content className="fixed top-[14vh] left-1/2 z-50 w-[min(92vw,640px)] -translate-x-1/2 dialog-in overflow-hidden rounded-[1.75rem] bg-surface shadow-lift">
           <D.Title className="sr-only">Command palette</D.Title>
           <D.Description className="sr-only">Search modules and run commands</D.Description>
           <Command label="Command palette" loop>
-            <div className="flex items-center gap-2 border-b border-border px-4">
-              <Search className="size-4 text-muted" />
+            <div className="panel flex items-center gap-3 px-6">
+              <Search className="size-6 shrink-0" aria-hidden />
               <Command.Input
                 autoFocus
                 placeholder="Where do you want to go?"
-                className="h-12 flex-1 bg-transparent text-sm outline-none placeholder:text-muted"
+                className="font-display h-18 min-w-0 flex-1 bg-transparent text-xl font-extrabold outline-none! placeholder:text-muted sm:text-2xl"
               />
               <kbd className="rounded border border-border px-1.5 font-mono text-xs text-muted">Esc</kbd>
             </div>

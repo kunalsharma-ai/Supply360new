@@ -86,6 +86,7 @@ export function AttentionPanel({ items }: { items: ProjectSummary[] }) {
               <div className="min-w-0 flex-1">
                 <Link
                   href={t.href}
+                  aria-label={`${t.action} ${t.name}`}
                   className={cn(
                     'font-display block font-extrabold text-pretty',
                     i === 0 ? 'text-xl sm:text-2xl' : 'text-lg',

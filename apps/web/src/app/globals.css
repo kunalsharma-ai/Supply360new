@@ -284,11 +284,8 @@ main table tbody tr:hover {
 }
 /* One number with its name. */
 .stat {
-  padding: 0.8rem 1rem;
-  border: 1px solid var(--border);
-  border-left: 3px solid var(--m2, var(--accent));
-  border-radius: 0.9rem;
-  background: var(--card);
+  padding: 0.7rem 0 0.2rem;
+  border-top: 2px solid var(--text);
 }
 /* Too narrow for columns: every row is a card, and each value has its name beside it. */
 @container (max-width: 34rem) {
@@ -455,8 +452,10 @@ main table tbody tr:hover {
   align-items: center;
   width: fit-content;
   min-height: 2.5rem;
+  /* Room for the word to move into, so it never leaves its line. */
+  padding-right: 1.15rem;
   border-radius: 0.5rem;
-  font-size: 1.32rem;
+  font-size: 1.22rem;
   font-weight: 800;
   font-stretch: 116%;
   letter-spacing: -0.03em;
@@ -514,7 +513,7 @@ main table tbody tr:hover {
   .shell[data-home='true'][data-menu='open'] .words {
     display: flex;
     flex-wrap: wrap;
-    column-gap: 2.1rem;
+    column-gap: 0.95rem;
   }
   .shell[data-home='true'][data-menu='open'] .word {
     font-size: clamp(1.4rem, 1.85vw, 2rem);
@@ -569,6 +568,26 @@ main table tbody tr:hover {
     clip-path: inset(0 100% 0 0);
   }
 }
+/* A table row that lights up under the mouse. */
+main table tbody tr.row-pop {
+  transition: background-color 0.25s ease;
+}
+main table tbody tr.row-pop:hover {
+  --text: var(--pop-ink);
+  --text-muted: var(--pop-ink);
+  --accent: var(--pop-ink);
+  color: var(--pop-ink);
+  background: var(--pop);
+}
+main table tbody tr.row-pop:hover .btn {
+  color: #fff;
+  background: var(--pop-ink);
+  border-color: transparent;
+}
+main table tbody tr.row-pop:hover [data-pill] {
+  color: #fff;
+  background: var(--pop-ink);
+}
 /* How far something is, in dots. `--p` is 0 to 1. */
 @property --p {
   syntax: '<number>';
@@ -618,7 +637,7 @@ main table tbody tr:hover {
   z-index: -1;
   left: 50%;
   top: 50%;
-  width: 106%;
+  width: 100%;
   aspect-ratio: 1;
   border-radius: 50%;
   background: var(--panel, var(--btn-1));

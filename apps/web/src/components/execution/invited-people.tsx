@@ -473,8 +473,8 @@ function CountryTile(p: { code?: string; title: string; c: Counts; active: boole
       type="button"
       onClick={p.onClick}
       className={cn(
-        'rounded-xl border p-3 text-left transition hover:-translate-y-0.5 hover:shadow-md',
-        p.active ? 'border-accent bg-accent/15 shadow-glow' : 'border-border bg-surface-2/60',
+        'rounded-2xl border-2 p-4 text-left transition-colors hover:border-text',
+        p.active ? 'border-accent bg-accent/10' : 'border-transparent bg-surface-2',
       )}
     >
       <span className="flex flex-wrap items-center gap-x-2 text-sm font-semibold">
@@ -521,7 +521,7 @@ function PanelStrip(p: { panels: ({ panel: string } & Counts)[]; active: string;
             onClick={() => p.onPick(k)}
             className={cn(
               'inline-flex items-center gap-2 rounded-full border py-1 pr-3 pl-1 text-xs transition',
-              p.active === k ? 'border-accent bg-accent/10 shadow-glow' : 'border-border bg-surface hover:bg-surface-2',
+              p.active === k ? 'border-accent bg-accent/10' : 'border-border bg-surface hover:bg-surface-2',
               k && !c.invited && 'border-dashed',
             )}
           >
@@ -553,15 +553,18 @@ function ResultStrip(p: { c: Counts; active: Result | ''; onPick: (r: Result | '
           title={`${x.hint}. Click to list them.`}
           onClick={() => p.onPick(p.active === x.key ? '' : x.key)}
           className={cn(
-            'flex items-center gap-2.5 rounded-xl border p-2.5 text-left transition hover:-translate-y-0.5 hover:shadow-md',
+            'flex items-start gap-2.5 rounded-2xl border-0 p-3.5 text-left transition-colors hover:border-text',
             x.tone,
             p.active === x.key && 'ring-2 ring-current',
           )}
         >
-          <x.Icon className="size-5 shrink-0" aria-hidden />
-          <span>
-            <span className="block text-lg leading-none font-bold">{fmtN(p.c[x.key])}</span>
-            <span className="text-xs font-medium">{x.label}</span>
+          <span className="min-w-0">
+            <span className="font-display block text-3xl leading-none font-extrabold text-text">
+              {fmtN(p.c[x.key])}
+            </span>
+            <span className="mt-1.5 flex items-center gap-1.5 text-xs font-bold">
+              <x.Icon className="size-4 shrink-0" aria-hidden /> {x.label}
+            </span>
           </span>
           {p.active === x.key && <Filter className="ml-auto size-3.5" aria-label="Filtered" />}
         </button>
@@ -708,10 +711,10 @@ function AutoFollowUp(p: {
   const on = hours.length > 0;
   const extra = saved.filter((h) => !CHOICES.includes(h));
   return (
-    <div className="rounded-xl border border-accent/30 bg-surface-2 p-4">
+    <div className="rounded-2xl bg-surface-2 p-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex items-start gap-3">
-          <span className="grid size-9 place-items-center rounded-xl bg-accent text-white shadow-glow">
+          <span className="grid tile-m size-9 shrink-0 place-items-center rounded-full">
             <Sparkles className="size-4" aria-hidden />
           </span>
           <div>
@@ -762,7 +765,7 @@ function AutoFollowUp(p: {
                 className={cn(
                   'inline-flex items-center gap-1 rounded-full border px-3 py-1 text-xs font-medium transition disabled:opacity-50',
                   sel
-                    ? 'border-accent bg-accent text-accent-contrast shadow-glow'
+                    ? 'border-accent bg-accent text-accent-contrast'
                     : 'border-border bg-surface text-muted hover:text-text',
                 )}
               >

@@ -577,6 +577,9 @@ export const pagesUnder = (key: string): ModuleDef[] => {
 export const mayOpen = (m: ModuleDef, permissions: readonly Permission[]) =>
   !m.permission || permissions.includes(m.permission);
 
+/** The page a menu entry opens, or Help: the start of a section. */
+export const startsSection = (path: string) => path === '/help' || MENU.some((m) => m.href === path);
+
 export function moduleForPath(path: string): ModuleDef | undefined {
   return [...MODULES]
     .sort((a, b) => b.href.length - a.href.length)

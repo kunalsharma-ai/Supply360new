@@ -67,7 +67,10 @@ export function PageTabs() {
           href: m.href,
           label: group?.tabs.find((t) => t.href === m.href)?.label ?? m.name,
         }))}
-        className={cn('mb-0', group ? '' : 'w-max flex-nowrap')}
+        className={cn(
+          'mb-0',
+          group ? 'max-sm:w-max max-sm:max-w-none max-sm:flex-nowrap' : 'w-max max-w-none flex-nowrap',
+        )}
       />
     </div>
   );

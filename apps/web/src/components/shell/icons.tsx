@@ -10,6 +10,7 @@ import {
   Code2,
   FolderKanban,
   Gift,
+  Inbox,
   UserRoundSearch,
   House,
   Layers,
@@ -76,6 +77,7 @@ const MAP: Record<string, (p: LucideProps) => React.ReactNode> = {
   audit: ScrollText,
   settings: Settings,
   help: LifeBuoy,
+  'sample-requests': Inbox,
   'survey-questions': MessageCircleQuestion,
 };
 

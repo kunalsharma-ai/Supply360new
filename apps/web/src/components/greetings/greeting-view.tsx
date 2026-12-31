@@ -4,10 +4,10 @@ import { ArrowRight, X } from 'lucide-react';
 import Link from 'next/link';
 import { Dialog as D } from 'radix-ui';
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
-import { themeOf } from '@/lib/look';
+import { sectionVars } from '@/lib/look';
 import { useFunMotion } from '../fun/use-fun-motion';
 import { useLook } from '../providers';
-import { Logo, LogoMark } from '../shell/logo';
+import { Logo } from '../shell/logo';
 import { Scene } from './scenes';
 import { chime } from './sound';
 
@@ -44,15 +44,9 @@ function Film({ g, onDone }: { g: Greeting; onDone: () => void }) {
   const { look } = useLook();
   const { leaving, leave } = useLeave(FILM, onDone);
   const go = useRef<HTMLButtonElement>(null);
-  // Colours a person picked for themselves win over those of the greeting.
-  const [a, b] = look.welcomeTheme ? themeOf(look.welcomeTheme).g : [];
-  const own = a
-    ? {
-        '--s1': `color-mix(in oklab, ${a} 40%, #050816)`,
-        '--s2': `color-mix(in oklab, ${a} 62%, #050816)`,
-        '--s3': `color-mix(in oklab, ${b} 55%, #050816)`,
-      }
-    : {};
+  // The theme a person picked for greetings wins over the colour of the greeting.
+  const v = look.welcomeTheme && sectionVars('home', { ...look, theme: look.welcomeTheme }, 'light');
+  const own = v ? { '--s1': v['--panel'], '--hot': v['--panel-hot'] } : {};
   return (
     <D.Root open onOpenChange={(o) => !o && leave()}>
       <D.Portal>
@@ -70,35 +64,8 @@ function Film({ g, onDone }: { g: Greeting; onDone: () => void }) {
           className="greet-film sky fixed inset-0 z-[70] flex flex-col overflow-hidden text-white"
           style={{ ...own, ...{ '--long': `${FILM}ms`, '--ring': '#fff' } } as CSSProperties}
         >
-          <div className="grid min-h-0 flex-1 content-center justify-items-center gap-y-7 overflow-y-auto px-6 py-10 text-center">
-            <div className="relative w-[min(30rem,82vw,72vh)]">
-              <Scene scene={g.scene} sky={g.sky} className="h-auto w-full" />
-              {g.scene === 'reveal' && (
-                <LogoMark live onDark className="greet-word absolute inset-0 m-auto size-[24%]" />
-              )}
-            </div>
-            <div className="relative max-w-3xl">
-              <D.Title
-                className="greet-word text-4xl leading-tight font-extrabold tracking-tight text-balance sm:text-6xl"
-                style={d(350)}
-              >
-                {g.title}
-              </D.Title>
-              <D.Description className="greet-word mt-3 text-lg font-medium sm:text-2xl" style={d(600)}>
-                {g.line || 'Samp360 DIY'}
-              </D.Description>
-              <button
-                ref={go}
-                onClick={leave}
-                className="greet-word mt-7 inline-flex h-12 items-center gap-2 rounded-full bg-white px-7 text-base font-bold text-[#12235f] transition-transform hover:scale-[1.03]"
-                style={d(800)}
-              >
-                Go to my work <ArrowRight className="size-5" aria-hidden />
-              </button>
-            </div>
-          </div>
-          <div className="relative flex shrink-0 items-center justify-between gap-4 px-6 pb-5">
-            {g.scene === 'reveal' ? <span /> : <Logo onDark className="origin-left max-sm:scale-75" />}
+          <div className="flex shrink-0 items-center justify-between gap-4 px-6 pt-6 sm:px-12 sm:pt-9">
+            <Logo onDark className="origin-left max-sm:scale-90" />
             <Link
               href="/settings/greetings"
               onClick={leave}
@@ -107,8 +74,30 @@ function Film({ g, onDone }: { g: Greeting; onDone: () => void }) {
               Greeting settings
             </Link>
           </div>
+          <Scene scene={g.scene} sky={g.sky} className="my-6 min-h-24 w-full flex-1" />
+          <div className="flex shrink-0 flex-wrap items-end justify-between gap-x-10 gap-y-6 px-6 pb-9 sm:px-12 sm:pb-12">
+            <div className="max-w-5xl min-w-0">
+              <D.Title
+                className="greet-word font-display text-4xl leading-[0.98] font-extrabold text-balance sm:text-6xl xl:text-7xl"
+                style={d(350)}
+              >
+                {g.title}
+              </D.Title>
+              <D.Description className="greet-word mt-4 text-lg font-medium sm:text-2xl" style={d(550)}>
+                {g.line || 'Samp360 DIY'}
+              </D.Description>
+            </div>
+            <button
+              ref={go}
+              onClick={leave}
+              className="greet-word inline-flex h-14 items-center gap-2 rounded-full bg-hot px-8 text-lg font-extrabold text-[#0b1240] transition-colors hover:bg-white"
+              style={d(700)}
+            >
+              Go to my work <ArrowRight className="size-5" aria-hidden />
+            </button>
+          </div>
           <div aria-hidden className="h-1 shrink-0 bg-white/20">
-            <div className="greet-time h-full bg-white" />
+            <div className="greet-time h-full bg-hot" />
           </div>
         </D.Content>
       </D.Portal>
@@ -132,12 +121,10 @@ function Card({ g, onDone }: { g: Greeting; onDone: () => void }) {
       onMouseLeave={() => hold(false)}
       onFocus={() => hold(true)}
       onBlur={() => hold(false)}
-      className="greet-card sky fixed right-4 bottom-4 z-40 w-[min(23rem,calc(100vw-2rem))] overflow-hidden rounded-2xl text-white shadow-2xl"
+      className="greet-card sky fixed right-4 bottom-4 z-40 w-[min(23rem,calc(100vw-2rem))] overflow-hidden rounded-3xl shadow-2xl"
       style={{ '--long': `${CARD}ms`, '--ring': '#fff' } as CSSProperties}
     >
-      <div className="h-32 overflow-hidden">
-        <Scene scene={g.scene} sky={g.sky} className="mx-auto mt-2 h-32 w-auto" />
-      </div>
+      <Scene scene={g.scene} sky={g.sky} className="mx-auto mt-5 h-32 w-full" />
       <button
         onClick={leave}
         aria-label="Close the greeting"
@@ -145,8 +132,8 @@ function Card({ g, onDone }: { g: Greeting; onDone: () => void }) {
       >
         <X className="size-4" />
       </button>
-      <div className="relative bg-[var(--s1)] px-5 pt-3 pb-4">
-        <p className="text-lg leading-snug font-bold text-balance">{g.title}</p>
+      <div className="relative px-5 pt-3 pb-4">
+        <p className="font-display text-xl leading-tight font-extrabold text-balance">{g.title}</p>
         {g.line && <p className="mt-0.5 text-sm">{g.line}</p>}
         <Link
           href="/settings/greetings"
@@ -156,7 +143,7 @@ function Card({ g, onDone }: { g: Greeting; onDone: () => void }) {
           Greeting settings
         </Link>
       </div>
-      <div aria-hidden className="h-1 bg-[var(--s1)]">
+      <div aria-hidden className="h-1">
         <div className="greet-time h-full bg-white/80" />
       </div>
     </section>

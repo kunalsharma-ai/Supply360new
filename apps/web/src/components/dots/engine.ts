@@ -24,6 +24,8 @@ interface Dot {
   ty: number;
   tr: number;
   hot: boolean;
+  /** Its colour in the shape it is on its way to. */
+  next: boolean;
   wait: number;
 }
 type Point = [x: number, y: number, r: number, hot: boolean];
@@ -148,6 +150,7 @@ export function createBoard(
   let travel: Travel = 'fly';
   let [k, turns, frame, seen] = [0, 0, 0, true];
   let [since, last, left] = [0, 0, 0];
+  let resting = false;
   let mouse: [number, number] | null = null;
 
   const paint = (now: number) => {
@@ -171,6 +174,7 @@ export function createBoard(
     const age = now - since;
     for (const p of dots) {
       if (age > p.wait) {
+        p.hot = p.next;
         p.vx += (p.tx - p.x) * 0.05;
         p.vy += (p.ty - p.y) * 0.05;
         p.r += (p.tr - p.r) * 0.1;
@@ -212,6 +216,7 @@ export function createBoard(
         ty: 0,
         tr: 0,
         hot: false,
+        next: false,
         wait: 0,
       });
     }
@@ -222,7 +227,7 @@ export function createBoard(
       [p.tx, p.ty] = at;
       // More dots than places: the spare ones wait, too small to see, for a bigger shape.
       p.tr = i < to.length || to.length % 7919 === 0 ? at[2] : 0;
-      p.hot = at[3] || (s.kind === 'map' && i % 47 === 0);
+      p.next = at[3] || (s.kind === 'map' && i % 47 === 0);
       const [fx, fy] = [p.tx / W, p.ty / H];
       const [cx, cy] = [p.x - W / 2, p.y - H / 2];
       if (travel === 'fly') p.wait = fx * 420 + Math.random() * 160;
@@ -246,7 +251,7 @@ export function createBoard(
     });
     since = now;
     if (opt.still) {
-      for (const p of dots) [p.x, p.y, p.r] = [p.tx, p.ty, p.tr];
+      for (const p of dots) [p.x, p.y, p.r, p.hot] = [p.tx, p.ty, p.tr, p.next];
       paint(now);
     }
     opt.onShape?.(k);
@@ -264,8 +269,10 @@ export function createBoard(
         turns++;
         k = (k + 1) % shapes.length;
         aim(now);
-      } else if (!mouse) return;
-      else since = now;
+      } else if (!mouse) {
+        resting = true;
+        return;
+      } else since = now;
     }
     frame = requestAnimationFrame(tick);
   };
@@ -273,6 +280,7 @@ export function createBoard(
     if (opt.still || frame) return;
     last = performance.now();
     left = 0;
+    resting = false;
     frame = requestAnimationFrame(tick);
   };
 
@@ -291,7 +299,7 @@ export function createBoard(
   size.observe(cv);
   const sight = new IntersectionObserver(([e]) => {
     seen = e!.isIntersecting;
-    if (seen && now() - since < opt.hold) wake();
+    if (seen && !resting) wake();
   });
   sight.observe(cv);
   const now = () => performance.now();
@@ -304,7 +312,7 @@ export function createBoard(
   const out = () => {
     mouse = null;
   };
-  const back = () => !document.hidden && wake();
+  const back = () => !document.hidden && !resting && wake();
   if (!opt.still) {
     cv.addEventListener('pointermove', over, { passive: true });
     cv.addEventListener('pointerleave', out);

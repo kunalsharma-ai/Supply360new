@@ -8,6 +8,7 @@ import { Dialog as D } from 'radix-ui';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import { api } from '@/lib/api';
+import { startsSection } from '@/lib/modules';
 import { forgetPlaces } from '@/lib/nav-memory';
 import { Greeter } from '../greetings/greeter';
 import { Scene } from '../dots/scene';
@@ -152,6 +153,12 @@ export function AppShell({ children }: { children: ReactNode }) {
               onCopilot={canCopilot ? () => setCopilot(true) : undefined}
             />
             <main id="main" className="mx-auto w-full max-w-[92rem] min-w-0 px-4 py-5 md:px-7 md:py-6 xl:px-9">
+              {/* Where there is no panel, the scene of a section stands on a strip that joins the bar. */}
+              {startsSection(path) && (
+                <div aria-hidden className="slab -mx-4 -mt-5 mb-6 px-4 pb-5 md:-mx-7 md:-mt-6 md:px-7 lg:hidden">
+                  <Scene words={false} className="h-40 w-full sm:h-52" />
+                </div>
+              )}
               <PageTabs />
               {/* A page of the same project keeps its frame, so only what changes moves. */}
               <div

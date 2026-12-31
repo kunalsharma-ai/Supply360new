@@ -19,11 +19,11 @@ export function ProjectTable({ items }: { items: ProjectSummary[] }) {
         <thead className="border-b border-border">
           <tr>
             <th className={cn(TH, 'pl-5')}>Project</th>
-            <th className={cn(TH, 'hidden w-44 @3xl:table-cell')}>Who and where</th>
+            <th className={cn(TH, 'hidden w-44 @4xl:table-cell')}>Who and where</th>
             <th className={cn(TH, 'hidden w-36 @6xl:table-cell')}>Survey</th>
             <th className={cn(TH, 'hidden w-40 @xl:table-cell')}>Completes</th>
-            <th className={cn(TH, 'hidden w-32 @4xl:table-cell')}>Ends</th>
-            <th className={cn(TH, 'w-36')}>Status</th>
+            <th className={cn(TH, 'hidden w-32 @5xl:table-cell')}>Ends</th>
+            <th className={cn(TH, 'w-40')}>Status</th>
             <th className={cn(TH, 'hidden w-32 pr-5 @2xl:table-cell')}>
               <span className="sr-only">Next step</span>
             </th>
@@ -35,14 +35,17 @@ export function ProjectTable({ items }: { items: ProjectSummary[] }) {
             const who = p.targetGroups?.length ? p.targetGroups.join(', ') : plain(p.category);
             const where = (p.markets ?? []).map(countryName).join(', ');
             return (
-              <tr key={p.id} data-testid="project-row" className="relative transition-colors hover:bg-surface-2">
-                <td className="py-4 pr-3 pl-5">
+              <tr key={p.id} data-testid="project-row" className="row-pop relative">
+                <td className="py-5 pr-3 pl-5">
                   <div className="flex items-center gap-3">
-                    <TopicTile name={p.name} className="hidden @md:grid" />
+                    <TopicTile name={p.name} className="hidden @lg:grid" />
                     <div className="min-w-0">
                       <Link
                         href={`/projects/${p.id}`}
-                        className={cn('line-clamp-2 text-base leading-snug font-semibold break-words', ROW_LINK)}
+                        className={cn(
+                          'line-clamp-2 font-display text-lg leading-tight font-extrabold break-words',
+                          ROW_LINK,
+                        )}
                       >
                         {p.name}
                       </Link>
@@ -52,7 +55,7 @@ export function ProjectTable({ items }: { items: ProjectSummary[] }) {
                     </div>
                   </div>
                 </td>
-                <td className="hidden px-3 py-4 @3xl:table-cell">
+                <td className="hidden px-3 py-5 @4xl:table-cell">
                   <p className="truncate" title={who}>
                     {who}
                   </p>
@@ -60,19 +63,19 @@ export function ProjectTable({ items }: { items: ProjectSummary[] }) {
                     {where || '—'}
                   </p>
                 </td>
-                <td className="hidden px-3 py-4 text-sm text-muted tabular-nums @6xl:table-cell">
+                <td className="hidden px-3 py-5 text-sm text-muted tabular-nums @6xl:table-cell">
                   {fmtRange(p.loiMinutes, ' min')}
                   <br />
                   {fmtRange(p.irPercent, '%')} qualify
                 </td>
-                <td className="hidden px-3 py-4 @xl:table-cell">
+                <td className="hidden px-3 py-5 @xl:table-cell">
                   <Progress done={p.vendorCompletes ?? 0} target={p.vendorTarget ?? 0} />
                 </td>
-                <td className="hidden px-3 py-4 text-muted tabular-nums @4xl:table-cell">{fmtDate(p.fieldEndAt)}</td>
-                <td className="px-3 py-4">
+                <td className="hidden px-3 py-5 text-muted tabular-nums @5xl:table-cell">{fmtDate(p.fieldEndAt)}</td>
+                <td className="px-3 py-5">
                   <StatusPill p={p} />
                 </td>
-                <td className="hidden py-4 pr-5 pl-3 text-right @2xl:table-cell">
+                <td className="hidden py-5 pr-5 pl-3 text-right @2xl:table-cell">
                   <RowAction strong={step !== 'open'}>{STEP[step]}</RowAction>
                 </td>
               </tr>
