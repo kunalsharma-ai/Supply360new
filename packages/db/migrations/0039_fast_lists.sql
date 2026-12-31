@@ -5,6 +5,7 @@ DROP INDEX "audit_tenant_at";--> statement-breakpoint
 DROP INDEX "autopilot_actions_project";--> statement-breakpoint
 DROP INDEX "copilot_user";--> statement-breakpoint
 DROP INDEX "delivery_predictions_project";--> statement-breakpoint
+DROP INDEX "greetings_seen_user";--> statement-breakpoint
 DROP INDEX "inbound_events_recent";--> statement-breakpoint
 DROP INDEX "invitation_batches_project";--> statement-breakpoint
 DROP INDEX "invitations_participated";--> statement-breakpoint
@@ -41,6 +42,7 @@ CREATE INDEX "audit_tenant_at" ON "audit_logs" USING btree ("tenant_id","at" DES
 CREATE INDEX "autopilot_actions_project" ON "autopilot_actions" USING btree ("tenant_id","project_id","at" DESC NULLS FIRST);--> statement-breakpoint
 CREATE INDEX "copilot_user" ON "copilot_interactions" USING btree ("tenant_id","user_id","created_at" DESC NULLS FIRST);--> statement-breakpoint
 CREATE INDEX "delivery_predictions_project" ON "delivery_predictions" USING btree ("tenant_id","project_id","created_at" DESC NULLS FIRST);--> statement-breakpoint
+CREATE INDEX "greetings_seen_user" ON "greetings_seen" USING btree ("tenant_id","user_id","created_at" DESC NULLS FIRST);--> statement-breakpoint
 CREATE INDEX "inbound_events_recent" ON "inbound_events" USING btree ("tenant_id","received_at" DESC NULLS FIRST);--> statement-breakpoint
 CREATE INDEX "invitation_batches_project" ON "invitation_batches" USING btree ("tenant_id","project_id","created_at" DESC NULLS FIRST);--> statement-breakpoint
 CREATE INDEX "invitations_participated" ON "invitations" USING btree ("tenant_id","outcome_at" DESC NULLS FIRST);--> statement-breakpoint

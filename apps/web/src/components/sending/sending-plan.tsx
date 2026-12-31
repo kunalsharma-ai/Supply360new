@@ -60,27 +60,45 @@ function CellTable({ v }: { v: SendingPlanView }) {
       <summary className="cursor-pointer rounded-md text-sm font-medium text-accent">
         Numbers for each country and quota
       </summary>
-      <div className="mt-3 overflow-x-auto">
-        <table className="w-full text-sm">
-          <thead>
-            <tr className="border-b border-border text-left text-xs text-muted">
-              <th className="py-2 pr-3 font-medium">Quota</th>
-              <th className="px-3 py-2 text-right font-medium">Completes</th>
-              <th className="px-3 py-2 text-right font-medium">Still to invite</th>
-              <th className="px-3 py-2 text-right font-medium">Next batch</th>
-              <th className="py-2 pl-3 text-right font-medium">Held and ready</th>
+      <div className="mt-3 dt dt-scroll rounded-xl border border-border" tabIndex={0}>
+        <table role="table" className="w-full text-sm">
+          <thead role="rowgroup">
+            <tr role="row" className="border-b border-border text-left text-xs text-muted">
+              <th role="columnheader" className="py-2 pr-3 font-medium">
+                Quota
+              </th>
+              <th role="columnheader" className="px-3 py-2 text-right font-medium">
+                Completes
+              </th>
+              <th role="columnheader" className="px-3 py-2 text-right font-medium">
+                Still to invite
+              </th>
+              <th role="columnheader" className="px-3 py-2 text-right font-medium">
+                Next batch
+              </th>
+              <th role="columnheader" className="py-2 pl-3 text-right font-medium">
+                Held and ready
+              </th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-border">
+          <tbody role="rowgroup" className="divide-y divide-border">
             {v.cells.map((c) => (
-              <tr key={c.id}>
-                <td className="py-2 pr-3">{cellText(c)}</td>
-                <td className="px-3 py-2 text-right tabular-nums">
+              <tr role="row" key={c.id}>
+                <td role="cell" data-head="Quota" className="py-2 pr-3">
+                  {cellText(c)}
+                </td>
+                <td role="cell" data-head="Completes" className="px-3 py-2 text-right tabular-nums">
                   {fmtN(c.completes)} / {fmtN(c.target)}
                 </td>
-                <td className="px-3 py-2 text-right tabular-nums">{fmtN(c.need)}</td>
-                <td className="px-3 py-2 text-right font-semibold tabular-nums">{fmtN(c.next)}</td>
-                <td className="py-2 pl-3 text-right tabular-nums">{fmtN(c.ready)}</td>
+                <td role="cell" data-head="Still to invite" className="px-3 py-2 text-right tabular-nums">
+                  {fmtN(c.need)}
+                </td>
+                <td role="cell" data-head="Next batch" className="px-3 py-2 text-right font-semibold tabular-nums">
+                  {fmtN(c.next)}
+                </td>
+                <td role="cell" data-head="Held and ready" className="py-2 pl-3 text-right tabular-nums">
+                  {fmtN(c.ready)}
+                </td>
               </tr>
             ))}
           </tbody>
@@ -190,6 +208,7 @@ function PlanForm({
           <Label htmlFor="plan-title">Survey name members see</Label>
           <Input
             id="plan-title"
+            data-icon="tag"
             required
             minLength={2}
             maxLength={160}

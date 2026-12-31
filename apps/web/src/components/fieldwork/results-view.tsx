@@ -3,14 +3,26 @@ import { OUTCOME_LABELS, OUTCOMES } from '@s360/contracts';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { ProjectForecastView } from '@/components/intelligence/delivery-view';
-import { Badge } from '@/components/ui/badge';
+import { PartsBar } from '@/components/charts/parts-bar';
 import { Button } from '@/components/ui/button';
 import { Card, CardBody, CardHeader } from '@/components/ui/card';
-import { Empty, ErrorState, Loading } from '@/components/ui/states';
+import { Block, Empty, ErrorState } from '@/components/ui/states';
 import { fmtN } from '@/lib/audience';
-import { mins, OUTCOME_TONE, pct, type Fieldwork } from '@/lib/fieldwork';
+import { mins, pct, type Fieldwork } from '@/lib/fieldwork';
 import { countryName } from '@/lib/ingestion';
-import { Bar, CellsCard, Funnel, Participation, Stat, Table, Td, Th, useFieldwork } from './fieldwork-views';
+import { Bar, CellsCard, FunnelCard, Participation, Stat, Table, Td, Th, useFieldwork } from './fieldwork-views';
+
+/** Green is good and red is wrong, as everywhere; the greys and the blue say neither. */
+const OUTCOME_COLOUR: Record<(typeof OUTCOMES)[number], string> = {
+  complete: '#059669',
+  terminate: '#64748b',
+  quota_full: '#d97706',
+  quality_fail: '#e11d48',
+  duplicate: '#be185d',
+  security_reject: '#881337',
+  partial: '#0284c7',
+  technical_error: '#a8a29e',
+};
 
 /** Closed until asked for, so the page opens with the numbers most people need. */
 function More({ title, children }: { title: string; children: ReactNode }) {
@@ -26,12 +38,19 @@ function More({ title, children }: { title: string; children: ReactNode }) {
 export function ResultsView({ projectId: id }: { projectId: string }) {
   const q = useFieldwork(id);
   if (q.error) return <ErrorState error={q.error} />;
-  if (!q.data) return <Loading />;
+  if (!q.data)
+    return (
+      <div role="status" aria-label="Loading" className="space-y-6">
+        <Block className="h-[25rem] rounded-2xl" />
+        <Block className="h-72 rounded-2xl" />
+        <Block className="h-96 rounded-2xl" />
+      </div>
+    );
   const fw = q.data;
   const left = fw.project.daysLeft;
   return (
     <div className="space-y-6">
-      <Funnel fw={fw} />
+      <FunnelCard fw={fw} />
       <Card>
         <CardHeader
           title="Outcomes"
@@ -52,12 +71,17 @@ export function ResultsView({ projectId: id }: { projectId: string }) {
             )
           }
         />
-        <CardBody className="flex flex-wrap gap-1.5">
-          {OUTCOMES.map((o) => (
-            <Badge key={o} tone={OUTCOME_TONE(o)}>
-              {OUTCOME_LABELS[o]} {fmtN(fw.total[o])}
-            </Badge>
-          ))}
+        <CardBody>
+          <PartsBar
+            label="How the surveys ended"
+            empty="Nobody has finished yet."
+            parts={OUTCOMES.map((o) => ({
+              key: o,
+              label: OUTCOME_LABELS[o],
+              value: fw.total[o],
+              colour: OUTCOME_COLOUR[o],
+            }))}
+          />
         </CardBody>
       </Card>
       <CountriesCard fw={fw} />

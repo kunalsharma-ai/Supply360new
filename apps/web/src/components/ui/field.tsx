@@ -56,7 +56,7 @@ export function Field({
         {cloneElement(children, {
           id,
           required: required ?? children.props.required,
-          className: cn(children.props.className, Icon && 'pl-10'),
+          className: cn(children.props.className, Icon && 'has-icon pl-10'),
           'aria-describedby': note,
           'aria-invalid': error ? true : children.props['aria-invalid'],
         })}

@@ -60,7 +60,7 @@ function AskWindow({
       <form onSubmit={submit} className="space-y-4">
         <div>
           <Label htmlFor="s-topic">What is it?</Label>
-          <Select id="s-topic" name="topic">
+          <Select id="s-topic" data-icon="list" name="topic">
             {SUPPORT_TOPICS.map((t) => (
               <option key={t} value={t}>
                 {TOPIC[t]}
@@ -70,7 +70,7 @@ function AskWindow({
         </div>
         <div>
           <Label htmlFor="s-subject">In a few words</Label>
-          <Input id="s-subject" name="subject" required minLength={4} maxLength={140} />
+          <Input id="s-subject" data-icon="tag" name="subject" required minLength={4} maxLength={140} />
         </div>
         <div>
           <Label htmlFor="s-message">Tell us more</Label>

@@ -32,9 +32,6 @@ export interface ModuleDef {
   also?: string;
 }
 
-/** The last delivered phase. Phases up to and including it show as done on the status pages. */
-export const CURRENT_PHASE = 7;
-
 export const MODULES: ModuleDef[] = [
   {
     n: 1,
@@ -454,6 +451,18 @@ export const MODULES: ModuleDef[] = [
     ready: true,
     summary: 'Two-step sign-in, sessions and checks.',
     also: 'Security Centre',
+  },
+  {
+    n: 39,
+    key: 'greetings',
+    under: 'settings',
+    name: 'Greetings',
+    group: 'Platform',
+    href: '/settings/greetings',
+    phase: 7,
+    ready: true,
+    summary: 'Who is greeted, when, and with which words.',
+    also: 'Welcome film messages birthday sound',
   },
   {
     n: 34,

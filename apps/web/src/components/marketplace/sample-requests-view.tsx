@@ -292,26 +292,38 @@ export function RequestCard({ r, canApply }: { r: SampleRequest; canApply: boole
             </span>
           ))}
         </div>
-        <table className="w-full text-sm">
-          <thead>
-            <tr className="text-left text-xs text-muted">
-              <th className="py-1">Market</th>
-              <th>Completes</th>
-              <th>Released</th>
-              <th>CPI</th>
-            </tr>
-          </thead>
-          <tbody>
-            {r.markets.map((m) => (
-              <tr key={m.countryCode} className="border-t border-border">
-                <td className="py-1.5 font-medium">{m.countryCode}</td>
-                <td className="tabular-nums">{n(m.completes)}</td>
-                <td className="tabular-nums">{n(m.released)}</td>
-                <td className="tabular-nums">{m.cpi != null ? `${m.cpi.toFixed(2)} ${m.currency ?? ''}` : '—'}</td>
+        <div className="dt dt-scroll rounded-xl border border-border">
+          <table role="table" className="w-full text-sm">
+            <thead role="rowgroup">
+              <tr role="row" className="text-left text-xs text-muted">
+                <th role="columnheader" className="py-1">
+                  Market
+                </th>
+                <th role="columnheader">Completes</th>
+                <th role="columnheader">Released</th>
+                <th role="columnheader">CPI</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody role="rowgroup">
+              {r.markets.map((m) => (
+                <tr role="row" key={m.countryCode} className="border-t border-border">
+                  <td role="cell" data-head="Market" className="py-1.5 font-medium">
+                    {m.countryCode}
+                  </td>
+                  <td role="cell" data-head="Completes" className="tabular-nums">
+                    {n(m.completes)}
+                  </td>
+                  <td role="cell" data-head="Released" className="tabular-nums">
+                    {n(m.released)}
+                  </td>
+                  <td role="cell" data-head="CPI" className="tabular-nums">
+                    {m.cpi != null ? `${m.cpi.toFixed(2)} ${m.currency ?? ''}` : '—'}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
         {(r.blockers.length > 0 || r.blocked) && (
           <ul className="space-y-1 rounded-xl bg-amber-400/20 p-3 text-xs text-warning">
             {[...r.blockers, ...(r.blocked && !r.blockers.includes(r.blocked) ? [r.blocked] : [])].map((b) => (
@@ -363,8 +375,8 @@ function MatchRow({ a, madp, canEdit }: { a: Attr; madp: Madp[]; canEdit: boolea
   });
   const ready = !!key && a.values.every((v) => (values[v]?.length ?? 0) > 0);
   return (
-    <tr className="border-t border-border align-top">
-      <td className="py-3 pr-3">
+    <tr role="row" className="border-t border-border align-top">
+      <td role="cell" data-head="SampTrek attribute" className="py-3 pr-3">
         <div className="font-medium">{a.name}</div>
         <div className="text-xs text-muted">
           {a.panel.toUpperCase()} · {a.requests.join(', ')}
@@ -379,7 +391,7 @@ function MatchRow({ a, madp, canEdit }: { a: Attr; madp: Madp[]; canEdit: boolea
           )}
         </div>
       </td>
-      <td className="py-3 pr-3">
+      <td role="cell" data-head="MADP attribute" className="py-3 pr-3">
         <Select
           aria-label={`MADP attribute for ${a.name}`}
           value={key}
@@ -397,7 +409,7 @@ function MatchRow({ a, madp, canEdit }: { a: Attr; madp: Madp[]; canEdit: boolea
           ))}
         </Select>
       </td>
-      <td className="py-3 pr-3">
+      <td role="cell" data-head="Answers" className="py-3 pr-3">
         <div className="space-y-1.5">
           {a.values.map((v) => (
             <div key={v} className="flex items-center gap-2 text-xs">
@@ -422,7 +434,7 @@ function MatchRow({ a, madp, canEdit }: { a: Attr; madp: Madp[]; canEdit: boolea
           ))}
         </div>
       </td>
-      <td className="py-3">
+      <td role="cell" className="py-3">
         {canEdit && (
           <Button
             size="sm"
@@ -470,19 +482,25 @@ export function MatchTable({ m, codes }: { m: Matching; codes?: string[] }) {
     ? m.attributes.filter((a) => !a.complete && a.requests.some((c) => codes.includes(c)))
     : m.attributes;
   return (
-    <div className="overflow-x-auto">
-      <table className="w-full text-sm">
-        <thead>
-          <tr className="text-left text-xs text-muted">
-            <th className="pb-2">SampTrek attribute</th>
-            <th className="pb-2">MADP attribute</th>
-            <th className="pb-2">Answers</th>
-            <th className="pb-2">
+    <div className="dt dt-scroll rounded-xl border border-border" tabIndex={0}>
+      <table role="table" className="w-full text-sm">
+        <thead role="rowgroup">
+          <tr role="row" className="text-left text-xs text-muted">
+            <th role="columnheader" className="pb-2">
+              SampTrek attribute
+            </th>
+            <th role="columnheader" className="pb-2">
+              MADP attribute
+            </th>
+            <th role="columnheader" className="pb-2">
+              Answers
+            </th>
+            <th role="columnheader" className="pb-2">
               <span className="sr-only">Save</span>
             </th>
           </tr>
         </thead>
-        <tbody>
+        <tbody role="rowgroup">
           {rows.map((a) => (
             <MatchRow
               key={`${a.panel}/${a.key}/${a.match?.madpKey ?? a.suggestion?.madpKey ?? ''}`}

@@ -44,8 +44,7 @@ export default function RedirectsPage() {
           <ShieldCheck className="mt-0.5 size-4 shrink-0 text-success" aria-hidden />
           <p>
             Arrivals are stored with the opaque reference only, and marked unverified until SampTrek's signed
-            server-to-server callback confirms the outcome (Phase 5). Unknown projects get the same response and are not
-            recorded.
+            server-to-server callback confirms the outcome. Unknown projects get the same response and are not recorded.
           </p>
         </CardBody>
       </Card>
@@ -67,7 +66,7 @@ export default function RedirectsPage() {
                 <Label htmlFor="project" className="sr-only">
                   Project
                 </Label>
-                <Select id="project" value={id} onChange={(e) => setPick(e.target.value)}>
+                <Select id="project" data-icon="folder" value={id} onChange={(e) => setPick(e.target.value)}>
                   {items.map((p) => (
                     <option key={p.id} value={p.id}>
                       {supplyCode(p.projectCode)} · {p.name}

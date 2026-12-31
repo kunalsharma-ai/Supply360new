@@ -8,7 +8,7 @@ import { AuthFrame, type Mood } from '@/components/auth/auth-frame';
 import { Field, Notice } from '@/components/auth/fields';
 import { useLook } from '@/components/providers';
 import { Button } from '@/components/ui/button';
-import { askWelcome } from '@/components/welcome/flag';
+import { greetSignIn } from '@/components/greetings/ask';
 import { api, ApiError } from '@/lib/api';
 
 /** Only same-site paths, so a crafted link cannot bounce the person to another site after sign-in. */
@@ -126,7 +126,7 @@ function LoginInner() {
       writeLast(remember ? { tenant: f.tenant.trim().toLowerCase(), email: f.email.trim().toLowerCase() } : null);
       setDone(true);
       setMood('good');
-      if (look.welcome) askWelcome();
+      if (look.welcome) greetSignIn();
       router.replace(safeNext(params.get('next')));
     } catch (err) {
       setBusy(false);

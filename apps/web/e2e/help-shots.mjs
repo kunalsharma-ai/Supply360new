@@ -20,7 +20,7 @@ const secret = process.env.E2E_TOTP ?? (await p.locator('code.font-mono').first(
 await p.fill('#code', new TOTP({ secret: Secret.fromBase32(secret), period: 30, digits: 6 }).generate());
 await p.click('button[type=submit]');
 await p.waitForURL((u) => !u.pathname.includes('login'));
-await p.getByRole('button', { name: 'Skip intro' }).click();
+await p.getByRole('button', { name: 'Go to my work' }).click();
 const id = await p.evaluate(async () => (await (await fetch('/api/v1/projects?q=PRX10001')).json()).items[0].id);
 const pages = {
   home: '/',

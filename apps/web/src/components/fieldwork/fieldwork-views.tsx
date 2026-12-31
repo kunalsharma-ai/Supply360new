@@ -1,10 +1,12 @@
 'use client';
 import { OUTCOME_LABELS, OUTCOMES, supplyCode, type SourceKind } from '@s360/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { CircleCheckBig, MousePointerClick, Play, Send } from 'lucide-react';
 import Link from 'next/link';
 import { useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import { errMsg } from '@/components/execution/use-batch-actions';
+import { StepFunnel } from '@/components/charts/funnel';
 import { PageHeader } from '@/components/page-header';
 import { useCan } from '@/components/session';
 import { Badge } from '@/components/ui/badge';
@@ -80,21 +82,37 @@ export function Bar({ value, max, label }: { value: number; max: number; label: 
   );
 }
 
-export function Funnel({ fw }: { fw: Fieldwork }) {
+/** From invited to complete, with what those numbers say beside it. */
+export function FunnelCard({ fw }: { fw: Fieldwork }) {
   const t = fw.total;
   return (
-    <dl className="grid gap-3 grid-cols-2 sm:grid-cols-3 xl:grid-cols-6">
-      <Stat label="Invited" value={fmtN(t.sent)} />
-      <Stat label="Opened link" value={fmtN(t.clicked)} hint="From Samp360 DIY's router" />
-      <Stat label="Started" value={fmtN(t.started)} hint="Reported by the survey platform, never inferred" />
-      <Stat
-        label="Completes"
-        value={fmtN(t.complete)}
-        hint={`${fmtN(t.approved)} approved · ${fmtN(t.pendingApproval)} pending`}
-      />
-      <Stat label="Qualify" value={pct(t.incidence)} hint="Completes ÷ (completes + terminates)" />
-      <Stat label="Usual length" value={mins(fw.loi.median)} hint={`${fmtN(fw.loi.n)} completes with a start time`} />
-    </dl>
+    <Card className="overflow-hidden">
+      <CardHeader title="From invited to complete" description="Where people are lost on the way." />
+      <CardBody className="grid gap-6 lg:grid-cols-[minmax(0,1.8fr)_minmax(0,1fr)]">
+        <StepFunnel
+          label="From invited to complete"
+          steps={[
+            { label: 'Invited', value: t.sent, icon: Send },
+            { label: 'Opened the link', value: t.clicked, icon: MousePointerClick },
+            { label: 'Started', value: t.started, icon: Play, hint: 'as the survey platform reports' },
+            { label: 'Completed', value: t.complete, icon: CircleCheckBig },
+          ]}
+        />
+        <dl className="grid content-start gap-3 min-[26rem]:grid-cols-3 lg:grid-cols-1">
+          <Stat
+            label="Approved by the client"
+            value={fmtN(t.approved)}
+            hint={`${fmtN(t.pendingApproval)} still to be decided`}
+          />
+          <Stat label="Qualify" value={pct(t.incidence)} hint="Completes ÷ (completes + terminates)" />
+          <Stat
+            label="Usual length"
+            value={mins(fw.loi.median)}
+            hint={`${fmtN(fw.loi.n)} completes with a start time`}
+          />
+        </dl>
+      </CardBody>
+    </Card>
   );
 }
 
@@ -300,7 +318,7 @@ function Simulator({ projectId }: { projectId: string }) {
           >
             <div>
               <Label htmlFor="sim-person">Person</Label>
-              <Select id="sim-person" value={inv} onChange={(e) => setInv(e.target.value)}>
+              <Select id="sim-person" data-icon="person" value={inv} onChange={(e) => setInv(e.target.value)}>
                 {people.map((p) => (
                   <option key={p.invitationId} value={p.invitationId}>
                     {p.countryCode} {p.person} ({p.dropout?.replaceAll('_', ' ')})
@@ -310,7 +328,7 @@ function Simulator({ projectId }: { projectId: string }) {
             </div>
             <div>
               <Label htmlFor="sim-status">Outcome at SampTrek</Label>
-              <Select id="sim-status" value={status} onChange={(e) => setStatus(e.target.value)}>
+              <Select id="sim-status" data-icon="list" value={status} onChange={(e) => setStatus(e.target.value)}>
                 {OUTCOMES.map((o) => (
                   <option key={o} value={o}>
                     {OUTCOME_LABELS[o]}

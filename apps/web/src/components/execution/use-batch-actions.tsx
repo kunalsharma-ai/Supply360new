@@ -82,6 +82,7 @@ export function useBatchActions() {
           <Label htmlFor="decision-reason">Reason (kept in the audit log)</Label>
           <Input
             id="decision-reason"
+            data-icon="note"
             value={reason}
             onChange={(e) => setReason(e.target.value)}
             minLength={3}

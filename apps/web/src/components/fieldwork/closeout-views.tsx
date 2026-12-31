@@ -92,7 +92,12 @@ export function QualityCard({ projectId: project }: { projectId?: string }) {
               <Label htmlFor="flag-status" className="sr-only">
                 Show
               </Label>
-              <Select id="flag-status" value={status} onChange={(e) => setStatus(e.target.value as typeof status)}>
+              <Select
+                id="flag-status"
+                data-icon="list"
+                value={status}
+                onChange={(e) => setStatus(e.target.value as typeof status)}
+              >
                 <option value="open">Open</option>
                 <option value="accepted">Accepted</option>
                 <option value="dismissed">Dismissed</option>
@@ -101,90 +106,93 @@ export function QualityCard({ projectId: project }: { projectId?: string }) {
             </div>
           }
         />
-        {q.error ? (
-          <ErrorState error={q.error} />
-        ) : !q.data ? (
-          <Loading />
-        ) : !q.data.items.length ? (
-          <Empty title="No flags here">Speeders, disagreeing sources and security outcomes appear here.</Empty>
-        ) : (
-          <DataTable
-            id="flags"
-            label="Quality flags"
-            rows={q.data.items}
-            rowKey={(f) => f.id}
-            columns={[
-              {
-                key: 'flag',
-                head: 'Flag',
-                wide: true,
-                sort: (f) => f.kind,
-                cell: (f) => (
-                  <>
-                    <span className="block font-semibold">{FLAG_LABEL[f.kind] ?? f.kind}</span>
-                    <span className="block text-xs font-normal text-muted">{flagDetail(f)}</span>
-                  </>
-                ),
-              },
-              ...(project
-                ? []
-                : [
-                    {
-                      key: 'project',
-                      head: 'Project',
-                      sort: (f: FlagRow) => f.projectCode,
-                      cell: (f: FlagRow) => <span className="font-mono text-xs">{supplyCode(f.projectCode)}</span>,
-                    },
-                  ]),
-              {
-                key: 'person',
-                head: 'Person',
-                optional: true as const,
-                cell: (f) => (
-                  <span className="font-mono text-xs">
-                    {f.countryCode} …{f.invitationId.slice(-8)}
-                  </span>
-                ),
-              },
-              {
-                key: 'outcome',
-                head: 'Outcome',
-                sort: (f) => f.outcome,
-                cell: (f) => <Badge tone={OUTCOME_TONE(f.outcome)}>{f.outcome?.replace('_', ' ') ?? 'none'}</Badge>,
-              },
-              {
-                key: 'raised',
-                head: 'Raised',
-                optional: true as const,
-                sort: (f) => f.createdAt,
-                cell: (f) => <span className="whitespace-nowrap text-muted">{when(f.createdAt)}</span>,
-              },
-              {
-                key: 'review',
-                head: 'Review',
-                cell: (f) =>
-                  f.status === 'open' ? (
-                    canReview ? (
-                      <div className="flex gap-1.5">
-                        <Button size="sm" onClick={() => setPending({ f, decision: 'accept' })}>
-                          Accept
-                        </Button>
-                        <Button size="sm" onClick={() => setPending({ f, decision: 'dismiss' })}>
-                          Dismiss
-                        </Button>
-                      </div>
-                    ) : (
-                      <Status value="open" />
-                    )
-                  ) : (
-                    <span className="text-xs text-muted">
-                      <Status value={f.status} /> {f.reviewReason}
+        {/* As high while loading as a short list, so that what is below stays put. */}
+        <div className="min-h-56">
+          {q.error ? (
+            <ErrorState error={q.error} />
+          ) : !q.data ? (
+            <Loading />
+          ) : !q.data.items.length ? (
+            <Empty title="No flags here">Speeders, disagreeing sources and security outcomes appear here.</Empty>
+          ) : (
+            <DataTable
+              id="flags"
+              label="Quality flags"
+              rows={q.data.items}
+              rowKey={(f) => f.id}
+              columns={[
+                {
+                  key: 'flag',
+                  head: 'Flag',
+                  wide: true,
+                  sort: (f) => f.kind,
+                  cell: (f) => (
+                    <>
+                      <span className="block font-semibold">{FLAG_LABEL[f.kind] ?? f.kind}</span>
+                      <span className="block text-xs font-normal text-muted">{flagDetail(f)}</span>
+                    </>
+                  ),
+                },
+                ...(project
+                  ? []
+                  : [
+                      {
+                        key: 'project',
+                        head: 'Project',
+                        sort: (f: FlagRow) => f.projectCode,
+                        cell: (f: FlagRow) => <span className="font-mono text-xs">{supplyCode(f.projectCode)}</span>,
+                      },
+                    ]),
+                {
+                  key: 'person',
+                  head: 'Person',
+                  optional: true as const,
+                  cell: (f) => (
+                    <span className="font-mono text-xs">
+                      {f.countryCode} …{f.invitationId.slice(-8)}
                     </span>
                   ),
-              },
-            ]}
-          />
-        )}
+                },
+                {
+                  key: 'outcome',
+                  head: 'Outcome',
+                  sort: (f) => f.outcome,
+                  cell: (f) => <Badge tone={OUTCOME_TONE(f.outcome)}>{f.outcome?.replace('_', ' ') ?? 'none'}</Badge>,
+                },
+                {
+                  key: 'raised',
+                  head: 'Raised',
+                  optional: true as const,
+                  sort: (f) => f.createdAt,
+                  cell: (f) => <span className="whitespace-nowrap text-muted">{when(f.createdAt)}</span>,
+                },
+                {
+                  key: 'review',
+                  head: 'Review',
+                  cell: (f) =>
+                    f.status === 'open' ? (
+                      canReview ? (
+                        <div className="flex gap-1.5">
+                          <Button size="sm" onClick={() => setPending({ f, decision: 'accept' })}>
+                            Accept
+                          </Button>
+                          <Button size="sm" onClick={() => setPending({ f, decision: 'dismiss' })}>
+                            Dismiss
+                          </Button>
+                        </div>
+                      ) : (
+                        <Status value="open" />
+                      )
+                    ) : (
+                      <span className="text-xs text-muted">
+                        <Status value={f.status} /> {f.reviewReason}
+                      </span>
+                    ),
+                },
+              ]}
+            />
+          )}
+        </div>
       </Card>
       <Dialog
         open={!!pending}
@@ -205,7 +213,14 @@ export function QualityCard({ projectId: project }: { projectId?: string }) {
         >
           <div>
             <Label htmlFor="flag-reason">Reason (kept in the audit log)</Label>
-            <Input id="flag-reason" value={reason} onChange={(e) => setReason(e.target.value)} minLength={3} required />
+            <Input
+              id="flag-reason"
+              data-icon="note"
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              minLength={3}
+              required
+            />
           </div>
           <div className="flex justify-end gap-2">
             <Button type="button" onClick={() => setPending(null)}>
@@ -320,7 +335,7 @@ export function Reconciliation({ id }: { id: string }) {
         ) : detail.data?.status === 'failed' ? (
           <ErrorState error={new Error(String(detail.data.summary.error ?? 'The run failed'))} />
         ) : !detail.data ? (
-          <Loading />
+          <Loading tall />
         ) : !detail.data.differences?.length ? (
           <Empty title="No differences">Samp360 DIY and the source agree.</Empty>
         ) : (
@@ -463,7 +478,7 @@ export function RewardsCard({ projectId }: { projectId?: string }) {
         {q.error ? (
           <ErrorState error={q.error} />
         ) : !q.data ? (
-          <Loading />
+          <Loading tall />
         ) : !q.data.items.length ? (
           <Empty title="No reward events yet">
             They appear once the client approves or rejects completes at the source.

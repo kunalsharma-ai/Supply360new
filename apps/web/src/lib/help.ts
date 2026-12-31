@@ -281,8 +281,10 @@ export const TOPICS: Topic[] = [
       },
       {
         id: 'film',
-        q: 'Can I turn the welcome film off?',
-        a: 'Yes. "Skip intro" ends it at once. To turn it off for good, open Colours and style and switch off the welcome film. There you can also turn off all motion.',
+        q: 'Can I turn the greetings off?',
+        a: 'Yes. "Go to my work" or Escape ends one at once. Under Settings, Greetings you choose which ones you want, add your birthday or first day at work, and switch a short sound on. An admin decides there what the whole workspace gets.',
+        href: '/settings/greetings',
+        go: 'Greetings',
       },
       {
         id: 'alerts',

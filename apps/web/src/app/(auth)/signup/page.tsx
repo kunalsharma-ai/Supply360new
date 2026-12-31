@@ -200,6 +200,7 @@ export default function SignupPage() {
                 </Label>
                 <Select
                   id="country"
+                  data-icon="globe"
                   className="h-12 text-base"
                   value={f.country}
                   onChange={(e) => put('country', e.target.value)}

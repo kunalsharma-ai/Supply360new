@@ -126,15 +126,20 @@ await page.fill('#code', new TOTP({ secret: Secret.fromBase32(secret), period: 3
 await page.click('button[type=submit]');
 await page.waitForURL(`${BASE}/users`);
 check('MFA completes and returns to the page asked for', page.url().endsWith('/users'));
-await page.getByRole('dialog', { name: /^Welcome/ }).waitFor();
+const greeting = page.getByTestId('greeting');
+await greeting.waitFor();
 check(
-  'the page behind the welcome film is already loaded',
+  'a first sign-in is greeted by name',
+  (await greeting.getAttribute('data-kind')) === 'first' && /DEMO/i.test(await greeting.innerText()),
+);
+check(
+  'the page behind the greeting is already loaded',
   (await page.locator('tbody tr').first().waitFor({ state: 'attached' }), true),
 );
 await shot('02b-welcome');
-await page.getByRole('button', { name: 'Skip intro' }).click();
-await page.getByRole('dialog', { name: /^Welcome/ }).waitFor({ state: 'detached' });
-check('Skip intro ends the film', true);
+await page.getByRole('button', { name: 'Go to my work' }).click();
+await greeting.waitFor({ state: 'detached' });
+check('one press ends the greeting', true);
 await page.getByRole('heading', { name: 'People and roles' }).waitFor();
 await page.locator('tbody tr').first().waitFor();
 check('users page lists the DEMO accounts', (await page.locator('tbody tr').count()) >= 11);
@@ -164,6 +169,7 @@ check(
 );
 await page.getByRole('button', { name: 'Help and support' }).click();
 await page.getByRole('menuitem', { name: 'How it works' }).click();
+await page.getByRole('dialog').waitFor();
 check(
   'the four steps are explained on every page',
   (await page.getByRole('dialog').getByRole('listitem').count()) === 4,
@@ -205,7 +211,7 @@ const menuItems = page.getByRole('complementary', { name: 'Main navigation' }).g
 check('the menu has seven entries', (await menuItems.count()) === 7, (await menuItems.allInnerTexts()).join(', '));
 check(
   'Settings leads to every setup page, SampCode included',
-  (await page.getByRole('main').getByRole('listitem').getByRole('link').count()) === 10 &&
+  (await page.getByRole('main').getByRole('listitem').getByRole('link').count()) === 11 &&
     (await page
       .getByRole('main')
       .getByRole('link', { name: /SampCode/ })
@@ -216,36 +222,9 @@ check(
   'motion toggle turns effects off',
   (await page.evaluate(() => document.documentElement.dataset.motion)) === 'off',
 );
-await page.getByRole('button', { name: 'Play it' }).click();
-await page.getByRole('dialog', { name: /^Welcome/ }).waitFor();
-await axe('welcome film');
-await page.keyboard.press('Escape');
-await page.getByRole('dialog', { name: /^Welcome/ }).waitFor({ state: 'detached' });
 await page.getByRole('switch', { name: 'Motion effects' }).click();
 await axe('settings');
 await shot('06-settings');
-await page.goto(`${BASE}/security`);
-await page.getByText('Controls').first().waitFor();
-await axe('security');
-await shot('07-security');
-
-// 7b. Phase 2: projects from SampTrek (FIXTURE), lifecycle, signed webhooks, redirects
-await page.goto(`${BASE}/projects`);
-const rows = page.getByTestId('project-row');
-await rows.first().waitFor();
-const allProjects = await rows.count();
-check('the centre lists every imported project on one page', allProjects >= 3);
-check(
-  'projects go by topic and by the SampTrek code with a suffix',
-  await rows.filter({ hasText: 'PRX10001-S360' }).getByRole('link', { name: 'Grocery shopping' }).isVisible(),
-);
-/** Neither the client nor SampTrek's own project name is on the screen. */
-const noClient = async (where) =>
-  check(
-    `no client name on the ${where}`,
-    !/FIXTURE Client|shopper tracker|Medicine counselling/.test(await page.locator('body').innerText()),
-  );
-await noClient('centre');
 /** Nothing sticks out of the page, and no two cells or tiles in a row lie on top of each other. */
 const collisions = () =>
   page.evaluate(() => {
@@ -269,6 +248,69 @@ const fitsEverywhere = async (what) => {
   if (bad.length) console.log(bad.join('\n'));
   check(`${what} fits every screen width with no overlap`, bad.length === 0);
 };
+// Greetings: every kind can be shown, each with its own scene, and none breaks a page or a rule.
+await page.goto(`${BASE}/settings/greetings`);
+const shows = page.getByRole('button', { name: /^Show an example/ });
+await shows.first().waitFor();
+await axe('greetings');
+await fitsEverywhere('greetings');
+const scenes = new Set();
+for (let i = 0; i < (await shows.count()); i++) {
+  await shows.nth(i).click();
+  await greeting.waitFor();
+  scenes.add(await greeting.getAttribute('data-scene'));
+  if (i < 9) await axe(`greeting ${await greeting.getAttribute('data-kind')}`);
+  const close = page.getByRole('button', { name: /^(Go to my work|Close the greeting)$/ });
+  await close.click();
+  await greeting.waitFor({ state: 'detached' });
+}
+check('thirteen kinds of greetings use eight scenes', (await shows.count()) === 13 && scenes.size === 8);
+await page.getByRole('link', { name: 'Messages', exact: true }).click();
+await page.getByRole('button', { name: 'New message' }).click();
+const words = page.getByRole('dialog', { name: 'New message' });
+await words.getByLabel('Kind').selectOption('occasion');
+await words.getByRole('textbox', { name: /^Message/ }).fill('Happy Diwali, {name}');
+await words.getByRole('button', { name: 'Save' }).click();
+check('a special day without its dates is refused', await words.getByText('A special day needs its dates').isVisible());
+await axe('new greeting');
+const thisDay = new Date().toLocaleDateString('en-CA');
+await words.getByLabel(/^First day/).fill(thisDay);
+await words.getByLabel(/^Last day/).fill(thisDay);
+await words.getByRole('button', { name: 'Save' }).click();
+await words.waitFor({ state: 'detached' });
+await page.getByLabel('Search messages').fill('Diwali');
+await page.getByTestId('greeting-message').getByText('Happy Diwali, {name}').waitFor();
+await page.getByRole('button', { name: 'Archive: Happy Diwali, {name}' }).click();
+await page.getByText('Nothing matches').waitFor();
+check('a greeting is written, found and archived', true);
+await axe('greeting messages');
+await page.getByRole('link', { name: 'When and how' }).click();
+await page.getByTestId('rule-daily').waitFor();
+await axe('greeting rules');
+await fitsEverywhere('greeting rules');
+await shot('06b-greetings');
+await page.goto(`${BASE}/security`);
+await page.getByRole('heading', { name: 'What protects this workspace' }).waitFor();
+await axe('security');
+await shot('07-security');
+
+// 7b. Phase 2: projects from SampTrek (FIXTURE), lifecycle, signed webhooks, redirects
+await page.goto(`${BASE}/projects`);
+const rows = page.getByTestId('project-row');
+await rows.first().waitFor();
+const allProjects = await rows.count();
+check('the centre lists every imported project on one page', allProjects >= 3);
+check(
+  'projects go by topic and by the SampTrek code with a suffix',
+  await rows.filter({ hasText: 'PRX10001-S360' }).getByRole('link', { name: 'Grocery shopping' }).isVisible(),
+);
+/** Neither the client nor SampTrek's own project name is on the screen. */
+const noClient = async (where) =>
+  check(
+    `no client name on the ${where}`,
+    !/FIXTURE Client|shopper tracker|Medicine counselling/.test(await page.locator('body').innerText()),
+  );
+await noClient('centre');
 await fitsEverywhere('project centre');
 await axe('project centre');
 await shot('11-projects');
@@ -532,7 +574,6 @@ for (const [sel, v] of [
   ['#p-esc', '50'],
   ['#p-qs', '0'],
   ['#p-qe', '0'],
-  ['#p-tz', 'UTC'],
   ['#p-link', '7'],
   ['#p-rem', '24, 72'],
   ['#p-speed', '40'],
@@ -541,6 +582,7 @@ for (const [sel, v] of [
   ['#p-reason', 'E2E policy'],
 ])
   await page.fill(sel, v);
+await page.selectOption('#p-tz', 'UTC');
 await page.getByRole('checkbox', { name: 'Turn2Opinion' }).check();
 await page.getByRole('button', { name: 'Save', exact: true }).click();
 await page.getByText('Policy saved as version 1').waitFor();
@@ -855,7 +897,7 @@ await page.keyboard.press('Escape');
 
 await page.goto(`${BASE}/reports`);
 await page.getByRole('heading', { name: 'Reports' }).waitFor();
-await page.selectOption('#r-kind', 'quotas');
+await page.getByRole('radio', { name: /^Quotas/ }).check({ force: true });
 await page.selectOption('#r-format', 'csv');
 await page.getByRole('button', { name: 'Export' }).click();
 await page.locator('[data-testid=export-row]', { hasText: 'Quotas' }).getByRole('link', { name: 'Download' }).waitFor();

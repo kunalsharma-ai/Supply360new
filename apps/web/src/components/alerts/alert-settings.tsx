@@ -2,15 +2,17 @@
 import { ALERT_CATEGORIES, ALERT_CATEGORY_LABELS, type AlertCategory } from '@s360/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Mail, MessageSquare, Send, Sunrise } from 'lucide-react';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { useCan } from '@/components/session';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardBody, CardHeader } from '@/components/ui/card';
 import { Input, Label, Select } from '@/components/ui/input';
-import { Loading } from '@/components/ui/states';
+import { CheckChip, Toggle } from '@/components/ui/choice';
+import { Skeleton } from '@/components/ui/states';
 import { fmtTime } from '@/lib/ingestion';
+import { zonesWith } from '@/lib/zones';
 import { api, ApiError } from '@/lib/api';
 
 const errMsg = (e: unknown) => (e instanceof ApiError ? (e.problem.detail ?? e.message) : 'Request failed');
@@ -55,39 +57,6 @@ const MAIL_PRESETS = [
   { label: 'Amazon SES (Mumbai)', host: 'email-smtp.ap-south-1.amazonaws.com', port: 587, secure: false },
   { label: 'SendGrid', host: 'smtp.sendgrid.net', port: 587, secure: false },
 ];
-
-function Toggle({
-  id,
-  checked,
-  onChange,
-  disabled,
-  children,
-}: {
-  id: string;
-  checked: boolean;
-  onChange: (v: boolean) => void;
-  disabled?: boolean;
-  children: ReactNode;
-}) {
-  return (
-    <label htmlFor={id} className="flex cursor-pointer items-center gap-3 text-sm font-medium">
-      <input
-        id={id}
-        type="checkbox"
-        role="switch"
-        className="peer sr-only"
-        checked={checked}
-        disabled={disabled}
-        onChange={(e) => onChange(e.target.checked)}
-      />
-      <span
-        aria-hidden
-        className="relative h-6 w-11 shrink-0 rounded-full bg-surface-3 transition-colors peer-checked:bg-accent peer-focus-visible:ring-2 peer-focus-visible:ring-ring after:absolute after:top-0.5 after:left-0.5 after:size-5 after:rounded-full after:bg-white after:shadow after:transition-transform peer-checked:after:translate-x-5"
-      />
-      {children}
-    </label>
-  );
-}
 
 /** Email and chat alerts, and the morning digest. Everything is set here; nothing is read from environment files. */
 export function AlertSettingsCard() {
@@ -159,14 +128,14 @@ export function AlertSettingsCard() {
   if (!canRead) return null;
   if (!s)
     return (
-      <Card className="mt-6">
-        <Loading />
+      <Card>
+        <Skeleton rows={6} />
       </Card>
     );
   const off = !canManage;
 
   return (
-    <Card className="mt-6" data-testid="alert-settings">
+    <Card data-testid="alert-settings">
       <CardHeader
         title="Email and chat alerts"
         description="Get the alerts that matter by email or in Slack, Google Chat or Teams, plus one summary every morning. Nobody has to keep watching the screens."
@@ -178,7 +147,7 @@ export function AlertSettingsCard() {
         }}
       >
         <CardBody className="space-y-6">
-          <section className="space-y-3">
+          <section className="space-y-4 rounded-2xl border border-border p-4">
             <Toggle id="al-email" checked={s.emailEnabled} disabled={off} onChange={(v) => set('emailEnabled', v)}>
               <Mail className="size-4 text-accent" /> Email alerts
             </Toggle>
@@ -188,6 +157,7 @@ export function AlertSettingsCard() {
                   <Label htmlFor="al-preset">Mail service</Label>
                   <Select
                     id="al-preset"
+                    data-icon="server"
                     disabled={off}
                     value={MAIL_PRESETS.find((p) => p.host === s.smtpHost)?.host ?? ''}
                     onChange={(e) => {
@@ -207,6 +177,7 @@ export function AlertSettingsCard() {
                   <Label htmlFor="al-host">Mail server (SMTP)</Label>
                   <Input
                     id="al-host"
+                    data-icon="globe"
                     value={s.smtpHost}
                     disabled={off}
                     placeholder="smtp.zoho.in"
@@ -233,7 +204,7 @@ export function AlertSettingsCard() {
                     <label className="flex items-center gap-2 text-sm">
                       <input
                         type="checkbox"
-                        className="accent-[var(--accent)]"
+
                         checked={s.smtpSecure}
                         disabled={off}
                         onChange={(e) => set('smtpSecure', e.target.checked)}
@@ -246,6 +217,7 @@ export function AlertSettingsCard() {
                   <Label htmlFor="al-user">Username</Label>
                   <Input
                     id="al-user"
+                    data-icon="person"
                     value={s.smtpUser}
                     autoComplete="off"
                     disabled={off}
@@ -280,6 +252,7 @@ export function AlertSettingsCard() {
                   <Label htmlFor="al-to">Send to (comma separated)</Label>
                   <Input
                     id="al-to"
+                    data-icon="people"
                     value={recipients}
                     disabled={off}
                     placeholder="ops@yourcompany.com, head@yourcompany.com"
@@ -290,7 +263,7 @@ export function AlertSettingsCard() {
             )}
           </section>
 
-          <section className="space-y-3">
+          <section className="space-y-4 rounded-2xl border border-border p-4">
             <Toggle id="al-hook" checked={s.webhookEnabled} disabled={off} onChange={(v) => set('webhookEnabled', v)}>
               <MessageSquare className="size-4 text-accent" /> Slack, Google Chat or Teams
             </Toggle>
@@ -314,22 +287,18 @@ export function AlertSettingsCard() {
             )}
           </section>
 
-          <section>
-            <p className="mb-2 text-xs font-medium text-muted">Send these alerts</p>
-            <div className="grid gap-1.5 sm:grid-cols-2">
+          <section className="space-y-4 rounded-2xl border border-border p-4">
+            <p className="mb-2.5 text-sm font-semibold">Send these alerts</p>
+            <div className="grid gap-2 sm:grid-cols-2">
               {ALERT_CATEGORIES.map((c) => (
-                <label key={c} className="flex items-center gap-2 text-sm">
-                  <input
-                    type="checkbox"
-                    className="accent-[var(--accent)]"
-                    disabled={off}
-                    checked={s.categories.includes(c)}
-                    onChange={(e) =>
-                      set('categories', e.target.checked ? [...s.categories, c] : s.categories.filter((x) => x !== c))
-                    }
-                  />
+                <CheckChip
+                  key={c}
+                  disabled={off}
+                  checked={s.categories.includes(c)}
+                  onChange={(on) => set('categories', on ? [...s.categories, c] : s.categories.filter((x) => x !== c))}
+                >
                   {ALERT_CATEGORY_LABELS[c]}
-                </label>
+                </CheckChip>
               ))}
             </div>
             <div className="mt-3 grid gap-3 sm:grid-cols-2">
@@ -337,6 +306,7 @@ export function AlertSettingsCard() {
                 <Label htmlFor="al-sev">Only when at least</Label>
                 <Select
                   id="al-sev"
+                  data-icon="bell"
                   value={s.minSeverity}
                   disabled={off}
                   onChange={(e) => set('minSeverity', e.target.value)}
@@ -362,7 +332,7 @@ export function AlertSettingsCard() {
             </div>
           </section>
 
-          <section className="space-y-3">
+          <section className="space-y-4 rounded-2xl border border-border p-4">
             <Toggle id="al-digest" checked={s.digestEnabled} disabled={off} onChange={(v) => set('digestEnabled', v)}>
               <Sunrise className="size-4 text-accent" /> Daily digest of every live project
             </Toggle>
@@ -372,6 +342,7 @@ export function AlertSettingsCard() {
                   <Label htmlFor="al-hour">At</Label>
                   <Select
                     id="al-hour"
+                    data-icon="clock"
                     value={s.digestHour}
                     disabled={off}
                     onChange={(e) => set('digestHour', Number(e.target.value))}
@@ -385,12 +356,17 @@ export function AlertSettingsCard() {
                 </div>
                 <div>
                   <Label htmlFor="al-tz">Time zone</Label>
-                  <Input
+                  <Select
                     id="al-tz"
+                    data-icon="globe"
                     value={s.digestTimezone}
                     disabled={off}
                     onChange={(e) => set('digestTimezone', e.target.value)}
-                  />
+                  >
+                    {zonesWith(s.digestTimezone).map((z) => (
+                      <option key={z}>{z}</option>
+                    ))}
+                  </Select>
                 </div>
               </div>
             )}

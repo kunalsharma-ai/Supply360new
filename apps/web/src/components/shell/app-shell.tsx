@@ -1,23 +1,20 @@
 'use client';
+import type { Greeting } from '@s360/contracts';
 import { useQueryClient } from '@tanstack/react-query';
 import { X } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import { usePathname, useRouter } from 'next/navigation';
 import { Dialog as D } from 'radix-ui';
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import { api } from '@/lib/api';
 import { forgetPlaces } from '@/lib/nav-memory';
 import { Tilt } from '../fun/tilt';
+import { Greeter } from '../greetings/greeter';
 import { useLook } from '../providers';
-import { LookPanel } from '../look/look-panel';
 import { useSectionStyle, usePlace } from '../section';
-import { useCan, useSession } from '../session';
+import { useCan } from '../session';
 import { TooltipProvider } from '../ui/tooltip';
-import { takeWelcome } from '../welcome/flag';
-import { CommandPalette } from './command-palette';
-import { CopilotDrawer } from './copilot-drawer';
-import { HowItWorks } from './how-it-works';
 import { Logo } from './logo';
 import { MenuList } from './menu-list';
 import { PageTabs } from './page-tabs';
@@ -25,9 +22,21 @@ import { ShellCtx } from './shell-context';
 import { Sidebar } from './sidebar';
 import { Topbar } from './topbar';
 
+// Windows most visits never open. Each is fetched the first time it is wanted; Search a moment after the page is ready.
+const palettePart = () => import('./command-palette').then((m) => m.CommandPalette);
+const CommandPalette = dynamic(palettePart, { ssr: false });
+const CopilotDrawer = dynamic(() => import('./copilot-drawer').then((m) => m.CopilotDrawer), { ssr: false });
+const HowItWorks = dynamic(() => import('./how-it-works').then((m) => m.HowItWorks), { ssr: false });
+const LookPanel = dynamic(() => import('../look/look-panel').then((m) => m.LookPanel), { ssr: false });
+
+/** True from the first time something is open, so that it also gets to close with its movement. */
+function useWanted(open: boolean) {
+  const [wanted, setWanted] = useState(open);
+  if (open && !wanted) setWanted(true);
+  return wanted || open;
+}
+
 const COLLAPSE_KEY = 's360-sidebar-collapsed';
-/** Only loaded by people who see it. */
-const Welcome = dynamic(() => import('../welcome/welcome'), { ssr: false });
 
 export function AppShell({ children }: { children: ReactNode }) {
   const [collapsed, setCollapsed] = useState(false);
@@ -36,17 +45,21 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [how, setHow] = useState(false);
   const [lookOpen, setLookOpen] = useState(false);
   const [mobileNav, setMobileNav] = useState(false);
-  const [welcome, setWelcome] = useState(false);
+  const [example, setExample] = useState<Greeting | null>(null);
+  const wants = {
+    palette: useWanted(palette),
+    how: useWanted(how),
+    copilot: useWanted(copilot),
+    look: useWanted(lookOpen),
+  };
   const router = useRouter();
   const path = usePathname();
   const qc = useQueryClient();
-  const me = useSession();
   const { look } = useLook();
   const canCopilot = useCan('copilot.use');
   const style = useSectionStyle(usePlace().section);
 
   useEffect(() => {
-    if (takeWelcome()) setWelcome(true);
     try {
       const kept = localStorage.getItem(COLLAPSE_KEY);
       // On a tablet the page needs the room, until the person says otherwise.
@@ -84,6 +97,12 @@ export function AppShell({ children }: { children: ReactNode }) {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
+  useEffect(() => {
+    const t = setTimeout(() => void palettePart(), 3000);
+    return () => clearTimeout(t);
+  }, []);
+
+  const noExample = useCallback(() => setExample(null), []);
   const signOut = async () => {
     try {
       await api('/auth/logout', { method: 'POST' });
@@ -97,7 +116,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   };
 
   const shell = useMemo(
-    () => ({ openLook: () => setLookOpen(true), openHow: () => setHow(true), playWelcome: () => setWelcome(true) }),
+    () => ({ openLook: () => setLookOpen(true), openHow: () => setHow(true), playGreeting: setExample }),
     [],
   );
 
@@ -137,23 +156,18 @@ export function AppShell({ children }: { children: ReactNode }) {
               </div>
             </main>
           </div>
-          <CommandPalette
-            open={palette}
-            onOpenChange={setPalette}
-            onSignOut={signOut}
-            onLook={() => setLookOpen(true)}
-          />
-          <HowItWorks open={how} onOpenChange={setHow} />
-          <CopilotDrawer open={copilot} onOpenChange={setCopilot} />
-          <LookPanel
-            open={lookOpen}
-            onOpenChange={setLookOpen}
-            onPlay={() => {
-              setLookOpen(false);
-              setWelcome(true);
-            }}
-          />
-          {welcome && <Welcome name={me.user.name.split(' ')[0] ?? ''} onDone={() => setWelcome(false)} />}
+          {wants.palette && (
+            <CommandPalette
+              open={palette}
+              onOpenChange={setPalette}
+              onSignOut={signOut}
+              onLook={() => setLookOpen(true)}
+            />
+          )}
+          {wants.how && <HowItWorks open={how} onOpenChange={setHow} />}
+          {wants.copilot && <CopilotDrawer open={copilot} onOpenChange={setCopilot} />}
+          {wants.look && <LookPanel open={lookOpen} onOpenChange={setLookOpen} />}
+          <Greeter example={example} onExampleDone={noExample} />
           <D.Root open={mobileNav} onOpenChange={setMobileNav}>
             <D.Portal>
               <D.Overlay className="fade-in fixed inset-0 z-40 bg-black/55 backdrop-blur-sm md:hidden" />
