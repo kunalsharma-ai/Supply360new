@@ -102,6 +102,7 @@ const clamp = (x) => Math.min(1, Math.max(0, x));
 function dispose(o) {
   o.traverse((m) => {
     m.geometry?.dispose();
+    m.material?.map?.dispose();
     m.material?.dispose();
     m.dispose?.();
   });

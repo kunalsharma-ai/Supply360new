@@ -20,6 +20,8 @@ The pictures of the Help guides are screenshots of the demo workspace: `node e2e
 
 ## The logo
 
-The moving logo is `LogoMark` in `src/components/shell/logo.tsx` with its CSS in `globals.css`. `src/app/icon.svg` is
-the same drawing at rest for the browser tab. After a change to it run `node art/icons.mjs` in `apps/web`: that makes
-the home screen icons, which the e-mails to staff show too.
+The S of Samp360 is a globe that turns, and `amp360` comes out of it. Its shapes and colours are in
+`src/components/shell/logo-shapes.ts`; `logo.tsx` moves them (`Logo` is the whole name, `LogoMark` the globe alone) with
+CSS in `globals.css`, and `logo()` in `models.js` is the same globe in 3D. After a change to the shapes run
+`node art/icons.mjs` in `apps/web`: that makes the browser tab icon and the home screen icons, which the e-mails to
+staff show too. Then make the pictures `logo`, `hub` and `connect` again.
