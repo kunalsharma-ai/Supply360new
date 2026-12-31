@@ -13,6 +13,7 @@ const config: NextConfig = {
     return [
       // Pictures change with a release at most, so browsers may keep them for a day.
       { source: '/art/:path*', headers: [{ key: 'Cache-Control', value: 'public, max-age=86400' }] },
+      { source: '/icons/:path*', headers: [{ key: 'Cache-Control', value: 'public, max-age=86400' }] },
       { source: '/help/:file(.*\\.webp)', headers: [{ key: 'Cache-Control', value: 'public, max-age=86400' }] },
       {
         source: '/:path*',

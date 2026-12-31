@@ -25,6 +25,7 @@ import {
 } from '@s360/db';
 import { and, count, desc, eq, gt, isNull } from 'drizzle-orm';
 import { AlertsService } from '../alerts/alerts.service.js';
+import { mailFrame } from '../alerts/mail-frame.js';
 import type { Mail } from '../alerts/transport.js';
 import { actorOf, AuditService } from '../audit/audit.service.js';
 import { AuthService } from '../auth/auth.service.js';
@@ -94,12 +95,13 @@ export class AccountsService {
     return {
       subject: `[Supply360] ${subject}`,
       text: `${text}${link ? `\n\n${link.label}: ${link.href}` : ''}`,
-      html:
-        `<div style="font:15px/1.6 system-ui,sans-serif"><p>${esc(text)}</p>` +
-        (link
-          ? `<p><a href="${esc(link.href)}" style="background:#1d4ed8;color:#fff;padding:10px 18px;border-radius:10px;text-decoration:none">${esc(link.label)}</a></p>`
-          : '') +
-        '</div>',
+      html: mailFrame(
+        this.baseUrl,
+        `<p>${esc(text)}</p>` +
+          (link
+            ? `<p><a href="${esc(link.href)}" style="background:#1d4ed8;color:#fff;padding:10px 18px;border-radius:10px;text-decoration:none">${esc(link.label)}</a></p>`
+            : ''),
+      ),
     };
   }
 

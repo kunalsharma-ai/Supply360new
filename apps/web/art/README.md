@@ -16,3 +16,9 @@ To change one, or add one:
 from Natural Earth (public domain) through `world-atlas`.
 
 The pictures of the Help guides are screenshots of the demo workspace: `node e2e/help-shots.mjs`.
+
+## The logo
+
+The moving logo is `LogoMark` in `src/components/shell/logo.tsx` with its CSS in `globals.css`. `src/app/icon.svg` is
+the same drawing at rest for the browser tab. After a change to it run `node art/icons.mjs` in `apps/web`: that makes
+the home screen icons, which the e-mails to staff show too.

@@ -25,6 +25,7 @@ import { DB } from '../db/db.module.js';
 import { localParts } from '../execution/policy.js';
 import { incidence } from '../fieldwork/outcomes.js';
 import { liveTransport, type AlertTransport, type Mail } from './transport.js';
+import { mailFrame } from './mail-frame.js';
 
 type Settings = typeof alertSettings.$inferSelect;
 type Note = typeof notifications.$inferSelect;
@@ -312,7 +313,10 @@ export class AlertsService {
     return {
       subject: `[Supply360] ${n.title}`,
       text: `${n.body}\n\nOpen: ${link}`,
-      html: `<p style="font:15px/1.5 system-ui,sans-serif"><strong>${esc(n.title)}</strong><br>${esc(n.body)}</p><p><a href="${esc(link)}">Open in Supply360</a></p>`,
+      html: mailFrame(
+        this.baseUrl,
+        `<p style="font:15px/1.5 system-ui,sans-serif"><strong>${esc(n.title)}</strong><br>${esc(n.body)}</p><p><a href="${esc(link)}">Open in Supply360</a></p>`,
+      ),
     };
   }
 
@@ -444,13 +448,15 @@ export class AlertsService {
       return {
         subject: `[Supply360] Daily digest, ${day}: ${ps.length} live project${ps.length === 1 ? '' : 's'}, ${open.length} alert${open.length === 1 ? '' : 's'}`,
         text,
-        html:
-          `<div style="font:15px/1.5 system-ui,sans-serif"><h2 style="margin:0 0 8px">Supply360 daily digest</h2>` +
-          (html.length ? `<ul>${html.join('')}</ul>` : '<p>No live projects today.</p>') +
-          (open.length
-            ? `<h3>Needs attention</h3><ul>${open.map((n) => `<li>${esc(n.title)}</li>`).join('')}</ul>`
-            : '<p>Nothing needs attention.</p>') +
-          `<p><a href="${esc(this.baseUrl)}">Open Supply360</a></p></div>`,
+        html: mailFrame(
+          this.baseUrl,
+          `<h2 style="margin:0 0 8px">Daily digest</h2>` +
+            (html.length ? `<ul>${html.join('')}</ul>` : '<p>No live projects today.</p>') +
+            (open.length
+              ? `<h3>Needs attention</h3><ul>${open.map((n) => `<li>${esc(n.title)}</li>`).join('')}</ul>`
+              : '<p>Nothing needs attention.</p>') +
+            `<p><a href="${esc(this.baseUrl)}">Open Supply360</a></p>`,
+        ),
       };
     });
   }
@@ -522,7 +528,10 @@ export class AlertsService {
         : {
             subject: '[Supply360] Test alert',
             text: `${ctx.name} sent this test from Supply360 Alerts. Real alerts look like this, with a link to the project.`,
-            html: `<p style="font:15px/1.5 system-ui,sans-serif">${esc(ctx.name)} sent this test from Supply360 Alerts. Real alerts look like this, with a link to the project.</p>`,
+            html: mailFrame(
+              this.baseUrl,
+              `<p style="font:15px/1.5 system-ui,sans-serif">${esc(ctx.name)} sent this test from Supply360 Alerts. Real alerts look like this, with a link to the project.</p>`,
+            ),
           };
     const results = [];
     for (const c of ch)
