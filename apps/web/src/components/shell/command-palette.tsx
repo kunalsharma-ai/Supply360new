@@ -4,6 +4,7 @@ import { LifeBuoy, LogOut, Moon, Palette, Search, SlidersHorizontal, Sun } from 
 import { useRouter } from 'next/navigation';
 import { Dialog as D } from 'radix-ui';
 import { mayOpen, MODULES } from '@/lib/modules';
+import { usePlaces } from '@/lib/nav-memory';
 import { THEMES } from '@/lib/look';
 import { useLook } from '../providers';
 import { useSession } from '../session';
@@ -28,6 +29,7 @@ export function CommandPalette({
   const router = useRouter();
   const { permissions } = useSession();
   const { look, mode, setLook } = useLook();
+  const { recent } = usePlaces();
   const go = (href: string) => {
     onOpenChange(false);
     router.push(href);
@@ -53,9 +55,27 @@ export function CommandPalette({
             </div>
             <Command.List className="max-h-[60vh] overflow-y-auto p-2">
               <Command.Empty className="p-6 text-center text-sm text-muted">Nothing matches.</Command.Empty>
+              {recent.length > 0 && (
+                <Command.Group
+                  heading="Last opened"
+                  className="text-xs text-muted [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1.5"
+                >
+                  {recent.map((p) => (
+                    <Command.Item
+                      key={p.href}
+                      value={`last opened ${p.title} ${p.href}`}
+                      onSelect={() => go(p.href)}
+                      className={item}
+                    >
+                      <ModuleIcon k={p.key} className="size-4" />
+                      <span className="flex-1">{p.title}</span>
+                    </Command.Item>
+                  ))}
+                </Command.Group>
+              )}
               <Command.Group
                 heading="Pages"
-                className="text-xs tracking-wider text-muted uppercase [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1.5"
+                className="text-xs text-muted [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1.5"
               >
                 {MODULES.filter((m) => !m.onProject && mayOpen(m, permissions)).map((m) => (
                   <Command.Item
@@ -71,7 +91,7 @@ export function CommandPalette({
               </Command.Group>
               <Command.Group
                 heading="Theme"
-                className="text-xs tracking-wider text-muted uppercase [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1.5"
+                className="text-xs text-muted [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1.5"
               >
                 <Command.Item
                   value="colours and style appearance customise"
@@ -112,7 +132,7 @@ export function CommandPalette({
               </Command.Group>
               <Command.Group
                 heading="Account"
-                className="text-xs tracking-wider text-muted uppercase [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1.5"
+                className="text-xs text-muted [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1.5"
               >
                 <Command.Item value="ask for support help" onSelect={() => go('/help?view=requests')} className={item}>
                   <LifeBuoy className="size-4" />

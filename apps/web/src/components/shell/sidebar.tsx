@@ -1,6 +1,7 @@
 'use client';
 import { Bot, ChevronsLeft, ChevronsRight } from 'lucide-react';
 import { cn } from '@/lib/cn';
+import { Tooltip } from '../ui/tooltip';
 import { MenuList } from './menu-list';
 
 export function Sidebar({
@@ -28,15 +29,12 @@ export function Sidebar({
       </nav>
       <div className="space-y-1 border-t border-border p-2.5">
         {onCopilot && (
-          <button
-            onClick={onCopilot}
-            className={cn(foot, collapsed && 'justify-center')}
-            aria-label="Open Copilot"
-            title="Ask Copilot"
-          >
-            <Bot className="size-5 shrink-0" />
-            {!collapsed && 'Ask Copilot'}
-          </button>
+          <Tooltip label="Ask Copilot" side="right" off={!collapsed}>
+            <button onClick={onCopilot} className={cn(foot, collapsed && 'justify-center')} aria-label="Open Copilot">
+              <Bot className="size-5 shrink-0" />
+              {!collapsed && 'Ask Copilot'}
+            </button>
+          </Tooltip>
         )}
         <button
           onClick={onToggle}

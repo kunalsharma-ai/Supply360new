@@ -215,10 +215,130 @@ input[type='time']::-webkit-calendar-picker-indicator {
 
 /* ---------- Tables ---------- */
 main table thead {
-  background: color-mix(in oklab, var(--m1, var(--accent)) 6%, transparent);
+  background: color-mix(in oklab, var(--m1, var(--accent)) 5%, var(--surface));
 }
 main table tbody tr {
   transition: background-color 0.16s ease;
+}
+main table tbody tr:hover {
+  background: color-mix(in oklab, var(--m1, var(--accent)) 4%, transparent);
+}
+/* The shared table (components/ui/data-table.tsx). */
+.dt {
+  container-type: inline-size;
+}
+.dt-scroll {
+  position: relative;
+  overflow-x: auto;
+}
+.dt th {
+  padding: 0.6rem 0.9rem;
+  border-bottom: 1px solid var(--border);
+  color: var(--text-muted);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  text-align: left;
+  white-space: nowrap;
+}
+.dt th.text-right {
+  text-align: right;
+}
+.dt td {
+  padding: 0.75rem 0.9rem;
+  vertical-align: middle;
+}
+.dt :is(th, td):first-child {
+  padding-left: 1.25rem;
+}
+.dt :is(th, td):last-child {
+  padding-right: 1.25rem;
+}
+.dt tbody tr {
+  position: relative;
+}
+.dt tbody tr + tr {
+  border-top: 1px solid var(--border);
+}
+.dt-num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.dt-sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  min-height: 1.6rem;
+  border-radius: 0.4rem;
+  font: inherit;
+}
+.dt-sort:hover {
+  color: var(--text);
+}
+.dt-sort svg {
+  width: 0.85rem;
+  height: 0.85rem;
+}
+/* One number with its name. */
+.stat {
+  padding: 0.8rem 1rem;
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--m2, var(--accent));
+  border-radius: 0.9rem;
+  background: var(--card);
+}
+/* Too narrow for columns: every row is a card, and each value has its name beside it. */
+@container (max-width: 34rem) {
+  .dt-wide {
+    display: none;
+  }
+  .dt:not([data-plain]) :is(table, tbody, tr, td) {
+    display: block;
+  }
+  .dt:not([data-plain]) thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .dt:not([data-plain]) tbody tr {
+    padding: 0.8rem 1rem;
+  }
+  .dt:not([data-plain]) td,
+  .dt:not([data-plain]) td:is(:first-child, :last-child) {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 1.25rem;
+    padding: 0.24rem 0;
+    text-align: right;
+    overflow-wrap: anywhere;
+  }
+  .dt:not([data-plain]) td[data-head]:not(:first-child)::before {
+    content: attr(data-head);
+    flex-shrink: 0;
+    color: var(--text-muted);
+    font-size: 0.8125rem;
+    text-align: left;
+  }
+  .dt:not([data-plain]) td:first-child {
+    padding-bottom: 0.4rem;
+    font-weight: 600;
+    text-align: left;
+  }
+}
+/* A state that is going on right now. */
+.pulse {
+  animation: pulse-dot 2s ease-out infinite;
+}
+@keyframes pulse-dot {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in oklab, currentColor 55%, transparent);
+  }
+  70%,
+  100% {
+    box-shadow: 0 0 0 6px transparent;
+  }
 }
 
 /* ---------- Buttons ---------- */
@@ -236,6 +356,9 @@ main table tbody tr {
   transform: translateY(1px) scale(0.985);
 }
 .btn-primary {
+  /* Holds its own shine, also where it is not a `.btn`. */
+  position: relative;
+  overflow: hidden;
   color: #fff;
   background-color: var(--btn-1);
   background-image: var(--btn);
@@ -245,10 +368,11 @@ main table tbody tr {
 }
 .btn-primary::after {
   content: '';
+  pointer-events: none;
   position: absolute;
   inset: 0;
-  background: linear-gradient(100deg, transparent 30%, rgb(255 255 255 / 0.28) 50%, transparent 70%);
-  transform: translateX(-110%);
+  background: linear-gradient(100deg, transparent 30%, rgb(255 255 255 / 0.28) 50%, transparent 70%) 150% 0 / 220% 100%
+    no-repeat;
 }
 .btn-primary:hover {
   transform: translateY(-1px);
@@ -257,8 +381,8 @@ main table tbody tr {
     0 14px 26px -10px var(--btn-glow);
 }
 .btn-primary:hover::after {
-  transform: translateX(110%);
-  transition: transform 0.6s ease;
+  background-position: -60% 0;
+  transition: background-position 0.6s ease;
 }
 
 /* ---------- The banner at the top of each page, in its section's colours ---------- */
@@ -351,12 +475,117 @@ main table tbody tr {
   color: var(--menu-text);
   background: var(--menu);
 }
-.menu-link:hover .menu-tile,
-.menu-link:focus-visible .menu-tile {
-  transform: rotate(-6deg) scale(1.1);
+.menu-link {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.4rem;
+  border-radius: 0.9rem;
+  font-size: 0.97rem;
+  font-weight: 600;
+  color: var(--menu-muted);
+  transition:
+    color 0.16s ease,
+    background-color 0.16s ease;
+}
+.menu-link:hover {
+  color: var(--menu-text);
+  background: var(--menu-hover);
+}
+/* The open section: a bar in its own colour at the edge, and a light row. */
+.menu-link::before {
+  content: '';
+  position: absolute;
+  top: 18%;
+  bottom: 18%;
+  left: -0.62rem;
+  width: 4px;
+  border-radius: 0 4px 4px 0;
+  background: var(--m2);
+  transform: scaleY(0);
+  transition: transform 0.28s cubic-bezier(0.22, 1.3, 0.36, 1);
+}
+.menu-link[aria-current]::before {
+  transform: none;
+}
+.menu-link[aria-current] {
+  color: var(--menu-text);
+  background: var(--menu-hover);
 }
 .menu-tile {
-  transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+  position: relative;
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 2.4rem;
+  height: 2.4rem;
+  border-radius: 0.75rem;
+  color: var(--menu-text);
+  background: var(--menu-hover);
+  transition:
+    transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1),
+    background-color 0.2s ease;
+}
+.menu-tile svg {
+  width: 1.2rem;
+  height: 1.2rem;
+}
+.menu-link:is(:hover, :focus-visible, [aria-current]) .menu-tile,
+.tile-m {
+  color: #fff;
+  background-color: var(--hero-1);
+  background-image: var(--hero);
+}
+.menu-link:hover .menu-tile {
+  transform: scale(1.06);
+}
+.menu-pages {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.2s ease;
+}
+.menu-pages > ul {
+  min-height: 0;
+}
+.menu-pages[data-open='true'] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+/* A link that looks like a tab: its colour grows in from the middle. */
+.tab-link {
+  isolation: isolate;
+}
+.tab-link::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background-color: var(--hero-1);
+  background-image: var(--hero);
+  opacity: 0;
+  transform: scale(0.86);
+  transition:
+    opacity 0.2s ease,
+    transform 0.28s cubic-bezier(0.22, 1.3, 0.36, 1);
+}
+.tab-link[aria-current]::before {
+  opacity: 1;
+  transform: none;
+}
+/* The quiet top of a page below a section. */
+.page-top {
+  border: 1px solid var(--border);
+  background: linear-gradient(
+    100deg,
+    color-mix(in oklab, var(--m1, var(--accent)) 9%, var(--surface)),
+    var(--surface) 62%
+  );
+  box-shadow: var(--shadow-sm);
 }
 
 /* ---------- Movement ---------- */

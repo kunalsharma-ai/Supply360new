@@ -1,5 +1,5 @@
 import { Body, Controller, Get, Inject, Put } from '@nestjs/common';
-import { TenantSettings } from '@s360/contracts';
+import { DEFAULT_THEME, TenantSettings } from '@s360/contracts';
 import { settings, withTenant, type Db } from '@s360/db';
 import { and, eq, sql } from 'drizzle-orm';
 import { actorOf, AuditService } from '../audit/audit.service.js';
@@ -32,7 +32,7 @@ export class SettingsController {
             displayName: ctx.tenantName,
             timezone: 'UTC',
             locale: 'en',
-            defaultTheme: 'ocean',
+            defaultTheme: DEFAULT_THEME,
             signups: true,
             defaultExecutionMode: 'manual',
           };

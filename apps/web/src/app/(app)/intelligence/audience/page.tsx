@@ -1,11 +1,11 @@
 'use client';
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
-import { Table, Td, Th } from '@/components/fieldwork/fieldwork-views';
 import { PageHeader } from '@/components/page-header';
 import { useCan } from '@/components/session';
 import { Badge } from '@/components/ui/badge';
-import { Card, CardBody, CardHeader } from '@/components/ui/card';
+import { Card, CardHeader } from '@/components/ui/card';
+import { DataTable } from '@/components/ui/data-table';
 import { Label, Select } from '@/components/ui/input';
 import { Empty, ErrorState, Loading, NoPermission } from '@/components/ui/states';
 import { api } from '@/lib/api';
@@ -21,50 +21,68 @@ interface Data {
   segments: Perf[];
 }
 
+const rate = (v: number | null) => (v == null ? '—' : `${v}%`);
+
 function PerfTable({ title, rows, keyLabel }: { title: string; rows: Perf[]; keyLabel: string }) {
   return (
     <Card>
       <CardHeader title={title} />
-      <CardBody>
+      <div>
         {!rows.length ? (
           <Empty title="No invitations in this period" />
         ) : (
-          <Table
-            head={
-              <>
-                <Th>{keyLabel}</Th>
-                <Th right>Sent</Th>
-                <Th right>Started</Th>
-                <Th right>Start rate</Th>
-                <Th right>Completes</Th>
-                <Th right>Qualify</Th>
-                <Th right>Completes / invite</Th>
-                <Th right>Usual length</Th>
-              </>
-            }
-          >
-            {rows.map((r) => (
-              <tr key={r.key} data-testid="perf-row">
-                <Td>
-                  {r.key}
-                  {!r.enoughData && (
-                    <Badge tone="neutral" className="ml-2">
-                      small sample
-                    </Badge>
-                  )}
-                </Td>
-                <Td right>{fmtN(r.sent)}</Td>
-                <Td right>{fmtN(r.started)}</Td>
-                <Td right>{r.startRate == null ? '—' : `${r.startRate}%`}</Td>
-                <Td right>{fmtN(r.complete)}</Td>
-                <Td right>{r.incidence == null ? '—' : `${r.incidence}%`}</Td>
-                <Td right>{r.completesPerInvite == null ? '—' : `${r.completesPerInvite}%`}</Td>
-                <Td right>{r.medianLoiMinutes == null ? '—' : `${r.medianLoiMinutes} min`}</Td>
-              </tr>
-            ))}
-          </Table>
+          <DataTable
+            id={`perf-${keyLabel}`}
+            label={title}
+            rows={rows}
+            rowKey={(r) => r.key}
+            rowTestId="perf-row"
+            pageSize={10}
+            columns={[
+              {
+                key: 'key',
+                head: keyLabel,
+                wide: true,
+                sort: (r) => r.key,
+                cell: (r) => (
+                  <span className="font-semibold">
+                    {r.key}
+                    {!r.enoughData && (
+                      <Badge tone="neutral" className="ml-2">
+                        small sample
+                      </Badge>
+                    )}
+                  </span>
+                ),
+              },
+              { key: 'sent', head: 'Sent', right: true, sort: (r) => r.sent, cell: (r) => fmtN(r.sent) },
+              {
+                key: 'start',
+                head: 'Start rate',
+                right: true,
+                sort: (r) => r.startRate,
+                cell: (r) => rate(r.startRate),
+              },
+              { key: 'done', head: 'Completes', right: true, sort: (r) => r.complete, cell: (r) => fmtN(r.complete) },
+              { key: 'ir', head: 'Qualify', right: true, sort: (r) => r.incidence, cell: (r) => rate(r.incidence) },
+              {
+                key: 'per',
+                head: 'Completes / invite',
+                right: true,
+                sort: (r) => r.completesPerInvite,
+                cell: (r) => rate(r.completesPerInvite),
+              },
+              {
+                key: 'loi',
+                head: 'Usual length',
+                right: true,
+                sort: (r) => r.medianLoiMinutes,
+                cell: (r) => (r.medianLoiMinutes == null ? '—' : `${r.medianLoiMinutes} min`),
+              },
+            ]}
+          />
         )}
-      </CardBody>
+      </div>
     </Card>
   );
 }

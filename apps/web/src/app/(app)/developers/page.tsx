@@ -5,14 +5,13 @@ import Link from 'next/link';
 import { toast } from 'sonner';
 import { PageHeader } from '@/components/page-header';
 import { useCan } from '@/components/session';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardHeader } from '@/components/ui/card';
+import { DataTable } from '@/components/ui/data-table';
+import { Status } from '@/components/ui/status';
 import { Empty, ErrorState, Loading, NoPermission } from '@/components/ui/states';
 import { api, ApiError } from '@/lib/api';
 import { fmtTime, type InboxEvent } from '@/lib/ingestion';
-
-const TONE = { processed: 'success', ignored: 'neutral', failed: 'danger', pending: 'warning' } as const;
 
 export default function DevelopersPage() {
   const canRead = useCan('integrations.read');
@@ -49,7 +48,7 @@ export default function DevelopersPage() {
             <Link className="text-accent underline underline-offset-2" href="/integrations/sampcode">
               SampCode
             </Link>{' '}
-            pages .
+            pages.
           </>
         }
       />
@@ -62,43 +61,60 @@ export default function DevelopersPage() {
         ) : !inbox.data?.items.length ? (
           <Empty title="No webhooks received yet" />
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b border-border text-left text-xs text-muted">
-                  <th className="px-5 py-3 font-medium">Event</th>
-                  <th className="px-3 py-3 font-medium">Status</th>
-                  <th className="px-3 py-3 text-right font-medium">Duplicates</th>
-                  <th className="px-3 py-3 font-medium">Note</th>
-                  <th className="px-3 py-3 font-medium">Received</th>
-                  <th className="px-5 py-3" />
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border">
-                {inbox.data.items.map((e) => (
-                  <tr key={e.id}>
-                    <td className="px-5 py-3">
-                      <p className="font-mono text-xs font-medium">{e.eventType}</p>
-                      <p className="font-mono text-xs text-muted">{e.eventId}</p>
-                    </td>
-                    <td className="px-3 py-3">
-                      <Badge tone={TONE[e.status]}>{e.status}</Badge>
-                    </td>
-                    <td className="px-3 py-3 text-right tabular-nums">{e.duplicates}</td>
-                    <td className="max-w-80 px-3 py-3 text-xs text-muted">{e.error ?? '—'}</td>
-                    <td className="px-3 py-3 text-xs text-muted tabular-nums">{fmtTime(e.receivedAt)}</td>
-                    <td className="px-5 py-3 text-right">
-                      {canManage && e.status === 'failed' && (
-                        <Button size="sm" variant="ghost" onClick={() => retry.mutate(e.id)}>
-                          <RotateCcw /> Retry
-                        </Button>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <DataTable
+            id="inbox"
+            label="Webhook inbox"
+            rows={inbox.data.items}
+            rowKey={(e) => e.id}
+            search={(e) => `${e.eventType} ${e.eventId} ${e.error ?? ''}`}
+            columns={[
+              {
+                key: 'event',
+                head: 'Event',
+                sort: (e) => e.eventType,
+                cell: (e) => (
+                  <>
+                    <span className="block font-mono text-xs font-semibold">{e.eventType}</span>
+                    <span className="block font-mono text-xs font-normal text-muted">{e.eventId}</span>
+                  </>
+                ),
+              },
+              { key: 'status', head: 'Status', sort: (e) => e.status, cell: (e) => <Status value={e.status} /> },
+              {
+                key: 'dup',
+                head: 'Duplicates',
+                right: true,
+                optional: true,
+                sort: (e) => e.duplicates,
+                cell: (e) => e.duplicates,
+              },
+              {
+                key: 'note',
+                head: 'Note',
+                wide: true,
+                optional: true,
+                cell: (e) => <span className="text-muted">{e.error ?? '—'}</span>,
+              },
+              {
+                key: 'at',
+                head: 'Received',
+                sort: (e) => e.receivedAt,
+                cell: (e) => <span className="whitespace-nowrap text-muted tabular-nums">{fmtTime(e.receivedAt)}</span>,
+              },
+              {
+                key: 'do',
+                head: 'Actions',
+                quiet: true,
+                className: 'text-right',
+                cell: (e) =>
+                  canManage && e.status === 'failed' ? (
+                    <Button size="sm" onClick={() => retry.mutate(e.id)}>
+                      <RotateCcw /> Retry
+                    </Button>
+                  ) : null,
+              },
+            ]}
+          />
         )}
       </Card>
     </>

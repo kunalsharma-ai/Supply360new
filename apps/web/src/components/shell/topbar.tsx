@@ -1,6 +1,26 @@
 'use client';
 import { useQuery } from '@tanstack/react-query';
-import { Bell, BookOpen, CircleHelp, LifeBuoy, LogOut, Menu, Palette, Search, Sparkles } from 'lucide-react';
+import {
+  Bell,
+  BookOpen,
+  Bot,
+  ChevronRight,
+  CircleHelp,
+  Download,
+  LifeBuoy,
+  LogOut,
+  Menu,
+  Moon,
+  Palette,
+  Pin,
+  PinOff,
+  Search,
+  Sparkles,
+  Sun,
+  UserRoundPlus,
+  UserRoundSearch,
+  Zap,
+} from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { DropdownMenu, Popover } from 'radix-ui';
@@ -9,9 +29,12 @@ import { ROLE_LABELS } from '@s360/contracts';
 import { api } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { ago } from '@/lib/ingestion';
-import { moduleForPath } from '@/lib/modules';
+import { mayOpen, MENU, MODULES, moduleForPath } from '@/lib/modules';
+import { togglePin, usePlaces } from '@/lib/nav-memory';
 import { Art } from '../art/art';
-import { useSession } from '../session';
+import { useLook } from '../providers';
+import { useCan, useSession } from '../session';
+import { Tooltip } from '../ui/tooltip';
 import { ModuleIcon } from './icons';
 import { Logo } from './logo';
 
@@ -65,6 +88,108 @@ const HelpItems = ({ onHow }: { onHow: () => void }) => (
     </DropdownMenu.Item>
   </>
 );
+
+/** Where you are: the section, the page in it, and the pin that keeps the page in the menu. */
+function Trail() {
+  const path = usePathname();
+  const mod = moduleForPath(path);
+  const { here, pins } = usePlaces();
+  if (!mod) return null;
+  const parent = MENU.find((m) => m.key === mod.under);
+  // A page inside another one, such as a project, says its own name.
+  const own = here?.href === path && here.title !== mod.name && path !== mod.href ? here.title : null;
+  const steps = [...(parent ? [parent] : []), mod];
+  const pinned = pins.some((p) => p.href === path);
+  return (
+    <div className="hidden min-w-0 items-center gap-1 sm:flex">
+      <nav aria-label="Breadcrumb" className="min-w-0">
+        <ol className="flex min-w-0 items-center gap-1.5 text-sm font-semibold">
+          {steps.map((m, i) => {
+            const last = i === steps.length - 1 && !own;
+            return (
+              <li key={m.key} className={cn('flex min-w-0 items-center gap-1.5', !last && 'hidden md:flex')}>
+                {i > 0 && <ChevronRight className="size-3.5 shrink-0 text-muted" aria-hidden />}
+                {i === 0 && <ModuleIcon k={m.key} className="size-4.5 shrink-0 text-accent" />}
+                {last ? (
+                  <span aria-current="page" className="truncate">
+                    {m.name}
+                  </span>
+                ) : (
+                  <Link href={m.href} className="truncate text-muted hover:text-text hover:underline">
+                    {m.name}
+                  </Link>
+                )}
+              </li>
+            );
+          })}
+          {own && (
+            <li className="flex min-w-0 items-center gap-1.5">
+              <ChevronRight className="hidden size-3.5 shrink-0 text-muted md:block" aria-hidden />
+              <span aria-current="page" className="truncate">
+                {own}
+              </span>
+            </li>
+          )}
+        </ol>
+      </nav>
+      {here?.href === path && path !== '/' && (
+        <Tooltip label={pinned ? 'Take out of the menu' : 'Pin to the menu'}>
+          <button
+            onClick={() => togglePin(here)}
+            aria-pressed={pinned}
+            aria-label={pinned ? 'Take this page out of the menu' : 'Pin this page to the menu'}
+            className="grid size-8 shrink-0 place-items-center rounded-lg text-muted transition-colors hover:bg-surface-3 hover:text-text aria-pressed:text-accent [&_svg]:size-4"
+          >
+            {pinned ? <PinOff /> : <Pin />}
+          </button>
+        </Tooltip>
+      )}
+    </div>
+  );
+}
+
+/** The few things people start most often, from any page. Only what this person may do is listed. */
+function Quick({ onCopilot }: { onCopilot?: () => void }) {
+  const { permissions } = useSession();
+  const addPeople = useCan('users.manage');
+  const may = (key: string) =>
+    mayOpen(
+      MODULES.find((m) => m.key === key)!,
+      permissions,
+    );
+  const items = [
+    may('audience-finder') && { href: '/audience/finder', icon: UserRoundSearch, label: 'Count people' },
+    may('reports') && { href: '/reports', icon: Download, label: 'Download a report' },
+    addPeople && { href: '/users?add=1', icon: UserRoundPlus, label: 'Add a person' },
+  ].filter((x) => !!x);
+  if (!items.length && !onCopilot) return null;
+  return (
+    <DropdownMenu.Root>
+      <DropdownMenu.Trigger className={cn(round, 'hidden sm:grid')} aria-label="Quick actions">
+        <Zap />
+      </DropdownMenu.Trigger>
+      <DropdownMenu.Portal>
+        <DropdownMenu.Content align="end" sideOffset={10} className={cn(panel, 'min-w-60')}>
+          <DropdownMenu.Label className="px-3 pt-2 pb-1 text-xs font-semibold text-muted">
+            Quick actions
+          </DropdownMenu.Label>
+          {items.map((x) => (
+            <DropdownMenu.Item key={x.href} className={row} asChild>
+              <Link href={x.href}>
+                <x.icon /> {x.label}
+              </Link>
+            </DropdownMenu.Item>
+          ))}
+          {onCopilot && (
+            <DropdownMenu.Item className={row} onSelect={onCopilot}>
+              <Bot /> Ask Copilot
+            </DropdownMenu.Item>
+          )}
+        </DropdownMenu.Content>
+      </DropdownMenu.Portal>
+    </DropdownMenu.Root>
+  );
+}
 
 function Notifications() {
   const notes = useQuery({
@@ -182,14 +307,16 @@ export function Topbar({
   onOpenLook,
   onOpenMobileNav,
   onSignOut,
+  onCopilot,
 }: {
   onOpenPalette: () => void;
   onOpenHow: () => void;
   onOpenLook: () => void;
   onOpenMobileNav: () => void;
   onSignOut: () => void;
+  onCopilot?: () => void;
 }): ReactNode {
-  const mod = moduleForPath(usePathname());
+  const { look, mode, setLook } = useLook();
   return (
     <header className="sticky top-0 z-30 flex h-16 items-center gap-1 border-b border-border px-3 backdrop-blur-xl [background:var(--header)] sm:gap-1.5 sm:px-5">
       <button className={cn(round, 'md:hidden')} onClick={onOpenMobileNav} aria-label="Open navigation">
@@ -203,27 +330,34 @@ export function Topbar({
         <Logo compact className="sm:hidden" />
         <Logo className="hidden sm:flex" />
       </Link>
-      {mod && (
-        <p className="hidden min-w-0 items-center gap-2 text-sm font-semibold sm:flex" data-testid="where">
-          <ModuleIcon k={mod.key} className="size-4.5 shrink-0 text-accent" />
-          <span className="truncate">{mod.name}</span>
-        </p>
-      )}
+      <Trail />
       <button
         onClick={onOpenPalette}
-        className="mr-1 ml-auto hidden h-10 w-64 items-center gap-2.5 rounded-xl border border-border bg-surface px-3.5 text-sm text-muted transition-[border-color,box-shadow] hover:border-accent/50 hover:shadow-glow lg:flex xl:w-80"
+        className="mr-1 ml-auto hidden h-10 w-56 shrink-0 items-center gap-2.5 rounded-xl border border-border bg-surface px-3.5 text-sm text-muted transition-[border-color,box-shadow] hover:border-accent/50 hover:shadow-glow lg:flex xl:w-72"
       >
-        <Search className="size-4" /> Search pages
+        <Search className="size-4" /> Search
         <kbd className="ml-auto rounded-md border border-border px-1.5 font-mono text-xs">⌘K</kbd>
       </button>
       <button className={cn(round, 'ml-auto lg:hidden')} onClick={onOpenPalette} aria-label="Search">
         <Search />
       </button>
+      <Quick onCopilot={onCopilot} />
       <Notifications />
       <HelpMenu onHow={onOpenHow} />
-      <button className={cn(round, 'hidden sm:grid')} onClick={onOpenLook} aria-label="Colours and style">
-        <Palette />
-      </button>
+      <Tooltip label={mode === 'dark' ? 'Light mode' : 'Dark mode'}>
+        <button
+          className={cn(round, 'hidden sm:grid')}
+          onClick={() => setLook({ ...look, mode: mode === 'dark' ? 'light' : 'dark' })}
+          aria-label={mode === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+        >
+          {mode === 'dark' ? <Sun key="sun" className="fun-pop" /> : <Moon key="moon" className="fun-pop" />}
+        </button>
+      </Tooltip>
+      <Tooltip label="Colours and style">
+        <button className={cn(round, 'hidden sm:grid')} onClick={onOpenLook} aria-label="Colours and style">
+          <Palette />
+        </button>
+      </Tooltip>
       <Account onLook={onOpenLook} onHow={onOpenHow} onSignOut={onSignOut} />
     </header>
   );

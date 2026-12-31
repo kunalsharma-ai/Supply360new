@@ -31,6 +31,9 @@ const Colour = z
   .nullable();
 const Level = z.number().int().min(0).max(100);
 
+/** The theme of a workspace that chose none. */
+export const DEFAULT_THEME: LookTheme = 'royal';
+
 /** How Samp360 DIY looks for one person. Kept with their account, so it follows them to every device. */
 export const Look = z.object({
   theme: LookTheme,
@@ -57,19 +60,19 @@ export const Look = z.object({
 export type Look = z.infer<typeof Look>;
 
 export const DEFAULT_LOOK: Look = {
-  theme: 'ocean',
+  theme: DEFAULT_THEME,
   mode: 'light',
   accent: null,
   button: null,
   menuColour: null,
   background: 'aurora',
-  cards: 'glass',
-  menu: 'theme',
+  cards: 'solid',
+  menu: 'dark',
   header: 'glass',
   charts: 'theme',
   border: 50,
   shadow: 50,
-  gradient: 60,
+  gradient: 45,
   glass: 50,
   motion: true,
   welcome: true,

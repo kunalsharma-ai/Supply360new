@@ -3,13 +3,17 @@ import { type AccessRequest, ROLE_LABELS, Role, canGrant, type UserSummary } fro
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, Copy, KeyRound, Mail, Phone, Plus, ShieldCheck, ShieldOff, UserCog, X } from 'lucide-react';
 import { useSearchParams } from 'next/navigation';
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { toast } from 'sonner';
 import { PageHeader } from '@/components/page-header';
 import { useCan, useSession } from '@/components/session';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardHeader } from '@/components/ui/card';
+import { Avatar } from '@/components/ui/avatar';
+import { DataTable } from '@/components/ui/data-table';
+import { Status } from '@/components/ui/status';
+import { Tooltip } from '@/components/ui/tooltip';
 import { Dialog } from '@/components/ui/dialog';
 import { Input, Label } from '@/components/ui/input';
 import { Empty, ErrorState, Loading, NoPermission } from '@/components/ui/states';
@@ -209,6 +213,11 @@ export default function UsersPage() {
   const [tab, setTab] = useState<Tab>(asked === 'requests' && canManage ? 'requests' : 'people');
   const [link, setLink] = useState<{ name: string; url: string; expiresAt: string } | null>(null);
   const [creating, setCreating] = useState(false);
+  // From the quick actions at the top of every page.
+  const add = useSearchParams().get('add');
+  useEffect(() => {
+    if (add) setCreating(true);
+  }, [add]);
   const [newRoles, setNewRoles] = useState<Role[]>(['supply_executive']);
   const [editing, setEditing] = useState<UserSummary | null>(null);
   const [editRoles, setEditRoles] = useState<Role[]>([]);
@@ -336,97 +345,125 @@ export default function UsersPage() {
           ) : !users.data?.items.length ? (
             <Empty title="No people yet" />
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b border-border text-left text-xs text-muted">
-                    <th className="px-5 py-3 font-medium">Name</th>
-                    <th className="px-3 py-3 font-medium">Roles</th>
-                    <th className="px-3 py-3 font-medium">Two-step</th>
-                    <th className="px-3 py-3 font-medium">Status</th>
-                    <th className="px-3 py-3 font-medium">Last sign-in</th>
-                    <th className="px-5 py-3" />
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border">
-                  {users.data.items.map((u) => (
-                    <tr key={u.id} className="hover:bg-surface-2/60">
-                      <td className="px-5 py-3">
-                        <p className="font-medium">{u.name}</p>
-                        <p className="text-xs text-muted">{u.email}</p>
-                      </td>
-                      <td className="px-3 py-3">
-                        <div className="flex flex-wrap gap-1">
-                          {u.roles.map((r) => (
-                            <Badge key={r} tone="accent" className="whitespace-nowrap">
-                              {ROLE_LABELS[r]}
-                            </Badge>
-                          ))}
-                        </div>
-                      </td>
-                      <td className="px-3 py-3">
-                        {u.mfaEnabled ? (
-                          <Badge tone="success">
-                            <Check className="size-3" /> On
-                          </Badge>
-                        ) : (
-                          <Badge tone="warning">Pending</Badge>
-                        )}
-                      </td>
-                      <td className="px-3 py-3">
-                        {u.status === 'active' ? (
-                          <Badge tone="success">Active</Badge>
-                        ) : (
-                          <Badge tone="danger">Disabled</Badge>
-                        )}
-                      </td>
-                      <td className="px-3 py-3 text-xs whitespace-nowrap text-muted tabular-nums">
-                        {u.lastSignInAt ? fmtTime(u.lastSignInAt) : 'Never'}
-                      </td>
-                      <td className="space-x-2 px-5 py-3 text-right whitespace-nowrap">
-                        {canManage && u.id !== me.user.id && u.roles.every(grantable) && (
-                          <>
+            <DataTable
+              id="people"
+              label="People"
+              rows={users.data.items}
+              rowKey={(u) => u.id}
+              search={(u) => `${u.name} ${u.email} ${u.roles.map((r) => ROLE_LABELS[r]).join(' ')}`}
+              searchLabel="Search name, e-mail or role"
+              columns={[
+                {
+                  key: 'name',
+                  head: 'Name',
+                  sort: (u) => u.name,
+                  cell: (u) => (
+                    <span className="flex items-center gap-3">
+                      <Avatar name={u.name} />
+                      <span className="min-w-0">
+                        <span className="block font-semibold">{u.name}</span>
+                        <span className="block text-xs font-normal text-muted">{u.email}</span>
+                      </span>
+                    </span>
+                  ),
+                },
+                {
+                  key: 'roles',
+                  head: 'Roles',
+                  cell: (u) => (
+                    <span className="flex flex-wrap gap-1">
+                      {u.roles.map((r) => (
+                        <Badge key={r} tone="accent" className="whitespace-nowrap">
+                          {ROLE_LABELS[r]}
+                        </Badge>
+                      ))}
+                    </span>
+                  ),
+                },
+                {
+                  key: 'mfa',
+                  head: 'Two-step',
+                  sort: (u) => (u.mfaEnabled ? 1 : 0),
+                  cell: (u) => (
+                    <Status
+                      value="mfa"
+                      label={u.mfaEnabled ? 'On' : 'Not set up'}
+                      tone={u.mfaEnabled ? 'success' : 'warning'}
+                    />
+                  ),
+                },
+                { key: 'status', head: 'Status', sort: (u) => u.status, cell: (u) => <Status value={u.status} /> },
+                {
+                  key: 'last',
+                  head: 'Last sign-in',
+                  optional: true,
+                  sort: (u) => u.lastSignInAt,
+                  cell: (u) => (
+                    <span className="whitespace-nowrap text-muted tabular-nums">
+                      {u.lastSignInAt ? fmtTime(u.lastSignInAt) : 'Never'}
+                    </span>
+                  ),
+                },
+                {
+                  key: 'do',
+                  head: 'Actions',
+                  quiet: true,
+                  className: 'text-right',
+                  cell: (u) => (
+                    <span className="inline-flex flex-wrap justify-end gap-2 xl:flex-nowrap">
+                      {canManage && u.id !== me.user.id && u.roles.every(grantable) && (
+                        <>
+                          <Tooltip label="Roles">
                             <Button
-                              size="sm"
+                              size="icon"
+                              aria-label="Roles"
                               onClick={() => {
                                 setEditing(u);
                                 setEditRoles(u.roles);
                               }}
                             >
-                              <UserCog /> Roles
+                              <UserCog />
                             </Button>
-                            {u.status === 'active' && (
+                          </Tooltip>
+                          {u.status === 'active' && (
+                            <Tooltip label="Password link">
                               <Button
-                                size="sm"
+                                size="icon"
+                                aria-label="Password link"
                                 disabled={passwordLink.isPending}
                                 onClick={() => passwordLink.mutate(u)}
                               >
-                                <KeyRound /> Password link
+                                <KeyRound />
                               </Button>
-                            )}
-                            {u.status === 'active' ? (
-                              <Button size="sm" onClick={() => setDisabling(u)}>
-                                <ShieldOff /> Disable
+                            </Tooltip>
+                          )}
+                          {u.status === 'active' ? (
+                            <Tooltip label="Disable">
+                              <Button size="icon" aria-label="Disable" onClick={() => setDisabling(u)}>
+                                <ShieldOff />
                               </Button>
-                            ) : (
+                            </Tooltip>
+                          ) : (
+                            <Tooltip label="Enable">
                               <Button
-                                size="sm"
+                                size="icon"
+                                aria-label="Enable"
                                 onClick={() =>
                                   setStatus.mutate({ id: u.id, status: 'active', reason: 'Re-enabled by admin' })
                                 }
                               >
-                                <ShieldCheck /> Enable
+                                <ShieldCheck />
                               </Button>
-                            )}
-                          </>
-                        )}
-                        {u.id === me.user.id && <span className="text-xs text-muted">You</span>}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                            </Tooltip>
+                          )}
+                        </>
+                      )}
+                      {u.id === me.user.id && <span className="text-xs text-muted">You</span>}
+                    </span>
+                  ),
+                },
+              ]}
+            />
           )}
         </Card>
       )}
