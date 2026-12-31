@@ -1,11 +1,10 @@
 import type { Section } from './look';
 import { moduleForPath } from './modules';
 
-/** The 3D pictures in public/art, drawn for Samp360 DIY (see art/README.md). */
+/** The pictures in components/art/art.tsx. */
 export type ArtName =
-  | 'globe'
-  | 'logo'
-  | 'hub'
+  | 'home'
+  | 'live'
   | 'projects'
   | 'people'
   | 'questions'
@@ -33,7 +32,7 @@ const SECTION: Record<string, Section> = {
 };
 /** Pages whose picture differs from that of their section. */
 const ART: Record<string, ArtName> = {
-  live: 'globe',
+  live: 'live',
   'delivery-ai': 'reports',
   scheduling: 'automation',
   quality: 'security',
@@ -60,7 +59,7 @@ export const sectionOf = (key: string): Section => SECTION[key] ?? 'home';
 /** Which section a page belongs to, and the picture that goes with it. */
 export function placeOf(path: string): { section: Section; art: ArtName } {
   const m = moduleForPath(path);
-  if (!m) return { section: 'home', art: 'globe' };
+  if (!m) return { section: 'home', art: 'home' };
   const section = sectionOf(m.under && m.under !== 'topbar' ? m.under : m.key);
-  return { section, art: ART[m.key] ?? (section === 'home' ? 'globe' : section) };
+  return { section, art: ART[m.key] ?? section };
 }

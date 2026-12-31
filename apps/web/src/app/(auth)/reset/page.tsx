@@ -52,7 +52,7 @@ export default function ResetPage() {
     return (
       <AuthFrame mood={done ? 'good' : 'calm'}>
         <div role="status" className="flex flex-col items-center gap-3 text-center">
-          <Art name={done ? 'success' : 'trouble'} eager className="art-in h-auto w-40" />
+          <Art name={done ? 'success' : 'trouble'} className="h-auto w-40" />
           <h1 className="text-3xl font-extrabold tracking-tight">
             {done ? 'Your new password is set' : 'This link is not complete'}
           </h1>

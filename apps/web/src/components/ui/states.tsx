@@ -48,7 +48,7 @@ export function Empty({
 }) {
   return (
     <div className="flex flex-col items-center justify-center gap-1.5 px-6 py-8 text-center">
-      <Art name={art} className="art-in mb-2 h-auto w-36" />
+      <Art name={art} className="mb-2 h-auto w-36" />
       <p className="text-lg font-bold">{title}</p>
       {children && <p className="max-w-md text-sm text-pretty text-muted">{children}</p>}
       {action && <div className="mt-3">{action}</div>}
@@ -69,7 +69,7 @@ export function ErrorState({ error }: { error: unknown }) {
 export function NoPermission({ permission }: { permission: string }) {
   return (
     <div className="card flex flex-col items-center gap-2 rounded-2xl p-10 text-center">
-      <Art name="security" className="art-in mb-2 h-auto w-40" />
+      <Art name="security" className="mb-2 h-auto w-40" />
       <p className="text-lg font-bold">You do not have access to this</p>
       <p className="text-sm text-muted">
         It needs the <code className="rounded bg-surface-3 px-1 font-mono text-xs">{permission}</code> permission. Ask a
