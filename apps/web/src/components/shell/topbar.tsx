@@ -59,7 +59,7 @@ const row =
 
 function HelpMenu({ onHow }: { onHow: () => void }) {
   return (
-    <DropdownMenu.Root>
+    <DropdownMenu.Root modal={false}>
       <DropdownMenu.Trigger className={cn(round, 'hidden sm:grid')} aria-label="Help and support">
         <CircleHelp />
       </DropdownMenu.Trigger>
@@ -164,7 +164,7 @@ function Quick({ onCopilot }: { onCopilot?: () => void }) {
   ].filter((x) => !!x);
   if (!items.length && !onCopilot) return null;
   return (
-    <DropdownMenu.Root>
+    <DropdownMenu.Root modal={false}>
       <DropdownMenu.Trigger className={cn(round, 'hidden sm:grid')} aria-label="Quick actions">
         <Zap />
       </DropdownMenu.Trigger>
@@ -264,7 +264,7 @@ function Notifications() {
 function Account({ onLook, onHow, onSignOut }: { onLook: () => void; onHow: () => void; onSignOut: () => void }) {
   const me = useSession();
   return (
-    <DropdownMenu.Root>
+    <DropdownMenu.Root modal={false}>
       <DropdownMenu.Trigger
         className="btn-primary ml-1 grid size-10 shrink-0 place-items-center overflow-hidden rounded-full text-sm font-bold ring-2 ring-surface transition-transform hover:scale-105"
         aria-label="Account menu"

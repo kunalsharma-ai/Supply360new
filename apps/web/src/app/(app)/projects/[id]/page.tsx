@@ -147,7 +147,7 @@ export default function ProjectPage() {
                   <Pause /> Pause
                 </Button>
               )}
-              <DropdownMenu.Root>
+              <DropdownMenu.Root modal={false}>
                 <DropdownMenu.Trigger asChild>
                   <Button>
                     <Ellipsis /> More
