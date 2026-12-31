@@ -803,7 +803,7 @@ export class SampleRequestsService {
     for (const x of todo) {
       let why: string | null = null;
       try {
-        const r = await this.quick.run(ctx, x.projectId, { launch: true, entryLinks: {} });
+        const r = await this.quick.run(ctx, x.projectId, { launch: true, entryLinks: {}, ignore: [] });
         if (!r.launched) why = `Automatic launch waits: ${r.problems.map((p) => `${p.cell}: ${p.detail}`).join('; ')}`;
       } catch (e) {
         const detail = e instanceof HttpException ? (e.getResponse() as { detail?: string }).detail : undefined;

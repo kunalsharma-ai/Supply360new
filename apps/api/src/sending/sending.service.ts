@@ -20,6 +20,7 @@ import { problem } from '../common/problem.js';
 import { DB } from '../db/db.module.js';
 import { batchView, ExecutionService, REASON_TEXT, type Policy } from '../execution/execution.service.js';
 import { dispatchAllowed } from '../ingestion/lifecycle.js';
+import { fieldEnd } from '../ingestion/launch.js';
 import { memberTitleOf } from '../ingestion/topic.js';
 import { forecast } from '../intelligence/forecast.js';
 import { IntelligenceService } from '../intelligence/intelligence.service.js';
@@ -111,13 +112,14 @@ export class SendingService {
       o.days || !policy ? MAX_BATCH : policy.batchSize,
       way !== null && way !== 'manual',
     );
+    const end = fieldEnd(p);
     const stopped = halt.halted
       ? `The emergency stop is on: ${halt.reason ?? 'no reason given'}`
       : p.qaMode === 'synthetic_qa_only'
         ? REASON_TEXT.qa_mode_synthetic_only!
         : !dispatchAllowed(p)
           ? 'The project is not live.'
-          : p.fieldEndAt && p.fieldEndAt <= now
+          : end && end <= now
             ? REASON_TEXT.deadline_passed!
             : null;
     return { p, policy, ms, plan, inputs, days, way, panels, base, fc, stopped };

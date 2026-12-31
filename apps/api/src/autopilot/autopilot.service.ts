@@ -20,6 +20,7 @@ import { problem } from '../common/problem.js';
 import { DB } from '../db/db.module.js';
 import { ExecutionService } from '../execution/execution.service.js';
 import { DROPOUT, RecontactService } from '../fieldwork/recontact.service.js';
+import { fieldEnd } from '../ingestion/launch.js';
 import { behindSchedule, completionRate, qualityTrips } from './pacing.js';
 
 const HOUR = 3_600_000;
@@ -192,7 +193,7 @@ export class AutopilotService {
       }
       const totals = await this.projectTotals(tx, projectId);
       if (!target) ({ target, completes } = totals);
-      const sched = behindSchedule({ target, completes, fieldStart: p.fieldStartAt, fieldEnd: p.fieldEndAt, now });
+      const sched = behindSchedule({ target, completes, fieldStart: p.fieldStartAt, fieldEnd: fieldEnd(p), now });
       const delivery = await tx
         .select({ status: invitations.deliveryStatus, n: sql<number>`count(*)::int` })
         .from(invitations)
@@ -356,7 +357,7 @@ export class AutopilotService {
 
       // 2. Behind schedule: at most one alert a day per project.
       const totals = await this.projectTotals(tx, projectId);
-      const sched = behindSchedule({ ...totals, fieldStart: p.fieldStartAt, fieldEnd: p.fieldEndAt, now });
+      const sched = behindSchedule({ ...totals, fieldStart: p.fieldStartAt, fieldEnd: fieldEnd(p), now });
       if (
         sched.elapsedShare >= 0.1 &&
         sched.behindPercent >= ap.behindAlertPercent &&

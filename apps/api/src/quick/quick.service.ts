@@ -171,7 +171,9 @@ export class QuickService {
       const r = this.readiness(ctx, before);
       if (!r) throw problem.conflict('invalid_transition', `This project is already ${before.p.lifecycle}`);
       if (!r.possible) throw problem.conflict('launch_checks', r.blockers.join(' '));
-      const missing = r.missingLinks.filter((cc) => !body.entryLinks[cc]);
+      const failing = r.skippable.filter((c) => !body.ignore.includes(c.key));
+      if (failing.length) throw problem.conflict('launch_checks', failing.map((c) => c.text).join(' '));
+      const missing = body.ignore.includes('entry_link') ? [] : r.missingLinks.filter((cc) => !body.entryLinks[cc]);
       if (missing.length) throw problem.conflict('entry_link', `Paste the entry link for ${missing.join(', ')}`);
     }
     const links = Object.entries(body.entryLinks);
@@ -270,8 +272,10 @@ export class QuickService {
         problems.push({ cell: label(c), detail: res.detail ?? e.message });
       }
     }
-    if (!body.launch || problems.length) return { launched: false, chosen: count, held, problems };
-    await this.launch(ctx, id);
+    const canSkip = problems.length > 0 && (held > 0 || open.some((c) => c.held > 0));
+    if (!body.launch || (problems.length && !(canSkip && body.ignore.includes('audience'))))
+      return { launched: false, chosen: count, held, problems, canSkip };
+    await this.launch(ctx, id, body.ignore);
     return { launched: true, chosen: count, held, problems };
   }
 
@@ -302,10 +306,12 @@ export class QuickService {
   }
 
   /** The same two moves, rules and audit entries as the lifecycle route: ready, then live. */
-  private launch(ctx: RequestContext, id: string) {
+  private launch(ctx: RequestContext, id: string, ignore: string[]) {
     return withTenant(this.db, ctx.tenantId, async (tx) => {
       const { p, ms, cells } = await this.load(tx, id, true);
-      const checks = launchChecks(p, ms, audienceChecks(ms, cells));
+      const checks = launchChecks({ ...p, ignoredChecks: ignore }, ms, audienceChecks(ms, cells));
+      // Only what really fails is kept, so a check that passes today still counts if it fails later.
+      const ignored = checks.filter((c) => c.ignored).map((c) => c.key);
       let from = p.lifecycle;
       for (const action of from === 'imported' ? (['mark_ready', 'launch'] as const) : (['launch'] as const)) {
         const t = transition({ lifecycle: from, sourceStatus: p.sourceStatus }, action, ctx.permissions, checks);
@@ -315,11 +321,14 @@ export class QuickService {
           targetType: 'project',
           targetId: id,
           reason: 'One-click launch',
-          details: { from, to: t.to, by: 'person', action, sourceStatus: p.sourceStatus, via: 'quick_setup' },
+          details: { from, to: t.to, by: 'person', action, sourceStatus: p.sourceStatus, via: 'quick_setup', ignored },
         });
         from = t.to;
       }
-      await tx.update(projects).set({ lifecycle: from, updatedAt: new Date() }).where(eq(projects.id, id));
+      await tx
+        .update(projects)
+        .set({ lifecycle: from, ignoredChecks: ignored, updatedAt: new Date() })
+        .where(eq(projects.id, id));
     });
   }
 }

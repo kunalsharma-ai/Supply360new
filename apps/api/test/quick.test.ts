@@ -41,7 +41,7 @@ describe("a project whose link and audience came with the client's order", () =>
   it('needs no approval: the link is there and healthcare professionals are already chosen', async () => {
     const d = await project('PRX10005');
     expect(d.markets[0]).toMatchObject({ entryFrom: 'samptrek', entryUrl: expect.stringContaining('[UID]') });
-    expect(d.launch).toEqual({ possible: true, blockers: [], missingLinks: [] });
+    expect(d.launch).toEqual({ possible: true, blockers: [], skippable: [], missingLinks: [] });
     const p = (await plan('PRX10005')).body;
     expect(p.cells).toHaveLength(1);
     expect(p.cells[0]).toMatchObject({
@@ -72,7 +72,7 @@ describe("a project whose link and audience came with the client's order", () =>
 describe('a project without its link', () => {
   it('asks for the link in the same step, and a refused launch changes nothing', async () => {
     const d = await project('PRX10001');
-    expect(d.launch).toEqual({ possible: true, blockers: [], missingLinks: ['GB', 'US'] });
+    expect(d.launch).toEqual({ possible: true, blockers: [], skippable: [], missingLinks: ['GB', 'US'] });
     const r = await quick('PRX10001', { launch: true, entryLinks: { US: links.US } });
     expect(r.status).toBe(409);
     expect(r.body.detail).toContain('GB');

@@ -198,6 +198,11 @@ export const projects = pgTable(
     sourceUpdatedAt: timestamp('source_updated_at', { withTimezone: true }),
     /** Module 26: human_only, synthetic_qa_only or both_separate. Synthetic QA never adds to human counts. */
     qaMode: text('qa_mode').notNull().default('human_only'),
+    /** Launch checks a person chose to launch without (contracts IgnorableCheck). A new end date clears field_dates. */
+    ignoredChecks: text('ignored_checks')
+      .array()
+      .notNull()
+      .default(sql`'{}'::text[]`),
     createdAt: createdAt(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },

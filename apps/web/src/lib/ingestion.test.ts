@@ -82,7 +82,7 @@ describe('project list', () => {
     ]);
   });
   it('moves a project from the audience to launch to invitations', () => {
-    const launch = { possible: true, blockers: [], missingLinks: [] };
+    const launch = { possible: true, blockers: [], skippable: [], missingLinks: [] };
     expect(stepOf({ lifecycle: 'imported', launch, checks: [] }, [{ state: 'needs_matching' }])).toBe(1);
     expect(stepOf({ lifecycle: 'imported', launch, checks: [] }, [{ state: 'ready' }])).toBe(2);
     const checks = [{ key: 'quota_map', ok: true }];
