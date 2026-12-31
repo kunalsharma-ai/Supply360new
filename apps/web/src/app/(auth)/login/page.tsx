@@ -1,6 +1,6 @@
 'use client';
 import type { LoginResponse } from '@s360/contracts';
-import { ArrowRight, Check, Loader2, ShieldCheck } from 'lucide-react';
+import { ArrowRight, Check, Loader2, LockKeyhole, ShieldCheck } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useRef, useState, type FormEvent } from 'react';
@@ -8,8 +8,10 @@ import { AuthFrame, type Mood } from '@/components/auth/auth-frame';
 import { Field, Notice } from '@/components/auth/fields';
 import { useLook } from '@/components/providers';
 import { Button } from '@/components/ui/button';
+import { Title } from '@/components/ui/title';
 import { greetSignIn } from '@/components/greetings/ask';
 import { api, ApiError } from '@/lib/api';
+import { cn } from '@/lib/cn';
 
 /** Only same-site paths, so a crafted link cannot bounce the person to another site after sign-in. */
 function safeNext(v: string | null) {
@@ -140,26 +142,39 @@ function LoginInner() {
 
   if (done)
     return (
-      <AuthFrame mood="good">
+      <AuthFrame mood="good" picture={{ p: { id: 'in', icon: <Check /> }, say: 'Welcome back.' }}>
         <div role="status" className="flex flex-col items-center gap-3 py-8 text-center">
-          <span className="fun-pop grid size-24 place-items-center rounded-full bg-success/15 text-success ring-8 ring-success/10">
-            <Check className="size-12" strokeWidth={3} aria-hidden />
-          </span>
-          <h1 className="text-3xl font-extrabold tracking-tight">You are in</h1>
+          <Title big>You are in</Title>
           <p className="text-base text-muted">Opening your workspace.</p>
         </div>
       </AuthFrame>
     );
 
   return (
-    <AuthFrame mood={mood} shakes={shakes}>
+    <AuthFrame
+      mood={mood}
+      shakes={shakes}
+      picture={
+        stage === 'password'
+          ? undefined
+          : { p: { id: 'lock', icon: <LockKeyhole /> }, say: 'A code from your phone keeps others out.' }
+      }
+    >
       {stage === 'password' && (
-        <form ref={form} onSubmit={submitPassword} className="space-y-5" noValidate>
-          <div>
-            <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">Sign in</h1>
-            <p className="mt-1.5 text-base text-muted">Your projects, people and answers are waiting.</p>
+        <form
+          ref={form}
+          onSubmit={submitPassword}
+          className="grid items-start gap-x-4 gap-y-4 md:grid-cols-3 xl:grid-cols-[auto_1fr_1.25fr_1fr_auto]"
+          noValidate
+        >
+          <div className="md:col-span-3 xl:col-span-1 xl:row-span-2 xl:pr-10">
+            <Title big>Sign in</Title>
           </div>
-          {error && <Notice tone="bad">{error}</Notice>}
+          {error && (
+            <div className="md:col-span-3 xl:order-last xl:col-span-3 xl:col-start-2">
+              <Notice tone="bad">{error}</Notice>
+            </div>
+          )}
           <Field
             id="tenant"
             label="Workspace"
@@ -190,7 +205,7 @@ function LoginInner() {
             error={missing.password}
             refused={refused}
           />
-          <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
+          <div className="flex flex-wrap items-center gap-x-7 gap-y-2 text-sm md:col-span-3 xl:order-3 xl:col-start-2">
             <label className="flex min-h-8 cursor-pointer items-center gap-2.5 font-medium">
               <input
                 type="checkbox"
@@ -203,8 +218,20 @@ function LoginInner() {
             <Link href="/forgot" className="font-semibold text-accent hover:underline">
               Forgot password?
             </Link>
+            <p className="text-muted">
+              No account yet?{' '}
+              <Link href="/signup" className="font-semibold text-accent hover:underline">
+                Ask for one
+              </Link>
+            </p>
           </div>
-          <Button type="submit" variant="primary" size="lg" className="w-full" disabled={busy}>
+          <Button
+            type="submit"
+            variant="primary"
+            size="lg"
+            className="w-full md:col-span-3 xl:order-2 xl:col-span-1 xl:mt-[1.7rem] xl:h-12 xl:w-auto"
+            disabled={busy}
+          >
             {busy ? (
               <>
                 <Loader2 className="animate-spin" /> Checking
@@ -215,25 +242,22 @@ function LoginInner() {
               </>
             )}
           </Button>
-          <p className="border-t border-border pt-5 text-center text-sm text-muted">
-            No account yet?{' '}
-            <Link href="/signup" className="font-semibold text-accent hover:underline">
-              Ask for one
-            </Link>
-          </p>
         </form>
       )}
       {stage !== 'password' && (
-        <form ref={form} onSubmit={submitCode} className="space-y-5" noValidate>
-          {error ? (
-            <Notice tone="bad">{error}</Notice>
-          ) : (
-            mood === 'good' && <Notice tone="good">Password is right. One more step.</Notice>
-          )}
-          <div>
-            <h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl">
-              {stage === 'mfa_setup' ? 'Set up two-step sign-in' : 'Enter your code'}
-            </h1>
+        <form
+          ref={form}
+          onSubmit={submitCode}
+          className="mx-auto grid max-w-5xl items-center gap-x-10 gap-y-5 lg:grid-cols-[1fr_auto_1fr]"
+          noValidate
+        >
+          <div className={cn('space-y-4', stage !== 'mfa_setup' && 'lg:col-span-2')}>
+            {error ? (
+              <Notice tone="bad">{error}</Notice>
+            ) : (
+              mood === 'good' && <Notice tone="good">Password is right. One more step.</Notice>
+            )}
+            <Title>{stage === 'mfa_setup' ? 'Set up two-step sign-in' : 'Enter your code'}</Title>
             <p className="mt-1.5 text-base text-muted">
               {stage === 'mfa_setup'
                 ? 'Scan this with an authenticator app, then enter the 6-digit code it shows.'
@@ -250,33 +274,35 @@ function LoginInner() {
               {secret && <code className="font-mono text-xs break-all text-slate-700">{secret}</code>}
             </div>
           )}
-          <Field
-            id="code"
-            name="code"
-            label="6-digit code"
-            inputMode="numeric"
-            autoComplete="one-time-code"
-            maxLength={6}
-            autoFocus
-            style={{ letterSpacing: '0.4em' }}
-            value={f.code}
-            onChange={type('code')}
-            error={missing.code}
-          />
-          <Button type="submit" variant="primary" size="lg" className="w-full" disabled={busy}>
-            {busy ? <Loader2 className="animate-spin" /> : <ShieldCheck />} Verify and sign in
-          </Button>
-          <button
-            type="button"
-            className="block w-full text-center text-sm font-semibold text-accent hover:underline"
-            onClick={() => {
-              setStage('password');
-              setMood('calm');
-              setError(null);
-            }}
-          >
-            Use another account
-          </button>
+          <div className="space-y-4">
+            <Field
+              id="code"
+              name="code"
+              label="6-digit code"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              maxLength={6}
+              autoFocus
+              style={{ letterSpacing: '0.4em' }}
+              value={f.code}
+              onChange={type('code')}
+              error={missing.code}
+            />
+            <Button type="submit" variant="primary" size="lg" className="w-full" disabled={busy}>
+              {busy ? <Loader2 className="animate-spin" /> : <ShieldCheck />} Verify and sign in
+            </Button>
+            <button
+              type="button"
+              className="block w-full text-center text-sm font-semibold text-accent hover:underline"
+              onClick={() => {
+                setStage('password');
+                setMood('calm');
+                setError(null);
+              }}
+            >
+              Use another account
+            </button>
+          </div>
         </form>
       )}
     </AuthFrame>

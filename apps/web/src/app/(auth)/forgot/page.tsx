@@ -1,11 +1,11 @@
 'use client';
-import { Loader2, Send } from 'lucide-react';
+import { KeyRound, Loader2, Mail, Send } from 'lucide-react';
 import Link from 'next/link';
 import { useState, type FormEvent } from 'react';
-import { Art } from '@/components/art/art';
 import { AuthFrame } from '@/components/auth/auth-frame';
 import { Field, Notice } from '@/components/auth/fields';
 import { Button } from '@/components/ui/button';
+import { Title } from '@/components/ui/title';
 import { api, ApiError } from '@/lib/api';
 
 export default function ForgotPage() {
@@ -40,11 +40,19 @@ export default function ForgotPage() {
     }
   }
   return (
-    <AuthFrame mood={error || (tried && !sent && (badTenant || badEmail)) ? 'bad' : 'calm'} shakes={shakes}>
+    <AuthFrame
+      mood={error || (tried && !sent && (badTenant || badEmail)) ? 'bad' : 'calm'}
+      shakes={shakes}
+      tone="blue"
+      picture={
+        sent
+          ? { p: { id: 'mail', icon: <Mail /> }, say: 'Look in your mail.' }
+          : { p: { id: 'key', icon: <KeyRound /> }, say: 'It happens to everyone.' }
+      }
+    >
       {sent ? (
         <div role="status" className="flex flex-col items-center gap-3 text-center">
-          <Art name="invitations" className="h-auto w-40" />
-          <h1 className="text-3xl font-extrabold tracking-tight">Thank you</h1>
+          <Title>Thank you</Title>
           <p className="text-base text-muted">
             If there is an account for this address, help is on its way. Look in your mail for a link; it works for 30
             minutes. Some workspaces do not send mail: there an admin has been told and gives you a link.
@@ -56,7 +64,7 @@ export default function ForgotPage() {
       ) : (
         <form onSubmit={submit} noValidate className="space-y-5">
           <div>
-            <h1 className="text-3xl font-extrabold tracking-tight">Forgot your password?</h1>
+            <Title>Forgot your password?</Title>
             <p className="mt-1.5 text-base text-muted">Say who you are and choose a new one through a link.</p>
           </div>
           {error && <Notice tone="bad">{error}</Notice>}

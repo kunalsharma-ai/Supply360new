@@ -22,6 +22,7 @@ export function StatusPill({ p }: { p: Pick<ProjectSummary, 'lifecycle'> }) {
   const g = groupOf(p.lifecycle);
   return (
     <span
+      data-pill
       className={cn(
         'inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-sm font-semibold whitespace-nowrap',
         LOOK[g.key].pill,
@@ -44,12 +45,7 @@ export function Progress({ done, target }: { done: number; target: number }) {
         </span>
         {pct}%
       </p>
-      <div aria-hidden className="mt-1.5 h-2 overflow-hidden rounded-full bg-surface-3">
-        <div
-          className="h-full rounded-full bg-gradient-to-r from-m1 to-m2 transition-[width] duration-700"
-          style={{ width: `${pct}%` }}
-        />
-      </div>
+      <div aria-hidden className="dotbar mt-1.5" style={{ '--p': pct / 100 } as React.CSSProperties} />
     </div>
   );
 }
@@ -121,7 +117,7 @@ export function RowAction({ children, strong }: { children: string; strong?: boo
   return (
     <span
       className={cn(
-        'btn inline-flex h-10 items-center justify-center rounded-xl border px-4 text-sm font-semibold whitespace-nowrap',
+        'btn inline-flex h-10 items-center justify-center rounded-full border px-4 text-sm font-semibold whitespace-nowrap',
         strong ? 'btn-primary border-transparent' : 'border-border bg-surface text-text',
       )}
     >

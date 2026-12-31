@@ -1,27 +1,45 @@
 'use client';
-import { FolderKanban, Rocket } from 'lucide-react';
+import type { TrendDay } from '@s360/contracts';
+import { useQuery } from '@tanstack/react-query';
+import { ArrowRight } from 'lucide-react';
 import Link from 'next/link';
-import type { ProjectListing } from '@/lib/ingestion';
-import { Art } from '../art/art';
-import { HeroPattern } from '../art/hero-pattern';
+import { api } from '@/lib/api';
+import { fmtN, type ProjectListing } from '@/lib/ingestion';
+import { useScene, type Shot } from '../dots/scene';
 import { useTodo } from '../projects/home-panels';
+import { useCan } from '../session';
 import { Button } from '../ui/button';
+import { Title } from '../ui/title';
 
-/** Where things stand in one sentence, and the one button that moves the work on. */
+/** What the big board of Home shows: only numbers that are on this page too. */
+function useHomeScene(d: ProjectListing | undefined) {
+  const trend = useQuery({
+    queryKey: ['fieldwork', 'trend'],
+    queryFn: () => api<{ timezone: string; days: TrendDay[] }>('/fieldwork/trend'),
+    enabled: useCan('projects.read') && !!d?.items.length,
+  });
+  const days = trend.data?.days ?? [];
+  const top = Math.max(0, ...days.map((x) => x.completes));
+  const live = d?.items.filter((p) => p.lifecycle === 'live').length ?? 0;
+  const done = d?.totals.vendorCompletes ?? 0;
+  const shots: Shot[] = [{ map: true, say: 'Find people for a survey, anywhere in the world.' }];
+  if (done) shots.push({ text: fmtN(done), say: 'Completes so far.' });
+  if (top) shots.push({ bars: days.map((x) => x.completes / top), say: 'Completes on each of the last 14 days.' });
+  if (live) shots.push({ text: String(live), say: live === 1 ? 'Project live now.' : 'Projects live now.' });
+  useScene(d ? shots : null);
+}
+
+/** Where things stand in one sentence. The work itself is right below it. */
 export function HomeHero({ name, data }: { name: string; data: ProjectListing | undefined }) {
+  useHomeScene(data);
   const todo = useTodo(data?.items ?? []);
-  const first = todo[0];
   const live = data?.items.filter((p) => p.lifecycle === 'live').length ?? 0;
   return (
-    <section className="hero mb-6 rounded-3xl" aria-labelledby="home-title">
-      <HeroPattern section="home" />
-      <div className="grid items-center gap-x-6 lg:grid-cols-[1.5fr_1fr]">
-        <div className="px-6 py-8 md:py-10 md:pl-10">
-          <p className="text-base font-semibold">Hello {name}</p>
-          <h1
-            id="home-title"
-            className="mt-1.5 text-3xl font-extrabold tracking-tight text-balance md:text-4xl xl:text-5xl"
-          >
+    <section className="mb-7" aria-labelledby="home-title">
+      <p className="text-lg font-semibold text-muted">Hello {name}</p>
+      <div className="mt-1 flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
+        <div className="min-w-0 flex-1 basis-80">
+          <Title big id="home-title">
             {!data
               ? 'Your projects at a glance'
               : todo.length
@@ -29,34 +47,22 @@ export function HomeHero({ name, data }: { name: string; data: ProjectListing | 
                 : data.items.length
                   ? 'Nothing waits for you'
                   : 'Let us bring in your first project'}
-          </h1>
-          <p className="mt-3 max-w-xl text-lg text-muted">
-            {!data
-              ? 'Here is where everything stands.'
-              : first
-                ? `Start with ${first.name}. ${first.reason}.`
-                : live
-                  ? `${live} ${live === 1 ? 'project is' : 'projects are'} running by themselves.`
-                  : data.items.length
-                    ? 'You will see it here as soon as something needs a decision.'
-                    : 'Connect a source below and projects arrive by themselves.'}
-          </p>
-          <div className="mt-6 flex flex-wrap gap-3">
-            {first && (
-              <Button asChild variant="primary" size="lg" className="h-auto min-h-12 py-2 whitespace-normal">
-                <Link href={first.href}>
-                  <Rocket /> {first.action} {first.name}
-                </Link>
-              </Button>
-            )}
-            <Button asChild size="lg">
-              <Link href="/projects">
-                <FolderKanban /> See all projects
-              </Link>
-            </Button>
-          </div>
+          </Title>
+          {data && !todo.length && (
+            <p className="mt-3 max-w-xl text-lg text-muted">
+              {live
+                ? `${live} ${live === 1 ? 'project is' : 'projects are'} running by themselves.`
+                : data.items.length
+                  ? 'You will see it here as soon as something needs a decision.'
+                  : 'Connect a source below and projects arrive by themselves.'}
+            </p>
+          )}
         </div>
-        <Art name="home" className="mx-auto mb-8 h-auto w-56 sm:hidden lg:my-6 lg:block lg:w-[88%] lg:max-w-sm" />
+        <Button asChild size="lg">
+          <Link href="/projects">
+            See all projects <ArrowRight />
+          </Link>
+        </Button>
       </div>
     </section>
   );

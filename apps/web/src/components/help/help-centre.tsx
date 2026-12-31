@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { cn } from '@/lib/cn';
 import { GUIDES, NEWS, searchHelp, TOPICS, type Faq, type Guide, type Topic } from '@/lib/help';
-import { Art } from '../art/art';
+import { Art, ArtIcon } from '../art/art';
 import { useSectionStyle } from '../section';
 import { Button } from '../ui/button';
 import { Dialog } from '../ui/dialog';
@@ -48,7 +48,9 @@ function TopicCard({ t, on, onPick }: { t: Topic; on: boolean; onPick: () => voi
         on && 'ring-2 ring-m1',
       )}
     >
-      <Art small name={t.art} className="size-14 shrink-0" />
+      <span aria-hidden className="tile-m grid size-12 shrink-0 place-items-center rounded-full">
+        <ArtIcon name={t.art} className="size-5" />
+      </span>
       <span className="min-w-0">
         <span className="block text-base leading-snug font-bold">{t.title}</span>
         <span className="block text-sm text-muted">{t.faqs.length} answers</span>
@@ -65,8 +67,8 @@ function GuideCard({ g, onOpen }: { g: Guide; onOpen: () => void }) {
       style={useSectionStyle(g.section)}
       className="card card-lift flex flex-col overflow-hidden rounded-2xl text-left"
     >
-      <span aria-hidden className="grid h-32 w-full place-items-center bg-gradient-to-br from-m1 to-m2">
-        <Art name={g.art} className="h-auto w-32" />
+      <span aria-hidden className="tile-m grid h-36 w-full place-items-center">
+        <Art name={g.art} className="w-28 text-white" />
       </span>
       <span className="flex flex-1 flex-col p-5">
         <span className="font-display text-lg font-bold">{g.title}</span>

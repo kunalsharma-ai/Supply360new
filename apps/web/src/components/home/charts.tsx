@@ -11,7 +11,6 @@ import { Art } from '../art/art';
 import { Donut } from '../charts/donut';
 import { TrendChart, TrendTable } from '../charts/trend-chart';
 import { Panel, Progress, ROW_LINK } from '../projects/parts';
-import { TopicTile } from '../projects/topic-tile';
 import { Button } from '../ui/button';
 import { Block, ErrorState } from '../ui/states';
 
@@ -40,7 +39,7 @@ export function TrendPanel() {
         <ErrorState error={q.error} />
       ) : quiet ? (
         <div className="flex min-h-56 flex-wrap items-center justify-center gap-x-6 gap-y-2 text-center sm:text-left">
-          <Art name="reports" className="h-auto w-40" />
+          <Art name="reports" />
           <div className="max-w-xs">
             <p className="text-base font-semibold">No invitations in these days</p>
             <p className="mt-1 text-sm text-muted">
@@ -94,37 +93,38 @@ export function TimelinePanel({ items }: { items: ProjectSummary[] }) {
     .slice(0, 5);
   if (!list.length) return null;
   return (
-    <Panel aria-labelledby="timeline" className="p-5">
-      <h2 id="timeline" className="mb-4 text-lg font-bold tracking-tight">
+    <section aria-labelledby="timeline" className="-mx-3 mb-10 px-3">
+      <h2 id="timeline" className="mb-1 text-2xl font-extrabold">
         Coming up
       </h2>
       <ol>
-        {list.map((p, i) => {
+        {list.map((p) => {
           const late = Date.parse(p.fieldEndAt!) < Date.now();
           return (
-            <li key={p.id} className="relative flex gap-4 pb-5 last:pb-0">
-              {i < list.length - 1 && (
-                <span aria-hidden className="absolute top-11 bottom-0 left-[1.35rem] w-0.5 rounded bg-surface-3" />
-              )}
-              <TopicTile name={p.name} />
-              <div className="relative min-w-0 flex-1 rounded-lg">
-                <Link href={`/projects/${p.id}`} className={cn('block truncate text-base font-semibold', ROW_LINK)}>
+            <li
+              key={p.id}
+              className="fill-row -mx-3 grid items-center gap-x-6 gap-y-2 rounded-2xl px-3 py-4 sm:grid-cols-[1fr_minmax(11rem,0.8fr)]"
+            >
+              <div className="min-w-0">
+                <Link href={`/projects/${p.id}`} className={cn('block text-lg font-bold text-pretty', ROW_LINK)}>
                   {p.name}
                 </Link>
-                <p className="mb-1.5 text-sm text-muted">
-                  <span className={cn('font-medium', late ? 'text-danger' : 'text-text')}>{inDays(p.fieldEndAt!)}</span>
+                <p className="text-sm text-muted">
+                  <span className={cn('font-semibold', late ? 'text-danger' : 'text-text')}>
+                    {inDays(p.fieldEndAt!)}
+                  </span>
                   , {fmtDate(p.fieldEndAt)}
                   <span className="hidden sm:inline">
                     {' '}
                     · <span className="font-mono text-xs">{supplyCode(p.projectCode)}</span>
                   </span>
                 </p>
-                <Progress done={p.vendorCompletes ?? 0} target={p.vendorTarget ?? 0} />
               </div>
+              <Progress done={p.vendorCompletes ?? 0} target={p.vendorTarget ?? 0} />
             </li>
           );
         })}
       </ol>
-    </Panel>
+    </section>
   );
 }

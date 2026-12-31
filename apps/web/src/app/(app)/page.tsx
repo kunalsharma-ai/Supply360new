@@ -29,55 +29,51 @@ export default function HomePage() {
   return (
     <>
       <HomeHero name={me.user.name.split(' ')[0] ?? ''} data={d} />
-      {projects.isLoading && (
-        <div className="mb-6 grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4" role="status" aria-label="Loading">
+      {!canProjects ? (
+        <Panel className="mb-10">
+          <Empty title="Projects are not available for your role">Ask an admin if you need them.</Empty>
+        </Panel>
+      ) : projects.isLoading ? (
+        <div className="space-y-2.5" role="status" aria-label="Loading">
           {[1, 2, 3, 4].map((i) => (
-            <Block key={i} className="h-40 rounded-2xl" />
+            <Block key={i} className="h-24 rounded-3xl" />
           ))}
         </div>
+      ) : projects.error || !d ? (
+        <ErrorState error={projects.error} />
+      ) : d.items.length ? (
+        <>
+          <AttentionPanel items={d.items} />
+          <HomeTiles d={d} />
+          <TimelinePanel items={d.items} />
+          <TrendPanel />
+        </>
+      ) : (
+        <Panel className="mb-10">
+          <Empty
+            title="No projects yet"
+            art="projects"
+            action={
+              <Button asChild variant="primary">
+                <Link href="/settings">
+                  <FolderKanban /> Connect a source <ArrowRight />
+                </Link>
+              </Button>
+            }
+          >
+            Projects come from {Object.values(SOURCE_NAMES).join(' and ')} by themselves once they are connected.
+          </Empty>
+        </Panel>
       )}
-      {d && d.items.length > 0 && <HomeTiles d={d} />}
-      <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
-        <div className="min-w-0 space-y-6">
-          {!canProjects ? (
-            <Panel>
-              <Empty title="Projects are not available for your role">Ask an admin if you need them.</Empty>
-            </Panel>
-          ) : projects.isLoading ? (
-            <Block className="h-96 rounded-2xl" />
-          ) : projects.error || !d ? (
-            <ErrorState error={projects.error} />
-          ) : d.items.length ? (
-            <>
-              <AttentionPanel items={d.items} />
-              <TrendPanel />
-              <TimelinePanel items={d.items} />
-              <UpdatesPanel />
-            </>
-          ) : (
-            <Panel>
-              <Empty
-                title="No projects yet"
-                art="projects"
-                action={
-                  <Button asChild variant="primary">
-                    <Link href="/settings">
-                      <FolderKanban /> Connect a source <ArrowRight />
-                    </Link>
-                  </Button>
-                }
-              >
-                Projects come from {Object.values(SOURCE_NAMES).join(' and ')} by themselves once they are connected.
-              </Empty>
-            </Panel>
-          )}
-        </div>
-        <div className="min-w-0 space-y-6">
+      {/* Only once the part above has its height, so nothing here is pushed down. */}
+      {!projects.isLoading && (
+        <div className="mt-6 grid grid-cols-1 items-start gap-6 md:grid-cols-2 lg:grid-cols-1 2xl:grid-cols-2">
           {d && d.items.length > 0 && <StatesPanel d={d} />}
           <SetupGuide projects={d?.items} />
           <Connections />
+          {d && d.items.length > 0 && <UpdatesPanel />}
         </div>
-      </div>
+      )}
     </>
   );
 }

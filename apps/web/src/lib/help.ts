@@ -461,8 +461,8 @@ export const GUIDES: Guide[] = [
 /** What changed lately, newest first. */
 export const NEWS: { title: string; text: string }[] = [
   {
-    title: 'A new look in ten themes',
-    text: 'Every section has its own colours and picture. Choose yours with the palette at the top.',
+    title: 'A completely new design',
+    text: 'Thousands of dots draw the map, your numbers and a picture for every section. Colours and dark mode are under the palette at the top.',
   },
   {
     title: 'Ask for an account',

@@ -11,6 +11,13 @@ import { useSession } from '../session';
 import { ModuleIcon } from './icons';
 
 /** Searching for a module that is part of each project finds the projects. */
+/** Every word typed has to be there; the start of a name counts most, then the start of any word. */
+const match = (value: string, search: string) => {
+  const v = value.toLowerCase();
+  const q = search.toLowerCase().trim();
+  if (!q.split(/\s+/).every((w) => v.includes(w))) return 0;
+  return v.startsWith(q) ? 1 : ` ${v}`.includes(` ${q}`) ? 0.8 : 0.5;
+};
 const ON_PROJECT = MODULES.filter((m) => m.onProject)
   .map((m) => `${m.name} ${m.also ?? ''}`)
   .join(' ');
@@ -39,17 +46,17 @@ export function CommandPalette({
   return (
     <D.Root open={open} onOpenChange={onOpenChange}>
       <D.Portal>
-        <D.Overlay className="fade-in fixed inset-0 z-50 bg-black/50 backdrop-blur-sm" />
-        <D.Content className="fixed top-[14vh] left-1/2 z-50 w-[min(92vw,640px)] -translate-x-1/2 floating dialog-in overflow-hidden rounded-2xl">
+        <D.Overlay className="fade-in fixed inset-0 z-50 bg-[#050816]/65" />
+        <D.Content className="fixed top-[14vh] left-1/2 z-50 w-[min(92vw,640px)] -translate-x-1/2 dialog-in overflow-hidden rounded-[1.75rem] bg-surface shadow-lift">
           <D.Title className="sr-only">Command palette</D.Title>
           <D.Description className="sr-only">Search modules and run commands</D.Description>
-          <Command label="Command palette" loop>
-            <div className="flex items-center gap-2 border-b border-border px-4">
-              <Search className="size-4 text-muted" />
+          <Command label="Command palette" loop filter={match}>
+            <div className="panel flex items-center gap-3 px-6">
+              <Search className="size-6 shrink-0" aria-hidden />
               <Command.Input
                 autoFocus
                 placeholder="Where do you want to go?"
-                className="h-12 flex-1 bg-transparent text-sm outline-none placeholder:text-muted"
+                className="font-display h-18 min-w-0 flex-1 bg-transparent text-lg font-extrabold outline-none! placeholder:text-muted sm:text-2xl"
               />
               <kbd className="rounded border border-border px-1.5 font-mono text-xs text-muted">Esc</kbd>
             </div>
@@ -80,7 +87,7 @@ export function CommandPalette({
                 {MODULES.filter((m) => !m.onProject && mayOpen(m, permissions)).map((m) => (
                   <Command.Item
                     key={m.key}
-                    value={`${m.name} ${m.also ?? ''} ${m.summary}${m.key === 'execution' ? ` ${ON_PROJECT}` : ''}`}
+                    value={`${m.name} ${m.also ?? ''} ${m.key} ${m.summary}${m.key === 'execution' ? ` ${ON_PROJECT}` : ''}`}
                     onSelect={() => go(m.href)}
                     className={item}
                   >

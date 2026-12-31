@@ -146,7 +146,7 @@ export function DataTable<T>({
           )}
           {tools}
           {optional.length > 0 && (
-            <DropdownMenu.Root>
+            <DropdownMenu.Root modal={false}>
               <DropdownMenu.Trigger asChild>
                 <Button className="dt-wide ml-auto" size="sm">
                   <Columns3 /> Columns

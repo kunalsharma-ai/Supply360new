@@ -217,7 +217,7 @@ function Batches({ r }: { r: SampleRequest }) {
           className={cn(
             'min-w-28 rounded-xl px-3 py-2 text-xs',
             w.applied
-              ? 'bg-[linear-gradient(135deg,#2563eb,#06b6d4)] text-white shadow-glow'
+              ? 'bg-accent text-accent-contrast'
               : w.released
                 ? 'border-2 border-accent bg-accent/10'
                 : 'border border-dashed border-border bg-surface-2 text-muted',

@@ -76,9 +76,12 @@ export function Stat({ label, value, hint }: { label: string; value: ReactNode; 
 export function Bar({ value, max, label }: { value: number; max: number; label: string }) {
   const w = max > 0 ? Math.min(100, (value / max) * 100) : 0;
   return (
-    <div role="img" aria-label={label} className="h-2 w-full min-w-16 overflow-hidden rounded-full bg-surface-3">
-      <div className="grow-x h-full rounded-full bg-gradient-to-r from-m1 to-m2" style={{ width: `${w}%` }} />
-    </div>
+    <div
+      role="img"
+      aria-label={label}
+      className="dotbar w-full min-w-16"
+      style={{ '--p': w / 100 } as React.CSSProperties}
+    />
   );
 }
 

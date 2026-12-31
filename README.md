@@ -161,7 +161,8 @@ yet against a live one.
   `apps/web/src/lib/modules.ts`; a page's older name (`also`) still finds it in the search.
 - **Look** (`LOOK_THEMES` in `packages/contracts/src/look.ts`, colours in `apps/web/src/lib/look.ts`): ten themes, each
   light, dark or like the device, with own colours, cards, background and motion. Every person's choice is kept with
-  the account (`PUT /auth/me/look`). Each menu section has its own colours, banner and picture (`lib/sections.ts`).
+  the account (`PUT /auth/me/look`). Each menu section has its own coloured panel, on which dots draw its picture or its
+  numbers (`components/dots`, `SECTION_HUES` in `lib/look.ts`).
   `look.test.ts` checks the contrast of every combination. The welcome film after signing in lies over an app that is
   already loading, can be skipped, and can be switched off per person.
 - **Accounts**: `/signup` makes a request, never an account; an admin approves it with roles under People and roles,

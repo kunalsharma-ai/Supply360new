@@ -69,7 +69,7 @@ export default function SegmentsPage() {
           <SectionTitle
             id="saved-h"
             icon={Bookmark}
-            tint="from-emerald-400 to-teal-600"
+            tint="bg-teal-600"
             title="Saved audiences"
             text="Open one to count it again or change it."
           />
@@ -120,7 +120,7 @@ export default function SegmentsPage() {
           <SectionTitle
             id="picked-h"
             icon={History}
-            tint="from-sky-500 to-indigo-600"
+            tint="bg-indigo-600"
             title="Who was picked, by project"
             text="Written each time people are held, and never changed later. Only numbers are kept here, no names."
           />

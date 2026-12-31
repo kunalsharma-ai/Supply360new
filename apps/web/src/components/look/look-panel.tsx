@@ -33,7 +33,7 @@ const CARDS: Pick<'cards'> = [
   { v: 'outline', label: 'Outline' },
 ];
 const MENUS: Pick<'menu'> = [
-  { v: 'theme', label: 'Gradient' },
+  { v: 'theme', label: 'Like the section' },
   { v: 'dark', label: 'Dark' },
   { v: 'light', label: 'Light' },
 ];
@@ -167,7 +167,7 @@ function Preview({ look, mode }: { look: Look; mode: Mode }) {
       style={
         {
           ...vars,
-          background: `radial-gradient(14rem 9rem at 90% 0%, var(--wash-2), transparent 70%), radial-gradient(12rem 9rem at 40% 110%, var(--wash-1), transparent 70%), var(--bg)`,
+          background: 'var(--bg)',
         } as CSSProperties
       }
     >
@@ -183,14 +183,14 @@ function Preview({ look, mode }: { look: Look; mode: Mode }) {
         <div className="w-14 space-y-2 p-2" style={{ background: 'var(--menu)' }}>
           <span
             className="block h-4 rounded"
-            style={{ background: 'var(--hero)', boxShadow: '0 0 0 1px rgb(255 255 255 / .3)' }}
+            style={{ background: 'var(--panel)', boxShadow: '0 0 0 1px rgb(255 255 255 / .3)' }}
           />
           {[0, 1, 2].map((i) => (
             <span key={i} className="block h-1.5 rounded-full opacity-60" style={{ background: 'var(--menu-muted)' }} />
           ))}
         </div>
         <div className="flex-1 space-y-2 p-2.5">
-          <div className="rounded-lg px-3 py-2 text-xs font-bold text-white" style={{ background: 'var(--hero)' }}>
+          <div className="rounded-lg px-3 py-2 text-xs font-bold text-white" style={{ background: 'var(--panel)' }}>
             Projects
           </div>
           <div className="grid grid-cols-2 gap-2">
@@ -308,15 +308,15 @@ export function LookPanel({
                         setDraft((d) => ({ ...d, theme: t.id, accent: null, button: null, menuColour: null }))
                       }
                       className={cn(
-                        'card card-lift overflow-hidden rounded-xl text-left',
+                        'card card-lift flex flex-col overflow-hidden rounded-xl text-left',
                         on && 'outline-2 outline-offset-2 outline-accent',
                       )}
                     >
                       <span
                         aria-hidden
-                        className="relative block h-14"
+                        className="relative block h-14 w-full"
                         style={{
-                          background: `radial-gradient(5rem 4rem at 85% 10%, ${t.g[2]}, transparent 75%), linear-gradient(120deg, ${t.g[0]}, ${t.g[1]})`,
+                          background: `radial-gradient(circle, ${t.g[2]} 0.28rem, transparent 0.32rem) 0 0 / 1.1rem 1.1rem ${t.g[0]}`,
                         }}
                       >
                         {on && (

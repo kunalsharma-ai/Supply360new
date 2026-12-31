@@ -13,6 +13,7 @@ import { BriefCard, ChecksCard } from '@/components/projects/brief';
 import { FlowCard } from '@/components/projects/flow';
 import { errMsg } from '@/components/quick/plan';
 import { SyntheticQaCard } from '@/components/synthetic-qa-card';
+import { useScene } from '@/components/dots/scene';
 import { useCan } from '@/components/session';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -31,6 +32,7 @@ import {
   sourceTone,
   type Market,
   type ProjectDetail,
+  fmtN,
 } from '@/lib/ingestion';
 
 const QuickDialog = dynamic(() => import('@/components/quick/quick-dialog').then((m) => m.QuickDialog), { ssr: false });
@@ -107,6 +109,19 @@ export default function ProjectPage() {
     onError: (e) => toast.error(errMsg(e)),
   });
 
+  const { vendorCompletes: done = 0, vendorTarget: target = 0 } = p.data ?? {};
+  useScene(
+    p.data && target
+      ? [
+          {
+            text: `${Math.min(100, Math.round(((done ?? 0) / target) * 100))}%`,
+            say: `${fmtN(done ?? 0)} of ${fmtN(target)} completes.`,
+          },
+          { module: 'execution', say: p.data.name },
+        ]
+      : null,
+  );
+
   if (!canRead) return <NoPermission permission="projects.read" />;
   if (p.isLoading) return <Loading />;
   if (p.error || !p.data) return <ErrorState error={p.error} />;
@@ -147,7 +162,7 @@ export default function ProjectPage() {
                   <Pause /> Pause
                 </Button>
               )}
-              <DropdownMenu.Root>
+              <DropdownMenu.Root modal={false}>
                 <DropdownMenu.Trigger asChild>
                   <Button>
                     <Ellipsis /> More

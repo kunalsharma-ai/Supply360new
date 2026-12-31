@@ -48,7 +48,7 @@ export default function ProjectLayout({ children }: { children: ReactNode }) {
       </Link>
       <PageHeader
         title={d.name}
-        lead={<TopicTile name={d.name} className="size-14 rounded-2xl [&_svg]:size-7" />}
+        lead={<TopicTile name={d.name} className="size-16 [&_svg]:size-7" />}
         description={
           <>
             <span className="mb-2 flex flex-wrap items-center gap-2">

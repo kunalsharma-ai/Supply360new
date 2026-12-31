@@ -14,7 +14,7 @@ export default function SuperAdminPage() {
         title="Platform admin"
         description="Details of this workspace, and how a new one is made. Nobody can look into another workspace from here."
       />
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <Card>
           <CardHeader title="This workspace" />
           <CardBody>

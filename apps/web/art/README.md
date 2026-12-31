@@ -1,8 +1,9 @@
 # The pictures and the logo
 
-The pictures of the sections are flat mosaics in the colours of the logo, drawn in `src/components/art/art.tsx`: one
-large tile with a symbol, and eight small tiles that turn, grow or blink one after another (the `.tile` rules in
-`globals.css`). To add one, give it a name in `ArtName` in `src/lib/sections.ts` and a line in `ART` in `art.tsx`.
+Every picture is made of dots on one canvas (`src/components/dots`). `engine.ts` moves them, `world.ts` holds the map,
+and `scene.tsx` shows them on the coloured panel. A picture is a number, the map, bars, rings or any lucide icon. A page
+gives its own real numbers to the panel with `useScene`. How the dots travel in each section is in `TRAVEL`, its colours
+are in `SECTION_HUES` in `src/lib/look.ts`. The dots rest after a few rounds and stand still with reduced motion.
 
 The pictures of the Help guides are screenshots of the demo workspace: `node e2e/help-shots.mjs`.
 
