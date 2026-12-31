@@ -113,7 +113,7 @@ export default function SampIntelPage() {
         <FlaskConical className="mt-0.5 size-4 shrink-0" aria-hidden />
         <span>
           <strong className="font-semibold">Synthetic QA stays separate.</strong> SampIntel runs fictional profiles only
-          on surveys the owner has authorized in writing. Supply360 never sends its results to SampTrek or MADP, and
+          on surveys the owner has authorized in writing. Samp360 DIY never sends its results to SampTrek or MADP, and
           never counts them as completes.
         </span>
       </div>

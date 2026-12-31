@@ -56,6 +56,9 @@ import { SampleRequestsService } from './marketplace/sample-requests.service.js'
 import { QuickController } from './quick/quick.controller.js';
 import { QuickService } from './quick/quick.service.js';
 import { SendingController } from './sending/sending.controller.js';
+import { AccountsController } from './accounts/accounts.controller.js';
+import { AccountsService } from './accounts/accounts.service.js';
+import { SupportController } from './support/support.controller.js';
 import { SendingService } from './sending/sending.service.js';
 
 @Module({})
@@ -80,6 +83,7 @@ export class AppModule {
         SetupService,
         QuickService,
         SendingService,
+        AccountsService,
         AlertsService,
         { provide: ENV, useValue: env },
         AuditService,
@@ -111,6 +115,8 @@ export class AppModule {
         SetupController,
         QuickController,
         SendingController,
+        AccountsController,
+        SupportController,
         AlertsController,
         HealthController,
         MetricsController,

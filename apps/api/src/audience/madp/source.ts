@@ -9,7 +9,7 @@ import type {
   MdReservation,
 } from './types.js';
 
-/** MADP's Supply360 service API, in FIXTURE (labelled DEMO population) or LIVE (signed HTTP) mode. */
+/** MADP's Samp360 DIY service API, in FIXTURE (labelled DEMO population) or LIVE (signed HTTP) mode. */
 export interface AudienceSource {
   readonly mode: 'fixture' | 'live';
   attributes(): Promise<MdAttributes>;

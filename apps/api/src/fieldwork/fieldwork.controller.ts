@@ -79,6 +79,13 @@ export class FieldworkController {
     return this.fw.live(ctx);
   }
 
+  /** Invited, started and completed per day over the last two weeks, for Home's chart. */
+  @Get('fieldwork/trend')
+  @RequirePermissions('projects.read')
+  trend(@Ctx() ctx: RequestContext) {
+    return this.fw.trend(ctx);
+  }
+
   /** Funnel, outcomes, incidence, LOI, per-market and per-cell progress, open flags and the last reconciliation. */
   @Get('projects/:id/fieldwork')
   @RequirePermissions('projects.read')
@@ -209,7 +216,7 @@ export class FieldworkController {
       hasCallbackSecret: !!c.callbackSecretSealed || c.mode === 'fixture',
       method: 'GET',
       macros: ['{uid}', '{status}'],
-      note: 'Paste this into the Supply360 vendor in SampTrek as its callback URL, and the vendor callback secret here.',
+      note: 'Paste this into the Samp360 DIY vendor in SampTrek as its callback URL, and the vendor callback secret here.',
     };
   }
 

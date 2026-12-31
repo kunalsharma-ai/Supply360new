@@ -35,6 +35,15 @@ import {
   CopilotAsk,
   CopilotDecision,
   ReportRequest,
+  AccessDecision,
+  ForgotPassword,
+  Look,
+  ResetPassword,
+  SignupRequest,
+  SupportCreate,
+  SupportReply,
+  SupportStatus,
+  VerifyEmail,
 } from '@s360/contracts';
 import { z } from 'zod';
 import { Public } from './common/decorators.js';
@@ -53,7 +62,7 @@ const op = (summary: string, permission: string | null, body?: z.ZodType, ok?: z
 export function buildOpenApi() {
   return {
     openapi: '3.0.3',
-    info: { title: 'Supply360 API', version: '0.1.0' },
+    info: { title: 'Samp360 DIY API', version: '0.1.0' },
     servers: [{ url: '/api/v1' }],
     components: { securitySchemes: { session: { type: 'apiKey', in: 'cookie', name: 's360_session' } } },
     security: [{ session: [] }],
@@ -63,6 +72,23 @@ export function buildOpenApi() {
       '/auth/mfa': { post: op('Enrol or verify TOTP and receive a full session', 'password-stage session', TotpCode) },
       '/auth/logout': { post: op('Revoke this session', 'session') },
       '/auth/me': { get: op('Current user, tenant, roles and permissions', 'session', undefined, Me) },
+      '/auth/me/look': { put: op('Save how the app looks for me', 'session', Look) },
+      '/auth/signup': {
+        post: { ...op('Ask for an account. An admin approves it; the answer never tells what exists', null, SignupRequest), security: [] },
+      },
+      '/auth/verify': { post: { ...op('Confirm the address of an account request', null, VerifyEmail), security: [] } },
+      '/auth/forgot': { post: { ...op('Ask for a new password (same answer in every case)', null, ForgotPassword), security: [] } },
+      '/auth/reset': { post: { ...op('Choose a new password with a one-time link', null, ResetPassword), security: [] } },
+      '/access-requests': { get: op('People asking for an account', 'users.manage') },
+      '/access-requests/{id}/decision': { post: op('Approve with roles, or decline', 'users.manage', AccessDecision) },
+      '/users/{id}/password-link': { post: op('One-time link for a new password, returned once', 'users.manage') },
+      '/support': {
+        get: op('My support requests; all of them for admins', 'session'),
+        post: op('Ask the workspace admins for help', 'session', SupportCreate),
+      },
+      '/support/{id}/messages': { post: op('Write on a support request', 'session', SupportReply) },
+      '/support/{id}/status': { post: op('Close or reopen a support request', 'session', SupportStatus) },
+      '/fieldwork/trend': { get: op('Invited, started and completed per day, two weeks', 'projects.read') },
       '/users': {
         get: op('List users (keyset paging with ?after)', 'users.read'),
         post: op('Create a user', 'users.manage', UserCreate, UserSummary),
@@ -133,7 +159,7 @@ export function buildOpenApi() {
         ),
       },
       '/projects/{id}/markets/{cc}/entry-link': {
-        put: op("Paste Supply360's SampTrek entry link for a market", 'projects.manage', EntryLinkApproval),
+        put: op("Paste Samp360 DIY's SampTrek entry link for a market", 'projects.manage', EntryLinkApproval),
       },
       '/projects/{id}/quick-setup': {
         get: op('What one-click set-up would choose and hold, without changing anything', 'audience.read'),
@@ -163,7 +189,7 @@ export function buildOpenApi() {
       },
       '/audience/connections/{id}': { patch: op('Turn a MADP connection on or off', 'integrations.manage') },
       '/audience/connections/{id}/check': { post: op('Signed round trip to MADP', 'integrations.manage') },
-      '/audience/attributes': { get: op('MADP attributes Supply360 may filter on', 'audience.read') },
+      '/audience/attributes': { get: op('MADP attributes Samp360 DIY may filter on', 'audience.read') },
       '/audience/counts': { post: op('Unique people and memberships from MADP', 'audience.read', AudienceCriteria) },
       '/audience/segments': {
         get: op('Saved segments', 'audience.read'),
@@ -312,7 +338,7 @@ export function buildOpenApi() {
         get: { ...op('Participation link: records the click and 302s to the approved entry link', null), security: [] },
       },
       '/r/{tenant}/{project}/{outcome}': {
-        get: { ...op('Respondent redirect landing (302 to the Supply360 thank-you page)', null), security: [] },
+        get: { ...op('Respondent redirect landing (302 to the Samp360 DIY thank-you page)', null), security: [] },
       },
     },
   };

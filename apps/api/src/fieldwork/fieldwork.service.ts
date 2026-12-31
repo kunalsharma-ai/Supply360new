@@ -1,5 +1,5 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import { OUTCOMES, SOURCE_NAMES, type FlagReview } from '@s360/contracts';
+import { OUTCOMES, SOURCE_NAMES, type FlagReview, type TrendDay } from '@s360/contracts';
 import {
   executionPolicies,
   invitations,
@@ -11,6 +11,7 @@ import {
   reconciliationRuns,
   reminderJobs,
   rewardEvents,
+  settings,
   sourceConnections,
   tenants,
   withTenant,
@@ -94,7 +95,7 @@ const REWARD_REFUSALS: Record<string, string> = {
  *   two sources reporting the same thing never count twice, whatever order they arrive in.
  * - Quality flags are for a person to accept or dismiss. They never reject anyone by themselves.
  * - The client's decision on a complete is queued once and handed to MADP, which has the panel add the points the
- *   member was offered. Supply360 never credits a wallet.
+ *   member was offered. Samp360 DIY never credits a wallet.
  */
 @Injectable()
 export class FieldworkService {
@@ -258,8 +259,8 @@ export class FieldworkService {
   }
 
   /**
-   * SampTrek's vendor S2S callback: GET to the template Supply360 gave it, signed over the full URL. A bad
-   * signature is a 401 and counted on the connection. A valid one for someone Supply360 never invited is
+   * SampTrek's vendor S2S callback: GET to the template Samp360 DIY gave it, signed over the full URL. A bad
+   * signature is a 401 and counted on the connection. A valid one for someone Samp360 DIY never invited is
    * acknowledged and ignored, so SampTrek stops retrying it.
    */
   async callback(
@@ -340,7 +341,7 @@ export class FieldworkService {
   // ───────────────────────────── reconciliation ─────────────────────────────
 
   /**
-   * Pulls Supply360's sessions for a project from SampTrek's sessions API, the source of record, records what
+   * Pulls Samp360 DIY's sessions for a project from SampTrek's sessions API, the source of record, records what
    * was missing, and stores what differed. Safe to run any number of times: every event has a stable dedupe key.
    */
   async reconcile(tenantId: string, projectId: string, actor: Actor) {
@@ -890,6 +891,35 @@ export class FieldworkService {
   }
 
   /** Every project with fieldwork, for the live overview. */
+  async trend(ctx: RequestContext, days = 14): Promise<{ timezone: string; days: TrendDay[] }> {
+    return withTenant(this.db, ctx.tenantId, async (tx) => {
+      const [cfg] = await tx.select({ value: settings.value }).from(settings).where(eq(settings.key, 'tenant')).limit(1);
+      const timezone = (cfg?.value as { timezone?: string } | undefined)?.timezone ?? 'UTC';
+      const { rows } = await tx.execute<{ day: string; invited: number; started: number; completes: number }>(sql`
+        with d as (
+          select generate_series(0, ${days}::int - 1) as back
+        ), span as (
+          select (now() at time zone ${timezone})::date - back as day from d
+        ), since as (
+          select ((select min(day) from span)::timestamp at time zone ${timezone}) as at
+        ), e as (
+          select (sent_at at time zone ${timezone})::date as day, 'i' as k from invitations, since where sent_at >= since.at
+          union all
+          select (started_at at time zone ${timezone})::date, 's' from invitations, since where started_at >= since.at
+          union all
+          select (outcome_at at time zone ${timezone})::date, 'c' from invitations, since
+            where outcome = 'complete' and outcome_at >= since.at
+        )
+        select to_char(span.day, 'YYYY-MM-DD') as day,
+          count(*) filter (where e.k = 'i')::int as invited,
+          count(*) filter (where e.k = 's')::int as started,
+          count(*) filter (where e.k = 'c')::int as completes
+        from span left join e on e.day = span.day
+        group by span.day order by span.day`);
+      return { timezone, days: rows };
+    });
+  }
+
   async live(ctx: RequestContext) {
     return withTenant(this.db, ctx.tenantId, async (tx) => {
       const rows = await tx

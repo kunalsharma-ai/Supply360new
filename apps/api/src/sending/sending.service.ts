@@ -93,7 +93,7 @@ export class SendingService {
         name: c.name,
         isMarketCell: c.sourceCellId === MARKET_CELL,
         group: c.groupName,
-        // Before Launch or an order sets a target, the cell's share of Supply360's target in the country.
+        // Before Launch or an order sets a target, the cell's share of Samp360 DIY's target in the country.
         target: c.allocationTarget ? prog.target : c.allocation,
         completes: c.allocationTarget ? prog.completes : await this.cellCompletes(tx, p, c, now),
         sent: prog.sent,
@@ -228,7 +228,7 @@ export class SendingService {
     if (w.policy.mode !== 'manual')
       throw problem.conflict(
         'not_manual',
-        'Supply360 makes the batches of this project; change the plan to send yourself',
+        'Samp360 DIY makes the batches of this project; change the plan to send yourself',
       );
     this.check(w);
     return this.send(ctx, id, w.plan, await this.hold(ctx, id, w.plan, body.raiseLimits));

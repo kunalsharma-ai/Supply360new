@@ -95,7 +95,7 @@ export const REASON_TEXT: Record<string, string> = {
   cell_closed: 'The quota cell is closed',
   deadline_passed: 'The field end date has passed',
   cell_target_reached: 'The quota cell has all the completes it needs',
-  market_target_reached: "Supply360's target in this market is reached",
+  market_target_reached: "Samp360 DIY's target in this market is reached",
   no_people_held: 'Nobody held for this cell is left to invite',
   delivery_unavailable: 'MADP could not deliver (its sending is off or not set up); nothing more was sent',
   policy_missing: 'The project has no execution policy',
@@ -280,7 +280,7 @@ export class ExecutionService {
     let target = cell.allocationTarget ?? null;
     let done = c?.completes ?? 0;
     if (!target) {
-      // No cell cap: the market's Supply360 target is what counts.
+      // No cell cap: the market's Samp360 DIY target is what counts.
       const [m] = await tx
         .select()
         .from(projectMarkets)
@@ -350,7 +350,7 @@ export class ExecutionService {
     return n;
   }
 
-  /** Supply360 completes (one per invitation, from verified outcomes) matching a condition. */
+  /** Samp360 DIY completes (one per invitation, from verified outcomes) matching a condition. */
   private async completes(tx: Tx, where: SQL): Promise<number> {
     const [{ n } = { n: 0 }] = await tx
       .select({ n: count() })

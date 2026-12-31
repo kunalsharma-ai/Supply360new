@@ -286,7 +286,7 @@ export class IntelligenceService {
   }
 
   /**
-   * Module 10: how panels, countries and quota segments have performed, from Supply360's own invitations. Every rate
+   * Module 10: how panels, countries and quota segments have performed, from Samp360 DIY's own invitations. Every rate
    * carries its denominator; groups under the minimum sample are shown but marked, never ranked.
    */
   async audience(ctx: RequestContext, days: number) {
@@ -412,7 +412,7 @@ export function notice(
       kind: 'target_achieved',
       severity: 'info',
       title: `${supplyCode(p.projectCode)} reached its target`,
-      body: `${p.name} has all the completes Supply360 was asked for. Sending stops by itself.`,
+      body: `${p.name} has all the completes Samp360 DIY was asked for. Sending stops by itself.`,
     };
   if (f.risk === 'off_track' || (f.risk === 'at_risk' && before !== 'off_track'))
     return {

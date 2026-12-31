@@ -199,7 +199,7 @@ function ModeCard({
   );
 }
 
-/** The batches exactly as planned at SampTrek: released or not, and whether Supply360 has put them on the project. */
+/** The batches exactly as planned at SampTrek: released or not, and whether Samp360 DIY has put them on the project. */
 function Batches({ r }: { r: SampleRequest }) {
   const label = (w: Wave) =>
     r.launchType === 'soft'
@@ -523,7 +523,7 @@ export function SampleRequestsView() {
     <div className="space-y-6">
       <PageHeader
         title="Sample requests"
-        description="Audiences ordered in SampTrek's Marketplace, over all projects. You don't need this page to run a project: its own page shows its request and the next step. Here you choose what Supply360 does by itself."
+        description="Audiences ordered in SampTrek's Marketplace, over all projects. You don't need this page to run a project: its own page shows its request and the next step. Here you choose what Samp360 DIY does by itself."
       />
       <div className="grid gap-4 md:grid-cols-3">
         <ModeCard

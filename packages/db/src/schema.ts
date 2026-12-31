@@ -58,6 +58,8 @@ export const users = pgTable(
     failedSignIns: integer('failed_sign_ins').notNull().default(0),
     lockedUntil: timestamp('locked_until', { withTimezone: true }),
     lastSignInAt: timestamp('last_sign_in_at', { withTimezone: true }),
+    /** How the app looks for this person (contracts: Look). Null follows the workspace. */
+    look: jsonb('look'),
     createdAt: createdAt(),
   },
   (t) => [uniqueIndex('users_tenant_email').on(t.tenantId, t.email), index('users_tenant').on(t.tenantId)],
@@ -1247,4 +1249,94 @@ export const surveyQuestions = pgTable(
     uniqueIndex('survey_questions_madp').on(t.tenantId, t.madpQuestionId),
     index('survey_questions_status').on(t.tenantId, t.status, t.askedAt.desc()),
   ],
+);
+
+/** Someone asking for an account. It becomes a user only when an admin approves it. */
+export const accessRequests = pgTable(
+  'access_requests',
+  {
+    id: id(),
+    tenantId: tenantId(),
+    email: text('email').notNull(),
+    name: text('name').notNull(),
+    phone: text('phone'),
+    designation: text('designation'),
+    country: text('country'),
+    note: text('note'),
+    /** Argon2id. Removed when the request is decided. */
+    passwordHash: text('password_hash'),
+    /** SHA-256 of the token mailed to the address, where the workspace sends mail. */
+    verifyHash: text('verify_hash'),
+    emailVerifiedAt: timestamp('email_verified_at', { withTimezone: true }),
+    /** pending | approved | declined */
+    status: text('status').notNull().default('pending'),
+    decidedBy: uuid('decided_by'),
+    decidedAt: timestamp('decided_at', { withTimezone: true }),
+    reason: text('reason'),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex('access_requests_pending')
+      .on(t.tenantId, t.email)
+      .where(sql`status = 'pending'`),
+    index('access_requests_status').on(t.tenantId, t.status, t.createdAt.desc()),
+  ],
+);
+
+/** One-time links to choose a new password. Only the hash of the token is kept. */
+export const passwordResets = pgTable(
+  'password_resets',
+  {
+    id: id(),
+    tenantId: tenantId(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    tokenHash: text('token_hash').notNull(),
+    /** The admin who made the link; null when the person asked by e-mail. */
+    createdBy: uuid('created_by'),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    usedAt: timestamp('used_at', { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex('password_resets_token').on(t.tenantId, t.tokenHash),
+    index('password_resets_user').on(t.tenantId, t.userId, t.createdAt.desc()),
+  ],
+);
+
+/** Questions from staff to the workspace's admins, with the conversation. */
+export const supportRequests = pgTable(
+  'support_requests',
+  {
+    id: id(),
+    tenantId: tenantId(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    topic: text('topic').notNull(),
+    subject: text('subject').notNull(),
+    page: text('page'),
+    /** open | answered | closed */
+    status: text('status').notNull().default('open'),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+    createdAt: createdAt(),
+  },
+  (t) => [index('support_requests_updated').on(t.tenantId, t.updatedAt.desc())],
+);
+export const supportMessages = pgTable(
+  'support_messages',
+  {
+    id: id(),
+    tenantId: tenantId(),
+    requestId: uuid('request_id')
+      .notNull()
+      .references(() => supportRequests.id, { onDelete: 'cascade' }),
+    authorId: uuid('author_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    body: text('body').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index('support_messages_request').on(t.tenantId, t.requestId, t.createdAt)],
 );

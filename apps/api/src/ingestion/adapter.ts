@@ -15,7 +15,7 @@ export interface ProjectSource {
   /** Quota cells per market; null when the project is not visible. */
   getQuotas(ref: string): Promise<StQuotas | null>;
   /**
-   * Respondent sessions of Supply360's own vendor link only (other vendors' sessions are dropped on arrival), with
+   * Respondent sessions of Samp360 DIY's own vendor link only (other vendors' sessions are dropped on arrival), with
    * final client approval. Null when the project is not visible.
    */
   getSessions(ref: string, vendorCode: string, since?: Date): Promise<SessionList | null>;

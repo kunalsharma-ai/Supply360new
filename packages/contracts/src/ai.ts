@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 /**
- * How Supply360's Copilot talks to a model. Most providers (free and paid) speak the OpenAI chat format, so
+ * How Samp360 DIY's Copilot talks to a model. Most providers (free and paid) speak the OpenAI chat format, so
  * `openai_compatible` plus a base URL covers them; Claude and Gemini use their own APIs.
  */
 export const PROVIDER_KINDS = ['anthropic', 'openai', 'gemini', 'openai_compatible'] as const;

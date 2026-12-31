@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { PasswordPolicy } from './auth.js';
+import { LookTheme } from './look.js';
 import { Role } from './roles.js';
 
 export const UserCreate = z.object({
@@ -51,7 +52,9 @@ export const TenantSettings = z.object({
   displayName: z.string().trim().min(2).max(120),
   timezone: z.string().min(1).max(64),
   locale: z.string().regex(/^[a-z]{2}(-[A-Z]{2})?$/),
-  defaultTheme: z.enum(['adventure', 'glass', 'midnight', 'arctic', 'violet', 'emerald']),
+  defaultTheme: LookTheme,
+  /** People may ask for an account on the sign-up page. An admin still approves each one. */
+  signups: z.boolean().default(true),
   /** New deployments start manual (spec §7). */
   defaultExecutionMode: z.literal('manual'),
 });

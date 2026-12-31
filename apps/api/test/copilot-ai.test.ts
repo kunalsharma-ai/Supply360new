@@ -107,7 +107,7 @@ describe('Copilot AI settings', () => {
 });
 
 describe('Copilot with an AI', () => {
-  it('understands a Hinglish question and answers in Hinglish from Supply360 data', async () => {
+  it('understands a Hinglish question and answers in Hinglish from Samp360 DIY data', async () => {
     calls.length = 0;
     const r = await ask('PRX10001 mein kitna quota bacha hai?');
     expect(r.intent).toBe('remaining_quota');

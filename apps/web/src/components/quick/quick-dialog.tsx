@@ -101,7 +101,7 @@ export function QuickDialog({
       title={launch ? `Launch ${projectName}` : 'Set up the audience for me'}
       description={
         launch
-          ? 'Supply360 has picked the people. Check them and launch. Nobody is contacted yet.'
+          ? 'Samp360 DIY has picked the people. Check them and launch. Nobody is contacted yet.'
           : 'Chooses the audience, sets the limit and holds people for every open quota. Nobody is contacted.'
       }
     >
@@ -131,7 +131,7 @@ export function QuickDialog({
                 <p id={`link-${cc}-help`} className={`mt-1 text-xs ${bad ? 'text-danger' : 'text-muted'}`}>
                   {bad
                     ? 'The link must start with https:// and contain [UID].'
-                    : 'Copy it from SampTrek: the project, Vendors & links, Supply360, live link. You paste it only once.'}
+                    : 'Copy it from SampTrek: the project, Vendors & links, Samp360 DIY, live link. You paste it only once.'}
                 </p>
               </div>
             );

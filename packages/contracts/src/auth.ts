@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { Look, LookTheme } from './look.js';
 import { Permission, Role } from './roles.js';
 
 export const LoginRequest = z.object({
@@ -12,7 +13,11 @@ export const LoginRequest = z.object({
 });
 export type LoginRequest = z.infer<typeof LoginRequest>;
 
-export const TotpCode = z.object({ code: z.string().regex(/^\d{6}$/) });
+export const TotpCode = z.object({
+  code: z.string().regex(/^\d{6}$/),
+  /** False: the browser forgets the session when it is closed. It never lasts longer than the server allows. */
+  remember: z.boolean().default(true),
+});
 export type TotpCode = z.infer<typeof TotpCode>;
 
 /** `mfa_setup`: enrol an authenticator. `mfa_challenge`: enter a code. `session`: signed in. */
@@ -28,6 +33,9 @@ export const Me = z.object({
   tenant: z.object({ id: z.string().uuid(), slug: z.string(), name: z.string() }),
   roles: z.array(Role),
   permissions: z.array(Permission),
+  /** Null until the person has chosen a look; the workspace's theme applies until then. */
+  look: Look.nullable(),
+  defaultTheme: LookTheme,
 });
 export type Me = z.infer<typeof Me>;
 

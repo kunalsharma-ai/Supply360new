@@ -34,7 +34,7 @@ function Tile({ on, label, look, onClick }: { on: boolean; label: string; look: 
       aria-pressed={on}
       onClick={onClick}
       className={cn(
-        'fun-wiggle relative flex items-center gap-2.5 rounded-xl border border-border bg-surface py-2 pr-3.5 pl-2 text-sm font-medium',
+        'relative flex items-center gap-2.5 rounded-xl border border-border bg-surface py-2 pr-3.5 pl-2 text-sm font-medium',
         on && 'bg-surface-2 outline-2 outline-accent',
       )}
     >

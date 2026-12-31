@@ -67,7 +67,7 @@ export class QuotasController {
     return c;
   }
 
-  /** Quota matrix: cells per Supply360 market with mapping, allocation, cap, what is held, and reservations. */
+  /** Quota matrix: cells per Samp360 DIY market with mapping, allocation, cap, what is held, and reservations. */
   @Get(':id/quotas')
   @RequirePermissions('projects.read')
   quotas(@Ctx() ctx: RequestContext, @Param('id', ParseUUIDPipe) id: string) {
@@ -117,7 +117,7 @@ export class QuotasController {
     });
   }
 
-  /** A person maps a SampTrek cell to MADP criteria. The market country is added by Supply360. */
+  /** A person maps a SampTrek cell to MADP criteria. The market country is added by Samp360 DIY. */
   @Put(':id/quotas/:cellId/mapping')
   @RequirePermissions('quotas.manage')
   map(
@@ -181,7 +181,7 @@ export class QuotasController {
     return { ...n, criteria };
   }
 
-  /** Allocation: Supply360 completes per cell and the cap on people held per cell. */
+  /** Allocation: Samp360 DIY completes per cell and the cap on people held per cell. */
   @Put(':id/allocation')
   @RequirePermissions('allocation.manage')
   allocation(

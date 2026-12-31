@@ -643,7 +643,7 @@ export class ReportsService {
           .orderBy(desc(rewardEvents.createdAt))
           .limit(MAX_ROWS);
         return {
-          notice: 'Client decisions handed to MADP; the panel adds the points. Supply360 never credits a wallet.',
+          notice: 'Client decisions handed to MADP; the panel adds the points. Samp360 DIY never credits a wallet.',
           columns: [
             'event_id',
             'project',

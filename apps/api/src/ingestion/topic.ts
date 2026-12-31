@@ -1,5 +1,5 @@
 /**
- * The name of a project in Supply360. SampTrek's own project name often carries the client, a wave or a code, so it
+ * The name of a project in Samp360 DIY. SampTrek's own project name often carries the client, a wave or a code, so it
  * is never shown: the project gets a topic, and members get a friendly survey name made from the same topic.
  *
  * Fixed rules, no model: every name below was written here, so nothing out of SampTrek's text can slip through. When

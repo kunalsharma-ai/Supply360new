@@ -25,6 +25,7 @@ import { DB } from '../db/db.module.js';
 import { localParts } from '../execution/policy.js';
 import { incidence } from '../fieldwork/outcomes.js';
 import { liveTransport, type AlertTransport, type Mail } from './transport.js';
+import { mailFrame } from './mail-frame.js';
 
 type Settings = typeof alertSettings.$inferSelect;
 type Note = typeof notifications.$inferSelect;
@@ -46,7 +47,7 @@ export function categoryOf(kind: string): AlertCategory {
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 /**
- * Alerts (spec: keep people informed without watching screens). Supply360 already writes in-app notifications when
+ * Alerts (spec: keep people informed without watching screens). Samp360 DIY already writes in-app notifications when
  * delivery risk changes, automation escalates or the emergency stop is used. This service adds two more conditions
  * (a quota cell filling, IR far below what SampTrek expects) and sends the chosen notifications by email and to a
  * chat webhook, plus a morning digest. It only reads project data and never sends invitations.
@@ -310,9 +311,12 @@ export class AlertsService {
   private alertMail(n: Note): Mail {
     const link = n.link ? `${this.baseUrl}${n.link}` : this.baseUrl;
     return {
-      subject: `[Supply360] ${n.title}`,
+      subject: `[Samp360 DIY] ${n.title}`,
       text: `${n.body}\n\nOpen: ${link}`,
-      html: `<p style="font:15px/1.5 system-ui,sans-serif"><strong>${esc(n.title)}</strong><br>${esc(n.body)}</p><p><a href="${esc(link)}">Open in Supply360</a></p>`,
+      html: mailFrame(
+        this.baseUrl,
+        `<p style="font:15px/1.5 system-ui,sans-serif"><strong>${esc(n.title)}</strong><br>${esc(n.body)}</p><p><a href="${esc(link)}">Open in Samp360 DIY</a></p>`,
+      ),
     };
   }
 
@@ -440,17 +444,19 @@ export class AlertsService {
         (open.length
           ? `\n\nNeeds attention (last 24 h):\n${open.map((n) => `• ${n.title}`).join('\n')}`
           : '\n\nNothing needs attention.') +
-        `\n\nOpen Supply360: ${this.baseUrl}`;
+        `\n\nOpen Samp360 DIY: ${this.baseUrl}`;
       return {
-        subject: `[Supply360] Daily digest, ${day}: ${ps.length} live project${ps.length === 1 ? '' : 's'}, ${open.length} alert${open.length === 1 ? '' : 's'}`,
+        subject: `[Samp360 DIY] Daily digest, ${day}: ${ps.length} live project${ps.length === 1 ? '' : 's'}, ${open.length} alert${open.length === 1 ? '' : 's'}`,
         text,
-        html:
-          `<div style="font:15px/1.5 system-ui,sans-serif"><h2 style="margin:0 0 8px">Supply360 daily digest</h2>` +
-          (html.length ? `<ul>${html.join('')}</ul>` : '<p>No live projects today.</p>') +
-          (open.length
-            ? `<h3>Needs attention</h3><ul>${open.map((n) => `<li>${esc(n.title)}</li>`).join('')}</ul>`
-            : '<p>Nothing needs attention.</p>') +
-          `<p><a href="${esc(this.baseUrl)}">Open Supply360</a></p></div>`,
+        html: mailFrame(
+          this.baseUrl,
+          `<h2 style="margin:0 0 8px">Daily digest</h2>` +
+            (html.length ? `<ul>${html.join('')}</ul>` : '<p>No live projects today.</p>') +
+            (open.length
+              ? `<h3>Needs attention</h3><ul>${open.map((n) => `<li>${esc(n.title)}</li>`).join('')}</ul>`
+              : '<p>Nothing needs attention.</p>') +
+            `<p><a href="${esc(this.baseUrl)}">Open Samp360 DIY</a></p>`,
+        ),
       };
     });
   }
@@ -489,6 +495,21 @@ export class AlertsService {
     return error;
   }
 
+  /** Whether this workspace can send mail at all (the mail server under Settings > Alerts). */
+  canMail(tenantId: string) {
+    return withTenant(this.db, tenantId, async (tx) => {
+      const s = await this.settingsOf(tx);
+      return !!(s?.emailEnabled && s.smtpHost && s.fromAddress);
+    });
+  }
+
+  /** One mail about an account to one person, through the same mail server. The list of sends keeps no link. */
+  async mailTo(tenantId: string, to: string, mail: Mail) {
+    const s = await withTenant(this.db, tenantId, (tx) => this.settingsOf(tx));
+    if (!s?.emailEnabled || !s.smtpHost || !s.fromAddress) return 'off';
+    return this.record(tenantId, { ...s, recipients: [to] }, 'email', 'account', mail);
+  }
+
   /** Sends a test message (or today's digest) now through one channel, so a person sees the setup works. */
   async test(ctx: RequestContext, what: 'email' | 'webhook' | 'digest') {
     const s = await withTenant(this.db, ctx.tenantId, (tx) => this.settingsOf(tx));
@@ -505,9 +526,12 @@ export class AlertsService {
       what === 'digest'
         ? await this.digest(ctx.tenantId, new Date())
         : {
-            subject: '[Supply360] Test alert',
-            text: `${ctx.name} sent this test from Supply360 Alerts. Real alerts look like this, with a link to the project.`,
-            html: `<p style="font:15px/1.5 system-ui,sans-serif">${esc(ctx.name)} sent this test from Supply360 Alerts. Real alerts look like this, with a link to the project.</p>`,
+            subject: '[Samp360 DIY] Test alert',
+            text: `${ctx.name} sent this test from Samp360 DIY Alerts. Real alerts look like this, with a link to the project.`,
+            html: mailFrame(
+              this.baseUrl,
+              `<p style="font:15px/1.5 system-ui,sans-serif">${esc(ctx.name)} sent this test from Samp360 DIY Alerts. Real alerts look like this, with a link to the project.</p>`,
+            ),
           };
     const results = [];
     for (const c of ch)

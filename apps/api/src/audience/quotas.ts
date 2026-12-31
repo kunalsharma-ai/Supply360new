@@ -19,7 +19,7 @@ type MarketRow = typeof projectMarkets.$inferSelect;
 const hashOf = (v: unknown) => createHash('sha256').update(stableJson(v)).digest('hex');
 
 /**
- * Brings a project's quota cells in line with SampTrek, inside the ingestion transaction. Only Supply360's own
+ * Brings a project's quota cells in line with SampTrek, inside the ingestion transaction. Only Samp360 DIY's own
  * vendor markets get cells. A market without cells at the source gets one whole-market cell. When a cell's
  * conditions change at the source, its MADP mapping is cleared: a person has to look at it again.
  */
@@ -136,8 +136,8 @@ export function split(total: number, weights: number[]): number[] {
 }
 
 /**
- * Supply360 completes per cell. Cells in the same SampTrek group are alternatives that add up to the market, so
- * Supply360's market target is split within each group; cells in different groups overlap by design.
+ * Samp360 DIY completes per cell. Cells in the same SampTrek group are alternatives that add up to the market, so
+ * Samp360 DIY's market target is split within each group; cells in different groups overlap by design.
  */
 export function allocate(
   mode: AllocationMode,

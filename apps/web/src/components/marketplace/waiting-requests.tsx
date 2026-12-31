@@ -4,7 +4,7 @@ import { useSampleRequests, type SampleRequest } from './sample-requests-view';
 
 const WHAT: Partial<Record<SampleRequest['state'], string>> = {
   waiting_project: 'Its project has not arrived from SampTrek yet',
-  needs_vendor: 'Add Supply360 as a vendor in SampTrek',
+  needs_vendor: 'Add Samp360 DIY as a vendor in SampTrek',
   needs_matching: 'Say who its people are in MADP',
 };
 

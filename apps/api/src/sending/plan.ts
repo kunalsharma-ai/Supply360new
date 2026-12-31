@@ -58,7 +58,7 @@ export function planCells(cells: PlanInput[], days: number, maxBatch = MAX_BATCH
   return needs(cells).map((need, i) => {
     const c = cells[i]!;
     const next = Math.min(maxBatch, Math.ceil(need / days));
-    // Supply360 sends the later batches by itself in the other two ways, so everyone needed is held at the start.
+    // Samp360 DIY sends the later batches by itself in the other two ways, so everyone needed is held at the start.
     const toHold = Math.max(0, (holdAll ? need : next) - c.ready);
     return {
       id: c.id,

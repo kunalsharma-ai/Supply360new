@@ -5,6 +5,7 @@ import { ArrowLeft } from 'lucide-react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import type { ReactNode } from 'react';
+import { PageHeader } from '@/components/page-header';
 import { StatusPill } from '@/components/projects/parts';
 import { TopicTile } from '@/components/projects/topic-tile';
 import { useCan } from '@/components/session';
@@ -45,21 +46,21 @@ export default function ProjectLayout({ children }: { children: ReactNode }) {
       >
         <ArrowLeft className="size-4" /> All projects
       </Link>
-      <div className="mb-5 flex items-center gap-4">
-        <TopicTile name={d.name} className="size-14 rounded-2xl [&_svg]:size-7" />
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-            <h1 className="text-2xl font-extrabold tracking-tight break-words md:text-3xl">{d.name}</h1>
-            <StatusPill p={d} />
-            {d.sourceMode === 'fixture' && <Badge tone="demo">Demo data</Badge>}
-          </div>
-          <p className="mt-1 text-sm text-muted">
+      <PageHeader
+        title={d.name}
+        lead={<TopicTile name={d.name} className="size-16 rounded-2xl ring-2 ring-white/60 [&_svg]:size-8" />}
+        description={
+          <>
+            <span className="mb-2 flex flex-wrap items-center gap-2">
+              <StatusPill p={d} />
+              {d.sourceMode === 'fixture' && <Badge tone="demo">Demo data</Badge>}
+            </span>
             <span className="font-mono">{supplyCode(d.projectCode)}</span> · {WHERE[d.sourceStatus] ?? d.sourceStatus}{' '}
             {sourceName(d)}
             {d.lifecycle === 'live' && !d.dispatchAllowed && ' · Sending is stopped'}
-          </p>
-        </div>
-      </div>
+          </>
+        }
+      />
       <LinkTabs
         label="This project"
         tabs={[

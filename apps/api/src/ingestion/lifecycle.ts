@@ -8,7 +8,7 @@ import {
 } from '@s360/contracts';
 
 /**
- * Supply360's project lifecycle. Two rules keep it safe:
+ * Samp360 DIY's project lifecycle. Two rules keep it safe:
  *   1. The source always wins. HOLD at SampTrek forces `source_hold`; CLOSED or INVOICED forces `closed`.
  *      When the source goes back to LIVE, the project returns to `paused`, never straight to `live`: a person resumes.
  *   2. Nothing dispatches unless the project is `live` here AND LIVE at the source (dispatchAllowed).
@@ -32,7 +32,7 @@ export function memberState(p: { lifecycle: Lifecycle; sourceStatus: string }): 
   return dispatchAllowed(p) ? 'open' : 'hold';
 }
 
-/** Per market: the project may dispatch, the market is LIVE and Supply360's own vendor link is ACTIVE. */
+/** Per market: the project may dispatch, the market is LIVE and Samp360 DIY's own vendor link is ACTIVE. */
 export function marketDispatchAllowed(
   p: { lifecycle: Lifecycle; sourceStatus: string },
   m: { sourceStatus: string; vendorLinkStatus: string | null; entryUrl: string | null },

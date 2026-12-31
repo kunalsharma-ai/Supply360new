@@ -34,7 +34,7 @@ export const fieldEnd = (p: { fieldEndAt: Date | null; ignoredChecks: string[] }
   p.ignoredChecks.includes('field_dates') ? null : p.fieldEndAt;
 
 /**
- * Launch validation (spec §4). Only markets where Supply360 has its own vendor link count: the others belong to
+ * Launch validation (spec §4). Only markets where Samp360 DIY has its own vendor link count: the others belong to
  * other vendors. `audience` is the quota mapping and reservation checks (audience/quotas.ts audienceChecks).
  */
 export function launchChecks(p: P, markets: M[], audience: LaunchCheck[], now = new Date()): LaunchCheck[] {
@@ -59,11 +59,11 @@ export function launchChecks(p: P, markets: M[], audience: LaunchCheck[], now = 
     },
     {
       key: 'vendor_link',
-      label: 'Supply360 is a vendor in at least one market',
+      label: 'Samp360 DIY is a vendor in at least one market',
       ok: mine.length > 0,
-      ...(mine.length ? {} : { detail: `Ask the ${from} project manager to add Supply360 as a vendor` }),
+      ...(mine.length ? {} : { detail: `Ask the ${from} project manager to add Samp360 DIY as a vendor` }),
     },
-    per('vendor_link_active', "Supply360's vendor link is ACTIVE", (m) => m.vendorLinkStatus === 'ACTIVE'),
+    per('vendor_link_active', "Samp360 DIY's vendor link is ACTIVE", (m) => m.vendorLinkStatus === 'ACTIVE'),
     per('target', 'Target completes are set', (m) => (m.vendorTarget ?? m.targetCompletes) > 0),
     // SampCode has no expected length or incidence. Both are measured here once people take the survey.
     ...(sampCode
@@ -88,7 +88,7 @@ const sampCodeLink = (c: LaunchCheck): LaunchCheck =>
   c.detail
     ? {
         ...c,
-        detail: `${c.detail}. In SampCode, open the vendor Supply360 and turn off signed entry links and dynamic redirects; the survey link must be https`,
+        detail: `${c.detail}. In SampCode, open the vendor that stands for Samp360 DIY and turn off signed entry links and dynamic redirects; the survey link must be https`,
       }
     : c;
 

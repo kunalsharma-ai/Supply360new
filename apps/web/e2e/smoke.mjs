@@ -19,12 +19,16 @@ const check = (name, ok, detail = '') => {
   console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`);
 };
 
-const browser = await chromium.launch(
-  process.env.PW_CHROMIUM_PATH ? { executablePath: process.env.PW_CHROMIUM_PATH } : {},
-);
+const executablePath = process.env.PW_CHROMIUM_PATH;
+const browser = await chromium.launch({ executablePath });
 const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: SHOTS ? 2 : 1 });
 const page = await ctx.newPage();
 const consoleErrors = [];
+const waiting = new Set();
+page.on('request', (r) => waiting.add(r));
+for (const e of ['requestfinished', 'requestfailed']) page.on(e, (r) => waiting.delete(r));
+page.on('requestfailed', (r) => console.log(`${r.failure()?.errorText} ${r.url()}`));
+page.on('crash', () => console.log('The page crashed'));
 page.on('console', (m) => m.type() === 'error' && consoleErrors.push(m.text()));
 // The console only says "500"; the address tells which call it was.
 page.on('response', (r) => r.status() >= 500 && console.log(`${r.status()} ${r.request().method()} ${r.url()}`));
@@ -35,7 +39,8 @@ async function axe(label) {
     Promise.all(
       document
         .getAnimations()
-        .filter((a) => a.effect?.getComputedTiming().iterations !== Infinity)
+        // Pictures that float on for some seconds change nothing that is measured.
+        .filter((a) => a.effect?.getComputedTiming().endTime <= 2500)
         .map((a) => a.finished.catch(() => {})),
     ),
   );
@@ -63,6 +68,12 @@ const shot = (name) => SHOTS && page.screenshot({ path: `${SHOTS}/${name}.png` }
 process.on('uncaughtException', async (e) => {
   console.error(e);
   console.error('Console errors:', consoleErrors.slice(-5));
+  console.error('Still waiting for:', [...waiting].map((r) => r.url()).slice(0, 10));
+  const text = page.evaluate(() => document.body.innerText.slice(0, 1500));
+  console.error(
+    'On the page:',
+    await Promise.race([text, new Promise((r) => setTimeout(r, 5000, 'no answer'))]).catch((x) => x.message),
+  );
   await page.screenshot({ path: `${SHOTS ?? '.'}/failure.png` }).catch(() => {});
   process.exit(1);
 });
@@ -80,18 +91,28 @@ check(
 );
 await axe('sign-in');
 await shot('01-login');
+await page.click('button[type=submit]');
+check('empty fields are named', (await page.getByText(/^Enter your (workspace|e-mail|password)$/).count()) === 3);
+const mood = () => page.locator('.auth-card').getAttribute('data-mood');
 
 // 2. Wrong password is refused with a message
 await page.fill('#tenant', 'demo');
 await page.fill('#email', 'tenant_admin@demo.example.invalid');
 await page.fill('#password', 'wrong-password-000');
 await page.click('button[type=submit]');
-check('wrong password shows an error', await page.getByRole('alert').isVisible());
+await page.getByText('Workspace, e-mail or password is wrong').waitFor();
+check(
+  'wrong password turns the card red and does not say which part was wrong',
+  (await mood()) === 'bad' && (await page.locator('input[aria-invalid=true]').count()) === 3,
+);
+await axe('sign-in refused');
+await shot('01b-login-refused');
 
 // 3. Correct password → MFA enrol (first time) or challenge
 await page.fill('#password', PASSWORD);
 await page.click('button[type=submit]');
 await page.waitForSelector('#code');
+check('the right password turns the card green', (await mood()) === 'good');
 const secretText = await page
   .locator('code.font-mono')
   .first()
@@ -105,6 +126,15 @@ await page.fill('#code', new TOTP({ secret: Secret.fromBase32(secret), period: 3
 await page.click('button[type=submit]');
 await page.waitForURL(`${BASE}/users`);
 check('MFA completes and returns to the page asked for', page.url().endsWith('/users'));
+await page.getByRole('dialog', { name: /^Welcome/ }).waitFor();
+check(
+  'the page behind the welcome film is already loaded',
+  (await page.locator('tbody tr').first().waitFor({ state: 'attached' }), true),
+);
+await shot('02b-welcome');
+await page.getByRole('button', { name: 'Skip intro' }).click();
+await page.getByRole('dialog', { name: /^Welcome/ }).waitFor({ state: 'detached' });
+check('Skip intro ends the film', true);
 await page.getByRole('heading', { name: 'People and roles' }).waitFor();
 await page.locator('tbody tr').first().waitFor();
 check('users page lists the DEMO accounts', (await page.locator('tbody tr').count()) >= 11);
@@ -129,10 +159,11 @@ check(
   (await guide.getByText('Demo data only').count()) === 2 && (await guide.getByText('1 of 4 done').isVisible()),
 );
 check(
-  'Bright is the default theme',
-  (await page.evaluate(() => document.documentElement.dataset.theme)) === 'adventure',
+  'Ocean Blue is the default theme',
+  (await page.evaluate(() => document.documentElement.dataset.theme)) === 'ocean',
 );
-await page.getByRole('button', { name: 'How it works' }).click();
+await page.getByRole('button', { name: 'Help and support' }).click();
+await page.getByRole('menuitem', { name: 'How it works' }).click();
 check(
   'the four steps are explained on every page',
   (await page.getByRole('dialog').getByRole('listitem').count()) === 4,
@@ -170,7 +201,7 @@ check('a new person can be added from the UI', true);
 // 7. Settings, security, planned module, roles tab
 await page.goto(`${BASE}/settings`);
 await page.getByLabel('Display name').waitFor();
-const menuItems = page.getByRole('complementary', { name: 'Main navigation' }).getByRole('link');
+const menuItems = page.getByRole('complementary', { name: 'Main navigation' }).getByTestId('menu-entry');
 check('the menu has seven entries', (await menuItems.count()) === 7, (await menuItems.allInnerTexts()).join(', '));
 check(
   'Settings leads to every setup page, SampCode included',
@@ -185,6 +216,11 @@ check(
   'motion toggle turns effects off',
   (await page.evaluate(() => document.documentElement.dataset.motion)) === 'off',
 );
+await page.getByRole('button', { name: 'Play it' }).click();
+await page.getByRole('dialog', { name: /^Welcome/ }).waitFor();
+await axe('welcome film');
+await page.keyboard.press('Escape');
+await page.getByRole('dialog', { name: /^Welcome/ }).waitFor({ state: 'detached' });
 await page.getByRole('switch', { name: 'Motion effects' }).click();
 await axe('settings');
 await shot('06-settings');
@@ -718,7 +754,7 @@ await page.getByRole('button', { name: 'Send signed webhook' }).click();
 await page.getByText('Signed webhook delivered').waitFor();
 await openProject('PRX10001-S360');
 await page.getByRole('heading', { name: 'On hold at SampTrek' }).waitFor();
-check('a signed HOLD from SampTrek stops dispatch', await page.getByText('Supply360 has stopped it').isVisible());
+check('a signed HOLD from SampTrek stops dispatch', await page.getByText('Samp360 DIY has stopped it').isVisible());
 await shot('14-project-source-hold');
 
 await page.goto(`${BASE}/developers`);
@@ -950,21 +986,228 @@ check(
 );
 await done.close();
 
-// 8. Themes
-for (const [i, t] of ['arctic', 'violet', 'emerald', 'midnight', 'glass', 'adventure'].entries()) {
-  await page.evaluate((id) => localStorage.setItem('s360-theme', id), t);
-  await page.goto(`${BASE}/`);
-  await page.getByRole('heading', { name: 'Connections' }).waitFor();
-  check(`theme ${t} applies`, (await page.evaluate(() => document.documentElement.dataset.theme)) === t);
-  if (t !== 'glass') await axe(`command centre (${t})`);
-  await shot(`09-theme-${i + 1}-${t}`);
+// 8. Colours and style: chosen in the panel, kept for the person, and every theme readable in light and dark
+await page.goto(`${BASE}/`);
+await page.getByRole('button', { name: 'Colours and style' }).click();
+await page
+  .getByRole('radio', { name: /Sunset/ })
+  .or(page.getByRole('button', { name: /Sunset/ }))
+  .first()
+  .click();
+const themeNow = () => page.evaluate(() => document.documentElement.dataset.theme);
+check('a theme is only tried until it is applied', (await themeNow()) === 'ocean');
+await axe('colours and style');
+await shot('08-look');
+await page.getByRole('button', { name: 'Apply' }).click();
+await page.waitForFunction(() => document.documentElement.dataset.theme === 'sunset');
+await page.waitForLoadState('networkidle');
+await ctx.clearCookies({ name: 's360-look' });
+await page.reload();
+await page.getByRole('heading', { name: 'Connections' }).waitFor();
+await page.waitForFunction(() => document.documentElement.dataset.theme === 'sunset');
+check('the look is kept with the account, not only in this browser', true);
+const setLook = (theme, mode) =>
+  page.evaluate(
+    async (v) => {
+      const me = await (await fetch('/api/v1/auth/me')).json();
+      const r = await fetch('/api/v1/auth/me/look', {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json', 'x-s360-csrf': '1' },
+        body: JSON.stringify({ ...me.look, ...v }),
+      });
+      if (!r.ok) throw new Error(`look ${r.status}`);
+    },
+    { theme, mode },
+  );
+for (const t of ['aurora', 'emerald', 'royal', 'sunset', 'cyber', 'arctic', 'midnight', 'nature', 'cosmic', 'ocean'])
+  for (const mode of ['dark', 'light']) {
+    await setLook(t, mode);
+    await page.goto(`${BASE}/`);
+    await page.getByRole('heading', { name: 'Connections' }).waitFor();
+    await page.waitForFunction((v) => document.documentElement.dataset.theme === v, t);
+    await axe(`home (${t}, ${mode})`);
+    await shot(`09-theme-${t}-${mode}`);
+  }
+for (const [what, path] of [
+  ['a project', `/projects/${pid}`],
+  ['projects', '/projects'],
+  ['automation', `/automation?project=${pid}`],
+  ['reports', '/reports'],
+  ['settings', '/settings'],
+  ['find people', '/audience/finder'],
+]) {
+  await setLook('cosmic', 'dark');
+  await page.goto(`${BASE}${path}`);
+  await page.waitForLoadState('networkidle');
+  await axe(`${what} (dark)`);
 }
+await setLook('ocean', 'light');
+
+// 8b. Help, and a request to the admins
+await page.goto(`${BASE}/help`);
+await page.getByLabel('Search the answers and guides').fill('launch');
+await page.getByText('Does Launch send mails to people?').click();
+check('help finds an answer', await page.getByText('No. Launch chooses the audience').isVisible());
+await page.getByRole('button', { name: 'Clear the search' }).click();
+await axe('help');
+await shot('50-help');
+await page.getByRole('button', { name: /^Launch a project/ }).click();
+check('a guide shows its steps', (await page.getByRole('dialog').getByRole('listitem').count()) === 5);
+await axe('a guide');
+await page.keyboard.press('Escape');
+await fitsEverywhere('help');
+await page.getByRole('link', { name: 'Ask for support' }).click();
+await page.getByRole('button', { name: 'Ask for support' }).click();
+await page.fill('#s-subject', 'DEMO question');
+await page.fill('#s-message', 'DEMO: how do I change the quiet hours?');
+await page.getByRole('dialog').getByRole('button', { name: 'Send' }).click();
+await page.fill('#s-reply', 'DEMO: found it under Automation.');
+await page.getByRole('button', { name: 'Send', exact: true }).click();
+await page.getByRole('list', { name: 'Messages' }).getByText('DEMO: found it under Automation.').waitFor();
+await axe('support request');
+await shot('51-support');
+await page.getByRole('button', { name: 'Close the request' }).click();
+await page.getByRole('button', { name: 'Open it again' }).waitFor();
+check('a support request can be written, answered and closed', true);
+
+// 8b2. The logo in the browser tab, and the 3D models: a picture where there is no graphics chip or no motion wanted
+for (const u of ['/icon.svg', '/apple-icon.png', '/manifest.webmanifest', '/icons/192.png'])
+  check(
+    `${u} is served`,
+    (await page.request.get(BASE + u)).headers()['content-type']?.match(/image|manifest/) != null,
+  );
+// 3D drawn by the processor, in a browser of its own: the other checks run without it, as before.
+const browser3d = await chromium.launch({
+  executablePath,
+  args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
+});
+for (const [reducedMotion, wanted] of [
+  ['no-preference', 1],
+  ['reduce', 0],
+]) {
+  const c = await browser3d.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion });
+  // The test machine has no graphics chip, which the app would respect.
+  await c.addInitScript(() => {
+    const get = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (type, o) {
+      return get.call(this, type, o && { ...o, failIfMajorPerformanceCaveat: false });
+    };
+    const ext = WebGL2RenderingContext.prototype.getExtension;
+    WebGL2RenderingContext.prototype.getExtension = function (name) {
+      return name === 'WEBGL_debug_renderer_info' ? null : ext.call(this, name);
+    };
+  });
+  const p = await c.newPage();
+  const wrong = [];
+  p.on('pageerror', (e) => wrong.push(e.message));
+  await p.goto(`${BASE}/guide`);
+  await p.locator('[data-model=help] img').waitFor({ state: 'attached' });
+  if (wanted) await p.locator('[data-model=help] canvas').waitFor({ state: 'attached' });
+  else await p.waitForTimeout(1500);
+  const n = await p.locator('[data-model] canvas').count();
+  check(
+    wanted ? 'the 3D model moves on the page' : 'with reduced motion the still picture stays',
+    n === wanted && !wrong.length,
+    wrong.join(', '),
+  );
+  await c.close();
+}
+await browser3d.close();
+
+// 8c. Asking for an account, the approval, and a forgotten password
+const guestCtx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+const guest = await guestCtx.newPage();
+guest.on('console', (m) => m.type() === 'error' && consoleErrors.push(m.text()));
+const mail = `new-${stamp}@demo.example.invalid`;
+const guestAxe = async (label) => {
+  await guest.waitForTimeout(1200);
+  await guest.addScriptTag({ content: AXE });
+  const bad = await guest.evaluate(async () => {
+    // eslint-disable-next-line no-undef
+    const out = await axe.run(document, { runOnly: ['wcag2a', 'wcag2aa', 'wcag22aa'] });
+    return out.violations
+      .filter((v) => ['serious', 'critical'].includes(v.impact))
+      .map((v) => `${v.id}: ${v.nodes[0].target.join(' ')} ${v.nodes[0].failureSummary}`);
+  });
+  check(`axe: no serious or critical issues on ${label}`, bad.length === 0, bad.join(', '));
+};
+await guest.goto(`${BASE}/guide`);
+await guestAxe('public help');
+await guest.goto(`${BASE}/login`);
+await guest.getByRole('link', { name: 'Ask for one' }).click();
+await guest.getByRole('button', { name: 'Next' }).click();
+check('sign-up names what is missing', await guest.getByText('Enter your full name').isVisible());
+await guestAxe('sign-up');
+await guest.fill('#name', 'DEMO New Colleague');
+await guest.fill('#email', mail);
+await guest.getByRole('button', { name: 'Next' }).click();
+await guest.fill('#tenant', 'demo');
+await guest.getByRole('button', { name: 'Next' }).click();
+await guest.fill('#password', 'demo-colleague-password-1');
+await guest.fill('#again', 'demo-colleague-password-2');
+await guest.getByRole('checkbox').check();
+await guest.getByRole('button', { name: 'Send my request' }).click();
+check('two different passwords are refused', await guest.getByText('The two passwords are not the same').isVisible());
+await guest.fill('#again', 'demo-colleague-password-1');
+await guest.getByRole('button', { name: 'Send my request' }).click();
+await guest.getByRole('heading', { name: 'Your request is on its way' }).waitFor();
+if (SHOTS) await guest.screenshot({ path: `${SHOTS}/52-signup-sent.png` });
+const guestSignIn = async (password) => {
+  await guest.goto(`${BASE}/login`);
+  await guest.fill('#tenant', 'demo');
+  await guest.fill('#email', mail);
+  await guest.fill('#password', password);
+  await guest.click('button[type=submit]');
+};
+await guestSignIn('demo-colleague-password-1');
+await guest.getByText('Workspace, e-mail or password is wrong').waitFor();
+check('nobody gets in before an admin approves', true);
+await page.goto(`${BASE}/users?tab=requests`);
+const asked = page.getByRole('listitem').filter({ hasText: mail }).first();
+await asked.waitFor();
+check('an unconfirmed address is pointed out', await asked.getByText('The address is not confirmed').isVisible());
+await axe('account requests');
+await shot('53-requests');
+await asked.getByRole('button', { name: 'Approve' }).click();
+await page.getByRole('checkbox', { name: 'Quality Analyst' }).check();
+await page.getByRole('button', { name: 'Let them in' }).click();
+await asked.getByText('Approved').waitFor();
+await guestSignIn('demo-colleague-password-1');
+await guest.waitForSelector('#code');
+check('after the approval the new person can sign in', true);
+await guest.goto(`${BASE}/forgot`);
+await guest.fill('#tenant', 'demo');
+await guest.fill('#email', mail);
+await guest.getByRole('button', { name: 'Send me a link' }).click();
+await guest.getByRole('heading', { name: 'Thank you' }).waitFor();
+await page.goto(`${BASE}/users`);
+await page.getByRole('row').filter({ hasText: mail }).getByRole('button', { name: 'Password link' }).click();
+const link = await page.getByTestId('password-link').textContent();
+await page.keyboard.press('Escape');
+await guest.goto(`${BASE}/reset${link.slice(link.indexOf('#'))}`);
+await guest.fill('#password', 'demo-colleague-password-9');
+await guest.fill('#again', 'demo-colleague-password-9');
+await guestAxe('new password');
+await guest.getByRole('button', { name: 'Save the new password' }).click();
+await guest.getByRole('heading', { name: 'Your new password is set' }).waitFor();
+await guestSignIn('demo-colleague-password-9');
+await guest.waitForSelector('#code');
+check('a password link sets a new password', true);
+for (const w of [360, 768, 1024, 1280, 1920])
+  for (const path of ['/login', '/signup', '/forgot', '/guide']) {
+    await guest.setViewportSize({ width: w, height: 800 });
+    await guest.goto(`${BASE}${path}`);
+    const wide = await guest.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+    if (wide > 0) check(`${path} fits at ${w}`, false, `${wide} px too wide`);
+  }
+check('the pages before signing in fit every width', true);
+await guestCtx.close();
 
 // 9. Phone width
 await page.setViewportSize({ width: 390, height: 844 });
 await page.goto(`${BASE}/`);
 await page.getByRole('button', { name: 'Open navigation' }).click();
-await page.getByRole('dialog').getByRole('link', { name: 'Settings' }).click();
+await page.getByRole('dialog').getByRole('link', { name: 'Settings', exact: true }).click();
 await page.waitForURL(`${BASE}/settings`);
 await page.getByRole('link', { name: /People and roles/ }).click();
 await page.waitForURL(`${BASE}/users`);

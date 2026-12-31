@@ -140,7 +140,7 @@ export default function SampTrekPage() {
     <>
       <PageHeader
         title="SampTrek"
-        description="Where projects come from. Connect it once and new projects arrive by themselves. Supply360 only reads: it never changes SampTrek."
+        description="Where projects come from. Connect it once and new projects arrive by themselves. Samp360 DIY only reads: it never changes SampTrek."
         actions={
           canManage &&
           !!list.data?.items.length && (
@@ -258,7 +258,9 @@ export default function SampTrekPage() {
                     </div>
                   )}
                   <div>
-                    <p className="text-xs font-medium text-muted">Callback URL for the Supply360 vendor in SampTrek</p>
+                    <p className="text-xs font-medium text-muted">
+                      Callback URL for the Samp360 DIY vendor in SampTrek
+                    </p>
                     <div className="mt-1 flex items-center gap-2">
                       <code
                         className="min-w-0 flex-1 truncate rounded bg-surface-2 px-2 py-1 font-mono text-xs"
@@ -292,7 +294,7 @@ export default function SampTrekPage() {
                       <SecretForm
                         id={`cb-${c.id}`}
                         label="Vendor callback secret"
-                        hint="In SampTrek, open the Supply360 vendor, press Show secret next to Callback signing secret and copy it."
+                        hint="In SampTrek, open the Samp360 DIY vendor, press Show secret next to Callback signing secret and copy it."
                         pending={paste.isPending}
                         onSave={(secret) => paste.mutate({ id: c.id, which: 'callback', secret })}
                       />
@@ -383,7 +385,7 @@ export default function SampTrekPage() {
             ))}
           </fieldset>
           <div>
-            <Label htmlFor="vendorCode">Supply360's vendor code in SampTrek</Label>
+            <Label htmlFor="vendorCode">Samp360 DIY's vendor code in SampTrek</Label>
             <Input id="vendorCode" name="vendorCode" required pattern="[A-Za-z0-9_-]{2,40}" defaultValue="S360" />
           </div>
           {mode === 'live' && (

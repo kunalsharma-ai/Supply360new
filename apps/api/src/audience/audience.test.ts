@@ -7,7 +7,7 @@ import { LiveMadp } from './madp/live.js';
 import { AudienceError } from './madp/source.js';
 import { allocate, audienceChecks, split, suggestedCap, type CellState } from './quotas.js';
 
-/** MADP's own verifier (madp apps/api/src/supply360/signature.ts), copied so a drift in Supply360's signer fails here. */
+/** MADP's own verifier (madp apps/api/src/supply360/signature.ts), copied so a drift in Samp360 DIY's signer fails here. */
 function madpVerify(o: {
   secret: string;
   header?: string;
@@ -35,7 +35,7 @@ describe('FIXTURE MADP (gate: overlap is counted once)', () => {
     expect(c.uniquePeople).toBe(people.length);
     expect(c.panelMemberships).toBe(people.reduce((a, p) => a + p.memberships.length, 0));
     expect(c.panelMemberships).toBeGreaterThan(c.uniquePeople);
-    // Adding up the panel split would count people twice: that is why Supply360 only plans with uniquePeople.
+    // Adding up the panel split would count people twice: that is why Samp360 DIY only plans with uniquePeople.
     const summed = c.byPanel.reduce((a, b) => a + (b.value ?? 0), 0);
     expect(summed).toBeGreaterThan(c.uniquePeople);
     expect(c.dataMode).toBe('demo');

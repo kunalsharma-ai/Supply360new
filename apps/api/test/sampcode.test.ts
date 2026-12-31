@@ -58,7 +58,7 @@ let surveys: Survey[] = [];
 let up = true;
 const asked: string[] = [];
 
-/** The routes of SampCode's surveys.controller.ts that Supply360 reads. */
+/** The routes of SampCode's surveys.controller.ts that Samp360 DIY reads. */
 function answer(url: URL): unknown {
   const m = /^\/api\/surveys(?:\/([^/]+)\/(links|countries|quotas|responses))?$/.exec(url.pathname);
   if (!m) return null;
@@ -213,7 +213,7 @@ describe('the connection', () => {
 });
 
 describe('which surveys become projects', () => {
-  it('only those where Supply360 is a vendor; a survey sold through SampTrek is left to SampTrek', async () => {
+  it('only those where Samp360 DIY is a vendor; a survey sold through SampTrek is left to SampTrek', async () => {
     const r = await sync(true);
     expect(r).toMatchObject({ ok: true, seen: 3, created: 2 });
     expect(await codes()).toEqual(['SC-00BOTH03', 'SC-00OURS01']);
@@ -363,7 +363,7 @@ describe('outcomes', () => {
       startedAt: new Date(Date.now() - 600_000).toISOString(),
       completedAt: new Date().toISOString(),
       device: 'mobile',
-      vendor: { code: 's360', name: 'Supply360' },
+      vendor: { code: 's360', name: 'Samp360 DIY' },
     });
     surveys[0]!.responses = [
       row(0, 'COMPLETE', 'ACCEPTED'),

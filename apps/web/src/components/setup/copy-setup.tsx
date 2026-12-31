@@ -34,7 +34,7 @@ interface ProjectRow {
   name: string;
 }
 
-/** Copy another project's Supply360 setup, or a saved template, onto this project. Shows exactly what will change. */
+/** Copy another project's Samp360 DIY setup, or a saved template, onto this project. Shows exactly what will change. */
 export function CopySetupDialog({
   open,
   onOpenChange,

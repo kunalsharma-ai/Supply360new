@@ -22,13 +22,13 @@ const STEPS = [
     icon: Rocket,
     tint: 'from-orange-400 to-rose-500',
     title: 'Press Launch',
-    text: 'Supply360 picks the right people from the brief and shows you the count. You check it and launch. Nobody is contacted yet.',
+    text: 'Samp360 DIY picks the right people from the brief and shows you the count. You check it and launch. Nobody is contacted yet.',
   },
   {
     icon: Send,
     tint: 'from-emerald-400 to-teal-600',
     title: 'Send the invitations',
-    text: 'Say how many days you have and the points for members. Supply360 works out the batches. Then watch the completes come in.',
+    text: 'Say how many days you have and the points for members. Samp360 DIY works out the batches. Then watch the completes come in.',
   },
 ] as const;
 
@@ -39,7 +39,7 @@ export function HowItWorks({ open, onOpenChange }: { open: boolean; onOpenChange
       open={open}
       onOpenChange={onOpenChange}
       size="lg"
-      title="How Supply360 works"
+      title="How Samp360 DIY works"
       description="Four steps from a new project to finished answers."
     >
       <ol className="grid max-h-[62vh] gap-3 overflow-y-auto sm:grid-cols-2">

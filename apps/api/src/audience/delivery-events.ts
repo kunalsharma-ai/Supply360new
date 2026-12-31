@@ -72,7 +72,7 @@ export class DeliveryEventsService {
     private readonly audience: AudienceService,
   ) {}
 
-  /** Members' questions: kept once each, tied to the invitation (so the project and country) when Supply360 knows it. */
+  /** Members' questions: kept once each, tied to the invitation (so the project and country) when Samp360 DIY knows it. */
   private async questions(
     tx: Parameters<Parameters<Db['transaction']>[0]>[0],
     tenantId: string,
@@ -200,7 +200,7 @@ export class DeliveryEventsService {
   }
 }
 
-/** MADP → Supply360 delivery reports. Public route; the MADP signature is the authentication. */
+/** MADP → Samp360 DIY delivery reports. Public route; the MADP signature is the authentication. */
 @Controller('integrations/madp')
 export class DeliveryEventsController {
   constructor(private readonly svc: DeliveryEventsService) {}

@@ -21,7 +21,7 @@ const MAX_RESPONSES = 500;
 
 /**
  * LIVE mode: SampCode's studio API with an organization key (`zapx_`, viewer role is enough). Read-only by design:
- * Supply360 only ever sends GET. Not yet exercised against a real SampCode, because no key has been issued; the
+ * Samp360 DIY only ever sends GET. Not yet exercised against a real SampCode, because no key has been issued; the
  * tests run it against a local stub that serves SampCode's shapes.
  */
 export class LiveSampCode implements ProjectSource {
@@ -67,7 +67,7 @@ export class LiveSampCode implements ProjectSource {
 
   /**
    * One survey's row from the list. `GET /surveys/:id` would also answer, but it returns the survey's stored record
-   * with its access settings, which Supply360 has no business reading.
+   * with its access settings, which Samp360 DIY has no business reading.
    */
   private async survey(id: string): Promise<ScSurvey | null> {
     for (const archived of ['false', 'true']) {

@@ -23,7 +23,7 @@ export const sampCodeRedirectPath = (tenantSlug: string, slug: string) =>
 
 /**
  * Where SampTrek sends respondents at the end of a survey (its vendor redirect URLs, one per outcome status).
- * Records the arrival as unverified (the signed S2S callback confirms it in Phase 5) and always lands on Supply360's
+ * Records the arrival as unverified (the signed S2S callback confirms it in Phase 5) and always lands on Samp360 DIY's
  * own thank-you page: the destination never comes from the query string, so this cannot be an open redirect, and
  * an unknown tenant or project gives the same response, so it reveals nothing.
  */

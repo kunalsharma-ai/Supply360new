@@ -5,7 +5,7 @@ import { ENV, type Env } from '../config.js';
 import { FieldworkService } from './fieldwork.service.js';
 
 /**
- * SampTrek's vendor S2S callback (samptrek callbacks.service.ts): a GET to the URL template Supply360 gave it,
+ * SampTrek's vendor S2S callback (samptrek callbacks.service.ts): a GET to the URL template Samp360 DIY gave it,
  * with `X-Projexa-Timestamp`, `X-Projexa-Signature` (hex HMAC-SHA256 of `{ts}.{full URL}.` with the vendor
  * callback secret) and `X-Idempotency-Key`. SampTrek retries 5xx/408/429, so a bad signature is a permanent 401
  * and a duplicate is a 200.

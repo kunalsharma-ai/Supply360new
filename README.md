@@ -1,4 +1,8 @@
-# Supply360
+# Samp360 DIY
+
+The application people see is called **Samp360 DIY** (since 31 December 2026; before that Supply360). The repository,
+packages, containers, cookies, vendor code `S360` and the `-S360` ending of project codes keep their names, because other systems match on
+them.
 
 Human sample supply and fieldwork automation for the Sampledge ecosystem. Supply360 imports projects from SampTrek,
 finds and selects audiences through MADP (the source of truth for people, consent and rewards), runs invitations and
@@ -8,7 +12,7 @@ names, contact details, answers or health data: only opaque audience references,
 SampIntel AI (authorized synthetic survey QA) is a separate application in its own repository.
 
 > **Status: Phase 1 (foundations).** Tenants, sign-in with required two-step verification, eleven roles, row-level
-> tenant isolation, an append-only audit log, settings, notifications, the design system with four themes and the app
+> tenant isolation, an append-only audit log, settings, notifications, the design system and the app
 > shell. No source system is connected yet; modules from later phases open a status page instead of a mock.
 > Plan and traceability: [`docs/phase0/05-plan-and-traceability.md`](docs/phase0/05-plan-and-traceability.md).
 
@@ -42,7 +46,7 @@ from `S360_ADMIN_PASSWORD` in `.env`; to type one instead, leave that line out o
 `docker compose exec -it api node dist/scripts/create-tenant.js …`.
 
 Forgot a password, locked out, or lost the authenticator? Reset it from the server (asks for the new password, ends
-the user's sessions; `--reset-mfa` makes them enrol a new authenticator):
+the user's sessions; an admin can also do this from People and roles, except for the authenticator; `--reset-mfa` makes them enrol a new authenticator):
 
 ```bash
 docker compose exec -it api node dist/scripts/reset-password.js --tenant acme --email you@acme.example [--reset-mfa]
@@ -51,7 +55,7 @@ docker compose exec -it api node dist/scripts/reset-password.js --tenant acme --
 ## Tests
 
 ```bash
-pnpm test                 # unit: role matrix, sealing, theme contrast, module registry
+pnpm test                 # unit: role matrix, sealing, contrast of all ten themes, module registry, help links
 pnpm test:integration     # API against real Postgres; each run creates and drops its own database
 pnpm --filter @s360/web e2e   # browser test + axe accessibility on a running stack (E2E_PASSWORD=…)
 ```
@@ -63,7 +67,7 @@ directly in the database, plus MFA, lockout, session revocation, role escalation
 
 ```
 apps/api            NestJS 12 API (auth, users, audit, settings, notifications), OpenAPI at /api/v1/openapi.json
-apps/web            Next.js 16 App Router, Tailwind 4, Radix, cmdk; four themes; e2e/smoke.mjs
+apps/web            Next.js 16 App Router, Tailwind 4, Radix, cmdk; ten themes; e2e/smoke.mjs; art/ makes the 3D pictures
 packages/contracts  zod schemas: roles and permissions, auth, users, problem details (single source of API types)
 packages/db         Drizzle schema, SQL migrations (0001_rls.sql = row-level security), tenant-scoped transactions
 docs/phase0         Audit, integration capability matrix, ADRs, threat model, plan and module traceability
@@ -155,8 +159,17 @@ yet against a live one.
   Settings). A project's quotas, results, quality and rewards are tabs of its own page; the setup pages open from Settings.
   Old addresses such as `/quotas?project=` still lead to the right tab. See `MENU` and `under` in
   `apps/web/src/lib/modules.ts`; a page's older name (`also`) still finds it in the search.
-- **Look**: the default theme, Bright, keeps the id `adventure`. Its colours and the menu's own values are tokens in
-  `globals.css`. Home shows one list of what waits for a person (`useTodo`) and the set-up guide, which leaves once every step
+- **Look** (`LOOK_THEMES` in `packages/contracts/src/look.ts`, colours in `apps/web/src/lib/look.ts`): ten themes, each
+  light, dark or like the device, with own colours, cards, background and motion. Every person's choice is kept with
+  the account (`PUT /auth/me/look`). Each menu section has its own colours, banner and picture (`lib/sections.ts`).
+  `look.test.ts` checks the contrast of every combination. The welcome film after signing in lies over an app that is
+  already loading, can be skipped, and can be switched off per person.
+- **Accounts**: `/signup` makes a request, never an account; an admin approves it with roles under People and roles,
+  Requests (switch it off in Settings). `/forgot` mails a one-time link through the workspace's alert mail server; without
+  one the admins are told and make a link with "Password link". The answers never say whether an account exists.
+- **Help** (`/help`, and `/guide` before signing in): answers and guides in `apps/web/src/lib/help.ts`. Change them
+  together with the feature. Support requests go to whoever may change the settings.
+- **Home** shows one list of what waits for a person (`useTodo`) and the set-up guide, which leaves once every step
   is done; demo connections do not count as done.
 - **Find people and Saved audiences** (`/audience/*`; the old filter page is part of the finder): counts from MADP. Supply360 plans with `uniquePeople`, which
   counts a person in two panels once; memberships are shown beside it, never added up. Special-category (health)

@@ -63,7 +63,7 @@ export const dropoutOf = (i: {
  *   cell, quiet hours, daily maximum and MADP consent, and each person is reinvited at most MAX_REINVITES times,
  *   a day apart. People with a final outcome are never reinvited.
  *
- * Supply360 only ever handles MADP references: no names, emails or phone numbers.
+ * Samp360 DIY only ever handles MADP references: no names, emails or phone numbers.
  */
 @Injectable()
 export class RecontactService {

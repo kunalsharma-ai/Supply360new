@@ -73,7 +73,7 @@ export default function MadpPage() {
     <>
       <PageHeader
         title="MADP"
-        description="Where the people come from. Supply360 gets only codes: no names, e-mail addresses, answers or health data."
+        description="Where the people come from. Samp360 DIY gets only codes: no names, e-mail addresses, answers or health data."
         actions={
           canManage &&
           !!list.data?.items.length && (
@@ -92,9 +92,9 @@ export default function MadpPage() {
           <ConnectSteps
             title="Connect MADP in three steps"
             steps={[
-              'In MADP, make a service client for Supply360. It needs attributes.read, audience.counts, audience.match, reservations.write and invitations.send.',
+              'In MADP, make a service client for Samp360 DIY. It needs attributes.read, audience.counts, audience.match, reservations.write and invitations.send.',
               "Press Add connection, choose LIVE, and paste MADP's address, the client id and its secret.",
-              'Press Check on the new connection. When MADP answers, Supply360 can find people.',
+              'Press Check on the new connection. When MADP answers, Samp360 DIY can find people.',
             ]}
             action={
               canManage && (
@@ -133,7 +133,7 @@ export default function MadpPage() {
                       )}
                     </>
                   ) : (
-                    'DEMO population answering like MADP’s Supply360 API. Nobody in it is real.'
+                    'DEMO population answering like MADP’s Samp360 DIY API. Nobody in it is real.'
                   )
                 }
                 action={
@@ -187,14 +187,14 @@ export default function MadpPage() {
           <Card>
             <CardHeader
               title="What MADP does not offer yet"
-              description="Gaps found in MADP's Supply360 API; Supply360 works around them."
+              description="Gaps found in MADP's Samp360 DIY API; Samp360 DIY works around them."
             />
             <CardBody>
               <ul className="list-disc space-y-1 pl-5 text-sm text-muted">
                 <li>No list of attribute values: people type canonical values for LIVE (FIXTURE suggests some).</li>
                 <li>No nested filter groups: one level only, AND across attributes and OR within one.</li>
                 <li>
-                  References are per panel membership, not per person: Supply360 lets a project hold people from one
+                  References are per panel membership, not per person: Samp360 DIY lets a project hold people from one
                   panel only, so nobody is invited twice.
                 </li>
                 <li>Invitation dispatch, delivery callbacks and reward events arrive with later phases.</li>

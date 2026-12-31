@@ -179,7 +179,7 @@ describe('signed webhook inbox (gate: duplicate webhook gives one project)', () 
 
 describe('lifecycle (gate: source pause stops dispatch)', () => {
   let p: { id: string; markets: { countryCode: string }[] };
-  it('cannot be marked ready until an entry link is approved for every Supply360 market', async () => {
+  it('cannot be marked ready until an entry link is approved for every Samp360 DIY market', async () => {
     p = await projectBy('PRX10001');
     const r = await act(p.id, 'mark_ready');
     expect(r.status).toBe(409);
@@ -406,7 +406,7 @@ describe('tenant isolation', () => {
 });
 
 describe('redirect endpoints', () => {
-  it('record the outcome and always land on the Supply360 page, whatever the query says', async () => {
+  it('record the outcome and always land on the Samp360 DIY page, whatever the query says', async () => {
     const d = await projectBy('PRX10002');
     expect(d.redirects).toHaveLength(8);
     const complete = d.redirects.find((r: { status: string }) => r.status === 'COMPLETE');
