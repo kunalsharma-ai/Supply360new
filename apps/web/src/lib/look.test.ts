@@ -51,11 +51,16 @@ describe('every look can be read', () => {
         for (const c of ['--accent', '--accent-strong'])
           expect(ratio(v['--accent-contrast']!, v[c]!)).toBeGreaterThanOrEqual(4.5);
         for (const c of hexes(v['--btn']!)) expect(ratio('#ffffff', c)).toBeGreaterThanOrEqual(4.5);
-        for (const c of hexes(v['--menu']!))
-          for (const w of ['--menu-text', '--menu-muted']) expect(ratio(v[w]!, c)).toBeGreaterThanOrEqual(4.5);
-        for (const s of ['home', ...Object.keys(SECTION_HUES)] as Section[])
-          for (const c of hexes(sectionVars(s, look, mode)['--hero']!))
-            expect(ratio('#ffffff', c)).toBeGreaterThanOrEqual(4.5);
+        expect(ratio(v['--pop-ink']!, v['--pop']!)).toBeGreaterThanOrEqual(4.5);
+        for (const s of ['home', ...Object.keys(SECTION_HUES)] as Section[]) {
+          const p = { ...v, ...sectionVars(s, look, mode) } as Record<string, string>;
+          for (const c of ['--panel', '--btn-1'])
+            expect(ratio('#ffffff', p[c]!), `white on ${c}`).toBeGreaterThanOrEqual(4.5);
+          for (const g of grounds) expect(ratio(p['--accent']!, g), `accent of ${s}`).toBeGreaterThanOrEqual(4.5);
+          expect(ratio(p['--panel-hot']!, p['--panel']!)).toBeGreaterThanOrEqual(4.5);
+          for (const w of ['--menu-text', '--menu-muted', '--hot'])
+            expect(ratio(p[w]!, p['--menu']!), `${w} on the menu of ${s}`).toBeGreaterThanOrEqual(4.5);
+        }
       });
 });
 
@@ -63,5 +68,8 @@ it('has the ten themes, and ignores a broken cookie', () => {
   expect(THEMES.map((t) => t.name)).toHaveLength(10);
   expect(parseLook('{"theme":"ocean"}')).toBeNull();
   expect(parseLook('nonsense')).toBeNull();
+  // A look of an earlier design keeps light or dark, and takes the new colours.
+  const { v: _, ...old } = { ...DEFAULT_LOOK, theme: 'ocean', mode: 'dark', menu: 'light' };
+  expect(parseLook(JSON.stringify(old))).toEqual({ ...DEFAULT_LOOK, mode: 'dark' });
   expect(parseLook(JSON.stringify(DEFAULT_LOOK))).toEqual(DEFAULT_LOOK);
 });

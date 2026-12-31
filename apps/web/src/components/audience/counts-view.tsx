@@ -9,7 +9,7 @@ import { cn } from '@/lib/cn';
 import { countryName, fmtTime } from '@/lib/ingestion';
 import { CATEGORY_LOOK, PANEL_LOOK } from './looks';
 
-const PLAIN_BAR = 'from-sky-500 to-indigo-600';
+const PLAIN_BAR = 'bg-indigo-600';
 
 function Breakdown({
   title,
@@ -44,7 +44,7 @@ function Breakdown({
               </p>
               <span className="mt-1 block h-2 overflow-hidden rounded-full bg-surface-3" aria-hidden>
                 <span
-                  className={cn('block h-full rounded-full bg-gradient-to-r', tint(r.key) ?? PLAIN_BAR)}
+                  className={cn('block h-full rounded-full ', tint(r.key) ?? PLAIN_BAR)}
                   style={{ width: `${((r.value ?? 0) / max) * 100}%` }}
                 />
               </span>

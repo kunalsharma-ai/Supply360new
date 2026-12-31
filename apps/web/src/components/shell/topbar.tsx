@@ -35,7 +35,6 @@ import { Art } from '../art/art';
 import { useLook } from '../providers';
 import { useCan, useSession } from '../session';
 import { Tooltip } from '../ui/tooltip';
-import { ModuleIcon } from './icons';
 import { Logo } from './logo';
 
 interface NotificationList {
@@ -52,7 +51,7 @@ interface NotificationList {
 }
 
 const round =
-  'relative grid size-10 shrink-0 place-items-center rounded-xl text-muted transition-[background-color,color,transform] hover:-translate-y-px hover:bg-surface-3 hover:text-text data-[state=open]:bg-surface-3 data-[state=open]:text-text [&_svg]:size-5';
+  'relative grid size-10 shrink-0 place-items-center rounded-full text-muted transition-colors hover:bg-surface-3 hover:text-text data-[state=open]:bg-surface-3 data-[state=open]:text-text [&_svg]:size-5';
 const panel = 'floating pop-in z-50 rounded-2xl p-1.5';
 const row =
   'flex cursor-pointer items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-text outline-none data-[highlighted]:bg-surface-3 [&_svg]:size-4 [&_svg]:text-accent';
@@ -101,7 +100,7 @@ function Trail() {
   const steps = [...(parent ? [parent] : []), mod];
   const pinned = pins.some((p) => p.href === path);
   return (
-    <div className="hidden min-w-0 items-center gap-1 sm:flex">
+    <div className="hidden min-w-0 items-center gap-1 lg:flex">
       <nav aria-label="Breadcrumb" className="min-w-0">
         <ol className="flex min-w-0 items-center gap-1.5 text-sm font-semibold">
           {steps.map((m, i) => {
@@ -109,7 +108,6 @@ function Trail() {
             return (
               <li key={m.key} className={cn('flex min-w-0 items-center gap-1.5', !last && 'hidden md:flex')}>
                 {i > 0 && <ChevronRight className="size-3.5 shrink-0 text-muted" aria-hidden />}
-                {i === 0 && <ModuleIcon k={m.key} className="size-4.5 shrink-0 text-accent" />}
                 {last ? (
                   <span aria-current="page" className="truncate">
                     {m.name}
@@ -245,7 +243,7 @@ function Notifications() {
               ))
             ) : (
               <li className="px-5 py-6 text-center text-sm text-muted">
-                <Art small name="bell" className="mx-auto mb-2 size-14" /> No notifications.
+                <Art name="bell" className="mx-auto mb-2 size-14" /> No notifications.
               </li>
             )}
           </ul>
@@ -266,7 +264,7 @@ function Account({ onLook, onHow, onSignOut }: { onLook: () => void; onHow: () =
   return (
     <DropdownMenu.Root modal={false}>
       <DropdownMenu.Trigger
-        className="btn-primary ml-1 grid size-10 shrink-0 place-items-center overflow-hidden rounded-full text-sm font-bold ring-2 ring-surface transition-transform hover:scale-105"
+        className="ml-1 grid size-10 shrink-0 place-items-center rounded-full bg-hot text-sm font-extrabold text-(--menu)"
         aria-label="Account menu"
       >
         {me.user.name
@@ -318,27 +316,23 @@ export function Topbar({
 }): ReactNode {
   const { look, mode, setLook } = useLook();
   return (
-    <header className="sticky top-0 z-30 flex h-16 items-center gap-1 border-b border-border px-3 backdrop-blur-xl [background:var(--header)] sm:gap-1.5 sm:px-5">
-      <button className={cn(round, 'md:hidden')} onClick={onOpenMobileNav} aria-label="Open navigation">
+    <header className="bar sticky top-0 z-30 flex h-16 items-center gap-1 px-3 sm:px-5 md:px-7 lg:[background:var(--header)] xl:px-9">
+      <button className={cn(round, 'lg:hidden')} onClick={onOpenMobileNav} aria-label="Open navigation">
         <Menu />
       </button>
-      <Link
-        href="/"
-        aria-label="Samp360 DIY, go to Home"
-        className="shrink-0 rounded-lg transition-transform hover:scale-[1.03] md:w-[14.6rem]"
-      >
-        <Logo compact className="sm:hidden" />
-        <Logo className="hidden sm:flex" />
+      <Link href="/" aria-label="Samp360 DIY, go to Home" className="shrink-0 rounded-lg lg:hidden">
+        <Logo compact className="sm:hidden" onDark={look.menu !== 'light' || !!look.menuColour} />
+        <Logo className="hidden sm:flex" onDark={look.menu !== 'light' || !!look.menuColour} />
       </Link>
       <Trail />
       <button
         onClick={onOpenPalette}
-        className="mr-1 ml-auto hidden h-10 w-56 shrink-0 items-center gap-2.5 rounded-xl border border-border bg-surface px-3.5 text-sm text-muted transition-[border-color,box-shadow] hover:border-accent/50 hover:shadow-glow lg:flex xl:w-72"
+        className="mr-1 ml-auto hidden h-10 w-48 shrink-0 items-center gap-2.5 rounded-full bg-surface px-4 text-sm font-medium text-muted transition-shadow hover:text-text hover:shadow-[inset_0_0_0_2px_var(--accent)] xl:flex 2xl:w-64"
       >
         <Search className="size-4" /> Search
-        <kbd className="ml-auto rounded-md border border-border px-1.5 font-mono text-xs">⌘K</kbd>
+        <kbd className="ml-auto font-mono text-xs">⌘K</kbd>
       </button>
-      <button className={cn(round, 'ml-auto lg:hidden')} onClick={onOpenPalette} aria-label="Search">
+      <button className={cn(round, 'ml-auto xl:hidden')} onClick={onOpenPalette} aria-label="Search">
         <Search />
       </button>
       <Quick onCopilot={onCopilot} />

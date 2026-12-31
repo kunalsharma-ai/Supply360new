@@ -379,7 +379,7 @@ function MapDialog({
       <div className="-mx-6 max-h-[68vh] space-y-5 overflow-y-auto border-y border-border px-6 py-5">
         {!cell.criteria && suggestion?.basis && (
           <div className="flex items-start gap-3 rounded-2xl bg-accent/10 p-3 text-sm">
-            <IconTile icon={Sparkles} tint="from-sky-400 to-blue-600" size="sm" />
+            <IconTile icon={Sparkles} tint="bg-blue-600" size="sm" />
             <div>
               <p className="font-semibold">Already selected for you</p>
               <p className="text-xs text-muted">From the brief. {suggestion.basis}. Change anything you like.</p>

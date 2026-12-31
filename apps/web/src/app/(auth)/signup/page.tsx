@@ -1,13 +1,13 @@
 'use client';
 import { PasswordPolicy, SignupRequest } from '@s360/contracts';
-import { ArrowLeft, ArrowRight, Check, Loader2, Send } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, Loader2, LockKeyhole, Send } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { Art } from '@/components/art/art';
 import { AuthFrame, type Mood } from '@/components/auth/auth-frame';
 import { Field, Notice, Strength } from '@/components/auth/fields';
 import { Button } from '@/components/ui/button';
 import { Label, Select } from '@/components/ui/input';
+import { Title } from '@/components/ui/title';
 import { api, ApiError } from '@/lib/api';
 import { COUNTRY_CODES } from '@/lib/audience';
 import { cn } from '@/lib/cn';
@@ -45,6 +45,16 @@ function wrong(k: Key, f: Form): string | null {
       : 'Small letters, digits and dashes only, such as my-company';
   if (k === 'country') return null;
   return SignupRequest.shape[k].safeParse(f[k]).error?.issues[0]?.message ?? null;
+}
+
+/** The value once it has not changed for a moment. */
+function useSlow(v: string, ms: number) {
+  const [slow, setSlow] = useState(v);
+  useEffect(() => {
+    const t = setTimeout(() => setSlow(v), ms);
+    return () => clearTimeout(t);
+  }, [v, ms]);
+  return slow;
 }
 
 export default function SignupPage() {
@@ -116,12 +126,23 @@ export default function SignupPage() {
     }
   }
 
+  // The dots write what is typed: first the name, then the workspace, then a lock for the password.
+  const word = useSlow((step === 0 ? f.name.trim().split(/\s+/)[0] : f.tenant.trim())?.slice(0, 12) ?? '', 450);
+  const room =
+    step === 2
+      ? { p: { id: 'lock', icon: <LockKeyhole /> }, say: 'Only you know this one.' }
+      : word
+        ? { p: { text: word }, say: step === 0 ? `Nice to meet you, ${word}.` : 'This is where you will work.' }
+        : {
+            p: { rings: true as const },
+            say: step === 0 ? 'People from every side, 360 degrees.' : 'Which workspace is yours?',
+          };
+
   if (sent)
     return (
-      <AuthFrame mood="good" wide>
+      <AuthFrame mood="good" room={{ p: { id: 'sent', icon: <Check /> }, say: 'An admin will open the door.' }}>
         <div role="status" className="flex flex-col items-center gap-3 text-center">
-          <Art name="success" className="h-auto w-44" />
-          <h1 className="text-3xl font-extrabold tracking-tight">Your request is on its way</h1>
+          <Title>Your request is on its way</Title>
           <p className="text-base text-muted">
             An admin of <strong className="text-text">{f.tenant.trim().toLowerCase()}</strong> looks at it and chooses
             what you may do. Once it is approved, sign in with the e-mail and password you just gave.
@@ -135,10 +156,10 @@ export default function SignupPage() {
     );
 
   return (
-    <AuthFrame mood={mood} shakes={shakes} wide>
+    <AuthFrame mood={mood} shakes={shakes} room={room}>
       <form ref={form} onSubmit={next} noValidate className="space-y-5">
         <div>
-          <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">Ask for an account</h1>
+          <Title>Ask for an account</Title>
           <p className="mt-1.5 text-base text-muted">Three short steps. An admin of your workspace then lets you in.</p>
         </div>
         <ol className="flex items-start" aria-label="Steps">

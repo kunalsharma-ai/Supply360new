@@ -1,8 +1,9 @@
 'use client';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import { useEffect, useRef } from 'react';
 import { cn } from '@/lib/cn';
-import { mayOpen, MODULES, PAGE_TABS } from '@/lib/modules';
+import { mayOpen, moduleForPath, PAGE_TABS, pagesUnder } from '@/lib/modules';
 import { useSession } from '../session';
 
 /** Links that look like tabs: each one is a page with its own address. */
@@ -20,10 +21,7 @@ export function LinkTabs({
 }) {
   const path = usePathname();
   return (
-    <nav
-      aria-label={label}
-      className={cn('card mb-6 flex w-fit max-w-full flex-wrap gap-1 rounded-2xl p-1.5', className)}
-    >
+    <nav aria-label={label} className={cn('mb-6 flex max-w-full flex-wrap gap-1.5', className)}>
       {tabs.map((t) => {
         const on = (current ?? path) === t.href;
         return (
@@ -32,8 +30,8 @@ export function LinkTabs({
             href={t.href}
             aria-current={on ? 'page' : undefined}
             className={cn(
-              'tab-link relative inline-flex h-10 items-center rounded-xl px-4 text-sm font-semibold transition-colors',
-              on ? 'text-white' : 'text-muted hover:bg-surface-2 hover:text-text',
+              'tab-link relative inline-flex h-10 shrink-0 items-center rounded-full px-4 text-sm font-semibold transition-colors',
+              on ? 'text-white' : 'bg-surface text-muted hover:text-text',
             )}
           >
             <span className="relative">{t.label}</span>
@@ -44,19 +42,33 @@ export function LinkTabs({
   );
 }
 
-/** The tabs of the page that is open. Beside an open menu they would repeat what it already lists. */
+/** The other pages of the section that is open, in one line: the few of a group, or everything under Settings. */
 export function PageTabs() {
   const path = usePathname();
   const { permissions } = useSession();
+  const box = useRef<HTMLDivElement>(null);
+  const mod = moduleForPath(path);
+  const pages =
+    mod && mod.href === path && path !== '/settings' && mod.under !== 'topbar' ? pagesUnder(mod.under ?? mod.key) : [];
+  const open = pages.filter((m) => mayOpen(m, permissions));
+  // Settings has more pages than fit beside each other: the open one is brought into view.
+  useEffect(() => {
+    const el = box.current;
+    const here = el?.querySelector<HTMLElement>('[aria-current]');
+    if (el && here) el.scrollLeft = here.offsetLeft - (el.clientWidth - here.offsetWidth) / 2;
+  }, [path]);
+  if (open.length < 2) return null;
   const group = PAGE_TABS.find((g) => g.tabs.some((t) => t.href === path));
-  if (!group) return null;
-  const tabs = group.tabs.filter((t) =>
-    mayOpen(
-      MODULES.find((m) => m.href === t.href)!,
-      permissions,
-    ),
+  return (
+    <div ref={box} className="strip relative mb-6 overflow-x-auto">
+      <LinkTabs
+        label={group?.label ?? 'Settings'}
+        tabs={open.map((m) => ({
+          href: m.href,
+          label: group?.tabs.find((t) => t.href === m.href)?.label ?? m.name,
+        }))}
+        className={cn('mb-0', group ? '' : 'w-max flex-nowrap')}
+      />
+    </div>
   );
-  return tabs.length > 1 ? (
-    <LinkTabs label={group.label} tabs={tabs} className="group-data-[menu=open]/shell:md:hidden" />
-  ) : null;
 }

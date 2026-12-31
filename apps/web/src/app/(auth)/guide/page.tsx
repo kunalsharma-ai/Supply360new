@@ -3,11 +3,11 @@ import { ArrowLeft, KeyRound, UserPlus } from 'lucide-react';
 import Link from 'next/link';
 import type { CSSProperties } from 'react';
 import { Art } from '@/components/art/art';
-import { HeroPattern } from '@/components/art/hero-pattern';
 import { HelpCentre } from '@/components/help/help-centre';
 import { useLook } from '@/components/providers';
 import { Logo } from '@/components/shell/logo';
 import { Button } from '@/components/ui/button';
+import { Title } from '@/components/ui/title';
 import { sectionVars } from '@/lib/look';
 
 /** Help for people who are not signed in: getting an account, signing in, and what Samp360 DIY is. */
@@ -26,27 +26,24 @@ export default function GuidePage() {
         </Button>
       </header>
       <main className="page-in mx-auto max-w-6xl px-4 pb-16 sm:px-8">
-        <div className="hero mb-8 rounded-3xl">
-          <HeroPattern section="help" />
-          <div className="flex items-center gap-6 px-6 py-8 sm:px-10">
-            <div className="flex-1">
-              <h1 className="text-3xl font-extrabold tracking-tight md:text-5xl">How can we help?</h1>
-              <p className="mt-2 text-lg text-muted">Getting in, and what Samp360 DIY is. More guides wait inside.</p>
-              <div className="mt-5 flex flex-wrap gap-2">
-                <Button asChild variant="primary">
-                  <Link href="/signup">
-                    <UserPlus /> Ask for an account
-                  </Link>
-                </Button>
-                <Button asChild>
-                  <Link href="/forgot">
-                    <KeyRound /> Forgot password
-                  </Link>
-                </Button>
-              </div>
+        <div className="mb-8 grid items-center gap-6 py-6 sm:grid-cols-[1fr_auto]">
+          <div>
+            <Title big>How can we help?</Title>
+            <p className="mt-3 text-lg text-muted">Getting in, and what Samp360 DIY is. More guides wait inside.</p>
+            <div className="mt-6 flex flex-wrap gap-2">
+              <Button asChild variant="primary">
+                <Link href="/signup">
+                  <UserPlus /> Ask for an account
+                </Link>
+              </Button>
+              <Button asChild>
+                <Link href="/forgot">
+                  <KeyRound /> Forgot password
+                </Link>
+              </Button>
             </div>
-            <Art name="help" className="hidden h-auto w-52 shrink-0 sm:block lg:w-64" />
           </div>
+          <Art name="help" className="hidden w-52 sm:block lg:w-64" />
         </div>
         <HelpCentre inside={false} />
       </main>

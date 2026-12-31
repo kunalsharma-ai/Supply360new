@@ -9,8 +9,7 @@ import { ErrorState, Loading } from '@/components/ui/states';
 import { api } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { ago, groupOf, needsAttention, updateText, type ProjectSummary } from '@/lib/ingestion';
-import { LOOK, Panel, ROW_LINK, RowAction } from './parts';
-import { TopicTile } from './topic-tile';
+import { LOOK, Panel, ROW_LINK } from './parts';
 
 const TITLE = 'px-5 pt-5 pb-3 text-lg font-bold tracking-tight';
 
@@ -66,32 +65,36 @@ export function AttentionPanel({ items }: { items: ProjectSummary[] }) {
   const show = 5;
   const list = useTodo(items);
   return (
-    <Panel aria-labelledby="attention" className="overflow-hidden">
-      <h2 id="attention" className={TITLE}>
-        What to do next{' '}
-        {list.length > 0 && (
-          <span className="ml-1 rounded-full bg-accent/10 px-2.5 py-0.5 align-middle text-sm font-bold text-accent tabular-nums">
-            {list.length}
-          </span>
-        )}
+    <section aria-labelledby="attention" className="mb-10">
+      <h2 id="attention" className="mb-3 text-2xl font-extrabold">
+        What to do next
       </h2>
       {!list.length ? (
-        <p className="flex items-center gap-2 px-5 pt-1 pb-6 text-sm text-muted">
+        <p className="card flex items-center gap-2 rounded-3xl px-5 py-5 font-semibold">
           <CheckCircle2 className="size-5 text-success" aria-hidden /> All done. Nothing is waiting for you.
         </p>
       ) : (
-        <ul className="divide-y divide-border border-t border-border">
-          {(all ? list : list.slice(0, show)).map((t) => (
+        <ul className="stagger space-y-2.5">
+          {(all ? list : list.slice(0, show)).map((t, i) => (
             <li
               key={t.key}
-              className="relative flex items-center gap-3 px-5 py-3.5 transition-colors hover:bg-surface-2 sm:gap-4"
+              className={cn(
+                'fill-row flex items-center gap-4 rounded-3xl sm:gap-5',
+                i === 0 ? 'first-todo px-5 py-6 sm:px-6' : 'bg-surface px-5 py-4 sm:px-6',
+              )}
             >
-              <TopicTile name={t.name} />
               <div className="min-w-0 flex-1">
-                <Link href={t.href} className={cn('block truncate text-base font-semibold', ROW_LINK)}>
+                <Link
+                  href={t.href}
+                  className={cn(
+                    'font-display block font-extrabold text-pretty',
+                    i === 0 ? 'text-xl sm:text-2xl' : 'text-lg',
+                    ROW_LINK,
+                  )}
+                >
                   {t.name}
                 </Link>
-                <p className="line-clamp-2 text-sm text-muted">
+                <p className="mt-0.5 line-clamp-2 text-sm text-muted">
                   {t.reason}
                   <span className="hidden sm:inline">
                     {' '}
@@ -99,15 +102,21 @@ export function AttentionPanel({ items }: { items: ProjectSummary[] }) {
                   </span>
                 </p>
               </div>
-              <RowAction strong>{t.action}</RowAction>
+              <span className="todo-go">{t.action}</span>
             </li>
           ))}
         </ul>
       )}
       {list.length > show && (
-        <MoreButton onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show all ${list.length}`}</MoreButton>
+        <button
+          type="button"
+          onClick={() => setAll(!all)}
+          className="mt-3 h-10 rounded-full border border-border px-4 text-sm font-bold hover:border-text"
+        >
+          {all ? 'Show fewer' : `Show all ${list.length}`}
+        </button>
       )}
-    </Panel>
+    </section>
   );
 }
 

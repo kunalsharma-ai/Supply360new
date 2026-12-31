@@ -1,12 +1,12 @@
 'use client';
 import { PasswordPolicy } from '@s360/contracts';
-import { KeyRound, Loader2 } from 'lucide-react';
+import { Check, KeyRound, Loader2 } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useState, type FormEvent } from 'react';
-import { Art } from '@/components/art/art';
 import { AuthFrame } from '@/components/auth/auth-frame';
 import { Field, Notice, Strength } from '@/components/auth/fields';
 import { Button } from '@/components/ui/button';
+import { Title } from '@/components/ui/title';
 import { api, ApiError } from '@/lib/api';
 
 /** Opened with a one-time link. The token stands after the #, so it never reaches a server log. */
@@ -50,12 +50,17 @@ export default function ResetPage() {
   }
   if (done || token === '')
     return (
-      <AuthFrame mood={done ? 'good' : 'calm'}>
+      <AuthFrame
+        mood={done ? 'good' : 'calm'}
+        tone="blue"
+        picture={
+          done
+            ? { p: { id: 'ok', icon: <Check /> }, say: 'Done.' }
+            : { p: { text: '?' }, say: 'This link does not work any more.' }
+        }
+      >
         <div role="status" className="flex flex-col items-center gap-3 text-center">
-          <Art name={done ? 'success' : 'trouble'} className="h-auto w-40" />
-          <h1 className="text-3xl font-extrabold tracking-tight">
-            {done ? 'Your new password is set' : 'This link is not complete'}
-          </h1>
+          <Title>{done ? 'Your new password is set' : 'This link is not complete'}</Title>
           <p className="text-base text-muted">
             {done
               ? 'You were signed out everywhere. Sign in with the new password and the code from your authenticator app.'
@@ -68,10 +73,15 @@ export default function ResetPage() {
       </AuthFrame>
     );
   return (
-    <AuthFrame mood={error || (tried && (weak || differs)) ? 'bad' : 'calm'} shakes={shakes}>
+    <AuthFrame
+      mood={error || (tried && (weak || differs)) ? 'bad' : 'calm'}
+      shakes={shakes}
+      tone="blue"
+      picture={{ p: { id: 'key', icon: <KeyRound /> }, say: 'A new key for your account.' }}
+    >
       <form onSubmit={submit} noValidate className="space-y-5">
         <div>
-          <h1 className="text-3xl font-extrabold tracking-tight">Choose a new password</h1>
+          <Title>Choose a new password</Title>
           <p className="mt-1.5 text-base text-muted">The link works once.</p>
         </div>
         {error && (

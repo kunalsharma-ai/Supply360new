@@ -39,7 +39,7 @@ export function Tabs<K extends string>({
       role="tablist"
       aria-label={label}
       onKeyDown={keys}
-      className={cn('card mb-6 flex w-fit max-w-full flex-wrap gap-1 rounded-2xl p-1.5', className)}
+      className={cn('mb-6 flex w-fit max-w-full flex-wrap gap-1.5', className)}
     >
       {items.map((t) => (
         <button
@@ -50,8 +50,8 @@ export function Tabs<K extends string>({
           tabIndex={value === t.key ? 0 : -1}
           onClick={() => onChange(t.key)}
           className={cn(
-            'tab-link relative inline-flex h-10 items-center rounded-xl px-4 text-sm font-semibold transition-colors',
-            value === t.key ? 'text-white' : 'text-muted hover:bg-surface-2 hover:text-text',
+            'tab-link relative inline-flex h-10 items-center rounded-full px-4 text-sm font-semibold transition-colors',
+            value === t.key ? 'text-white' : 'bg-surface text-muted hover:text-text',
           )}
         >
           <span className="relative inline-flex items-center gap-2">

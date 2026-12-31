@@ -20,7 +20,7 @@ export function PanelLogo({ panel, size = 28, className }: { panel: string; size
         title={name}
         style={{ width: size, height: size, fontSize: Math.max(9, Math.round(size / 3)) }}
         className={cn(
-          'inline-grid shrink-0 place-items-center rounded-full bg-gradient-to-br from-slate-500 to-slate-400 font-bold text-white',
+          'inline-grid shrink-0 place-items-center rounded-full bg-slate-400 font-bold text-white',
           className,
         )}
       >

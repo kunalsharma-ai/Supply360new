@@ -24,7 +24,7 @@ export function Tooltip({
           side={side}
           sideOffset={8}
           collisionPadding={8}
-          className="pop-in pointer-events-none z-[60] rounded-lg bg-[#141b3d] px-2.5 py-1.5 text-xs font-semibold text-white shadow-lift ring-1 ring-white/15"
+          className="pop-in pointer-events-none z-[60] rounded-lg bg-[#0b1240] px-2.5 py-1.5 text-xs font-semibold text-white shadow-lift ring-1 ring-white/15"
         >
           {label}
         </T.Content>

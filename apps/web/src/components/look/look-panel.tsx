@@ -183,14 +183,14 @@ function Preview({ look, mode }: { look: Look; mode: Mode }) {
         <div className="w-14 space-y-2 p-2" style={{ background: 'var(--menu)' }}>
           <span
             className="block h-4 rounded"
-            style={{ background: 'var(--hero)', boxShadow: '0 0 0 1px rgb(255 255 255 / .3)' }}
+            style={{ background: 'var(--panel)', boxShadow: '0 0 0 1px rgb(255 255 255 / .3)' }}
           />
           {[0, 1, 2].map((i) => (
             <span key={i} className="block h-1.5 rounded-full opacity-60" style={{ background: 'var(--menu-muted)' }} />
           ))}
         </div>
         <div className="flex-1 space-y-2 p-2.5">
-          <div className="rounded-lg px-3 py-2 text-xs font-bold text-white" style={{ background: 'var(--hero)' }}>
+          <div className="rounded-lg px-3 py-2 text-xs font-bold text-white" style={{ background: 'var(--panel)' }}>
             Projects
           </div>
           <div className="grid grid-cols-2 gap-2">

@@ -63,10 +63,7 @@ function SetupLinks() {
                     href={m.href}
                     className="group flex items-center gap-3.5 rounded-xl px-3 py-3 transition-colors hover:bg-surface-2"
                   >
-                    <span
-                      aria-hidden
-                      className="grid size-11 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-m1 to-m2 text-white"
-                    >
+                    <span aria-hidden className="grid size-11 shrink-0 place-items-center rounded-full tile-m">
                       <ModuleIcon k={m.key} className="size-5" />
                     </span>
                     <span className="min-w-0 flex-1">
@@ -221,7 +218,9 @@ export default function SettingsPage() {
           <div
             aria-hidden
             className="h-24"
-            style={{ background: `linear-gradient(120deg, ${themeOf(look.theme).g.join(', ')})` }}
+            style={{
+              background: `radial-gradient(circle, var(--hot) 0.35rem, transparent 0.4rem) 0 0 / 1.5rem 1.5rem var(--panel)`,
+            }}
           />
           <CardBody className="space-y-4">
             <div>

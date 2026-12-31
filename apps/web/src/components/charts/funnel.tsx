@@ -24,7 +24,7 @@ export function StepFunnel({ steps, label }: { steps: FunnelStep[]; label: strin
             key={s.label}
             className="grid grid-cols-[2.5rem_minmax(0,1fr)_4.5rem] items-center gap-x-3.5 gap-y-0.5 py-1.5"
           >
-            <span aria-hidden className="tile-m row-span-2 grid size-10 place-items-center rounded-xl">
+            <span aria-hidden className="tile-m row-span-2 grid size-10 place-items-center rounded-full">
               <s.icon className="size-4.5" />
             </span>
             <span className="text-sm font-semibold">
@@ -37,12 +37,11 @@ export function StepFunnel({ steps, label }: { steps: FunnelStep[]; label: strin
               {s.hint && <span className="ml-2 hidden font-normal text-muted sm:inline">{s.hint}</span>}
             </span>
             <span />
-            <span aria-hidden className="h-3.5 overflow-hidden rounded-md bg-surface-3">
-              <span
-                className="grow-x block h-full rounded-md bg-gradient-to-r from-m1 to-m2"
-                style={{ width: `${Math.min(100, (s.value / top) * 100)}%`, animationDelay: `${i * 90}ms` }}
-              />
-            </span>
+            <span
+              aria-hidden
+              className="dotbar dotbar-big"
+              style={{ '--p': Math.min(1, s.value / top), animationDelay: `${i * 90}ms` } as React.CSSProperties}
+            />
             <span className="font-display text-right text-xl leading-none font-bold tabular-nums">{fmtN(s.value)}</span>
           </li>
         );

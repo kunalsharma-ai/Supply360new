@@ -167,9 +167,7 @@ function Steps({ r }: { r: Row }) {
     >
       {done.map((d, i) => (
         <span key={names[i]} className="flex items-center gap-1" title={names[i]}>
-          <span
-            className={cn('size-2 rounded-full', d ? 'bg-gradient-to-br from-accent to-sky-500' : 'bg-surface-3')}
-          />
+          <span className={cn('size-2 rounded-full', d ? 'bg-accent' : 'bg-surface-3')} />
           {i < 3 && <span className={cn('h-0.5 w-3 rounded', done[i + 1] ? 'bg-accent/60' : 'bg-surface-3')} />}
         </span>
       ))}
@@ -476,9 +474,7 @@ function CountryTile(p: { code?: string; title: string; c: Counts; active: boole
       onClick={p.onClick}
       className={cn(
         'rounded-xl border p-3 text-left transition hover:-translate-y-0.5 hover:shadow-md',
-        p.active
-          ? 'border-accent bg-gradient-to-br from-accent/15 to-sky-500/10 shadow-glow'
-          : 'border-border bg-surface-2/60',
+        p.active ? 'border-accent bg-accent/15 shadow-glow' : 'border-border bg-surface-2/60',
       )}
     >
       <span className="flex flex-wrap items-center gap-x-2 text-sm font-semibold">
@@ -532,7 +528,7 @@ function PanelStrip(p: { panels: ({ panel: string } & Counts)[]; active: string;
             {k ? (
               <PanelLogo panel={k} size={24} />
             ) : (
-              <span className="grid size-6 place-items-center rounded-full bg-gradient-to-br from-accent to-sky-500 text-xs font-bold text-white">
+              <span className="grid size-6 place-items-center rounded-full bg-accent text-xs font-bold text-white">
                 ALL
               </span>
             )}
@@ -712,10 +708,10 @@ function AutoFollowUp(p: {
   const on = hours.length > 0;
   const extra = saved.filter((h) => !CHOICES.includes(h));
   return (
-    <div className="rounded-xl border border-accent/30 bg-gradient-to-r from-accent/10 via-sky-500/5 to-sky-500/10 p-4">
+    <div className="rounded-xl border border-accent/30 bg-surface-2 p-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex items-start gap-3">
-          <span className="grid size-9 place-items-center rounded-xl bg-gradient-to-br from-accent to-sky-500 text-white shadow-glow">
+          <span className="grid size-9 place-items-center rounded-xl bg-accent text-white shadow-glow">
             <Sparkles className="size-4" aria-hidden />
           </span>
           <div>

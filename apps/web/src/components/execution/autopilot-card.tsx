@@ -136,10 +136,6 @@ export function AutopilotCard({ projectId }: { projectId: string }) {
 
   return (
     <Card className="relative overflow-hidden">
-      <span
-        aria-hidden
-        className="pointer-events-none absolute -top-16 -right-16 size-48 rounded-full bg-gradient-to-br from-sky-400 via-cyan-300 to-amber-300 opacity-20 blur-2xl"
-      />
       <CardHeader
         title={
           <span className="flex items-center gap-2">
@@ -238,7 +234,7 @@ export function AutopilotCard({ projectId }: { projectId: string }) {
                     role="radio"
                     aria-checked={draft.pace === p}
                     onClick={() => setDraft({ ...draft, pace: p })}
-                    className={`rounded-full px-3 py-1.5 transition ${draft.pace === p ? 'bg-[linear-gradient(120deg,#8b5cf6,#ec4899)] text-white shadow' : 'text-muted'}`}
+                    className={`rounded-full px-3 py-1.5 transition ${draft.pace === p ? 'bg-accent text-accent-contrast' : 'text-muted'}`}
                   >
                     {p === 'even' ? 'Even pace' : 'Front-loaded'}
                   </button>
