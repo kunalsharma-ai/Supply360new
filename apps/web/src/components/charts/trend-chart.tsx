@@ -82,7 +82,7 @@ export function TrendChart({ days }: { days: TrendDay[] }) {
       </div>
       <div
         ref={box}
-        className="relative"
+        className="relative overflow-x-clip"
         style={{ height: H }}
         onPointerMove={(e) => point(e.clientX)}
         onPointerDown={(e) => point(e.clientX)}
