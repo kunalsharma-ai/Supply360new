@@ -2,6 +2,7 @@
 import { type LifecycleAction, supplyCode } from '@s360/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { BookmarkPlus, CheckCircle2, Copy, CopyPlus, Ellipsis, Link2, OctagonX, Pause } from 'lucide-react';
+import dynamic from 'next/dynamic';
 import { useParams } from 'next/navigation';
 import { DropdownMenu } from 'radix-ui';
 import { useState, type FormEvent } from 'react';
@@ -10,8 +11,7 @@ import { InvitedPeople } from '@/components/execution/invited-people';
 import { RequestCard, useSampleRequests } from '@/components/marketplace/sample-requests-view';
 import { BriefCard, ChecksCard } from '@/components/projects/brief';
 import { FlowCard } from '@/components/projects/flow';
-import { errMsg, QuickDialog } from '@/components/quick/quick-dialog';
-import { CopySetupDialog, SaveTemplateDialog } from '@/components/setup/copy-setup';
+import { errMsg } from '@/components/quick/plan';
 import { SyntheticQaCard } from '@/components/synthetic-qa-card';
 import { useCan } from '@/components/session';
 import { Badge } from '@/components/ui/badge';
@@ -20,6 +20,7 @@ import { Card, CardBody, CardHeader } from '@/components/ui/card';
 import { Dialog } from '@/components/ui/dialog';
 import { Input, Label } from '@/components/ui/input';
 import { ErrorState, Loading, NoPermission } from '@/components/ui/states';
+import { greetNow } from '@/components/greetings/ask';
 import { api } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import {
@@ -31,6 +32,14 @@ import {
   type Market,
   type ProjectDetail,
 } from '@/lib/ingestion';
+
+const QuickDialog = dynamic(() => import('@/components/quick/quick-dialog').then((m) => m.QuickDialog), { ssr: false });
+const CopySetupDialog = dynamic(() => import('@/components/setup/copy-setup').then((m) => m.CopySetupDialog), {
+  ssr: false,
+});
+const SaveTemplateDialog = dynamic(() => import('@/components/setup/copy-setup').then((m) => m.SaveTemplateDialog), {
+  ssr: false,
+});
 
 const MENU_ITEM =
   'flex cursor-pointer items-start gap-3 rounded-lg px-3 py-2.5 text-sm font-semibold outline-none data-[highlighted]:bg-surface-2';
@@ -83,6 +92,7 @@ export default function ProjectPage() {
       setActing(null);
       toast.success(`${ACTION_LABELS[v.action]}: done`);
       void refresh();
+      if (v.action === 'launch' || v.action === 'close') greetNow();
     },
     onError: (e) => toast.error(errMsg(e)),
   });
@@ -188,8 +198,10 @@ export default function ProjectPage() {
         onResume={can('resume') ? () => setActing('resume') : undefined}
       />
 
-      <CopySetupDialog open={copying} onOpenChange={setCopying} projectId={id} projectCode={d.projectCode} />
-      <SaveTemplateDialog open={saving} onOpenChange={setSaving} projectId={id} />
+      {copying && (
+        <CopySetupDialog open={copying} onOpenChange={setCopying} projectId={id} projectCode={d.projectCode} />
+      )}
+      {saving && <SaveTemplateDialog open={saving} onOpenChange={setSaving} projectId={id} />}
       {!d.launch && (
         <div className="mb-6 empty:hidden">
           <InvitedPeople projectId={id} />
@@ -199,21 +211,31 @@ export default function ProjectPage() {
         <BriefCard d={d} />
         <Card>
           <CardHeader title="Countries" description="What is needed in each country, and Samp360 DIY's share." />
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b border-border text-left text-xs text-muted">
-                  <th className="px-5 py-3 font-medium">Country</th>
-                  <th className="px-3 py-3 font-medium">Who</th>
-                  <th className="px-3 py-3 font-medium">Survey</th>
-                  <th className="px-3 py-3 text-right font-medium">Completes</th>
-                  <th className="px-5 py-3 font-medium">Entry link</th>
+          <div className="dt dt-scroll" tabIndex={0}>
+            <table role="table" className="w-full text-sm">
+              <thead role="rowgroup">
+                <tr role="row" className="border-b border-border text-left text-xs text-muted">
+                  <th role="columnheader" className="px-5 py-3 font-medium">
+                    Country
+                  </th>
+                  <th role="columnheader" className="px-3 py-3 font-medium">
+                    Who
+                  </th>
+                  <th role="columnheader" className="px-3 py-3 font-medium">
+                    Survey
+                  </th>
+                  <th role="columnheader" className="px-3 py-3 text-right font-medium">
+                    Completes
+                  </th>
+                  <th role="columnheader" className="px-5 py-3 font-medium">
+                    Entry link
+                  </th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-border">
+              <tbody role="rowgroup" className="divide-y divide-border">
                 {d.markets.map((m) => (
-                  <tr key={m.countryCode}>
-                    <td className="px-5 py-3">
+                  <tr role="row" key={m.countryCode}>
+                    <td role="cell" data-head="Country" className="px-5 py-3">
                       <p className="font-medium">{countryName(m.countryCode)}</p>
                       <p className="mt-0.5 flex items-center gap-1.5 text-xs text-muted">
                         <span className="font-mono whitespace-nowrap">
@@ -223,11 +245,13 @@ export default function ProjectPage() {
                         <Badge tone={sourceTone(m.sourceStatus)}>{m.sourceStatus}</Badge>
                       </p>
                     </td>
-                    <td className="max-w-56 px-3 py-3">{m.targetGroup ?? <span className="text-muted">—</span>}</td>
-                    <td className="px-3 py-3 text-xs whitespace-nowrap tabular-nums">
+                    <td role="cell" data-head="Who" className="max-w-56 px-3 py-3">
+                      {m.targetGroup ?? <span className="text-muted">—</span>}
+                    </td>
+                    <td role="cell" data-head="Survey" className="px-3 py-3 text-xs whitespace-nowrap tabular-nums">
                       {m.loiMinutes ?? '—'} min · {m.irPercent ?? '—'}% qualify
                     </td>
-                    <td className="px-3 py-3 text-right tabular-nums">
+                    <td role="cell" data-head="Completes" className="px-3 py-3 text-right tabular-nums">
                       {m.isSupply360Vendor ? (
                         <>
                           {m.vendorCompletes ?? 0} <span className="text-muted">/ {m.vendorTarget ?? 0}</span>
@@ -236,7 +260,7 @@ export default function ProjectPage() {
                         <span className="text-xs text-muted">Not a vendor</span>
                       )}
                     </td>
-                    <td className="px-5 py-3 text-xs whitespace-nowrap">
+                    <td role="cell" data-head="Entry link" className="px-5 py-3 text-xs whitespace-nowrap">
                       {m.entryUrl ? (
                         <span className="inline-flex items-center gap-1 text-success" title={m.entryUrl}>
                           <CheckCircle2 className="size-3.5" />
@@ -294,7 +318,7 @@ export default function ProjectPage() {
               <Card className="lg:col-span-2">
                 <CardHeader
                   title="Redirect URLs for SampTrek"
-                  description="Paste these into Samp360 DIY's vendor redirect settings in SampTrek. Arrivals are recorded as unverified until the signed callback confirms them (Phase 5)."
+                  description="Paste these into Samp360 DIY's vendor redirect settings in SampTrek. Arrivals are recorded as unverified until the signed callback confirms them."
                 />
                 <ul className="divide-y divide-border">
                   {d.redirects.map((r) => (
@@ -373,7 +397,7 @@ export default function ProjectPage() {
           {acting && MEMBER_EFFECT[acting] && <p className="text-sm">{MEMBER_EFFECT[acting]}</p>}
           <div>
             <Label htmlFor="reason">Reason</Label>
-            <Input id="reason" name="reason" required minLength={3} maxLength={500} autoFocus />
+            <Input id="reason" data-icon="note" name="reason" required minLength={3} maxLength={500} autoFocus />
           </div>
           <div className="flex justify-end gap-2">
             <Button type="button" variant="ghost" onClick={() => setActing(null)}>

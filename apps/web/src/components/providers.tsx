@@ -1,5 +1,6 @@
 'use client';
 import type { LookTheme } from '@s360/contracts';
+import { FormErrors } from '@/components/ui/form-errors';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Toaster } from 'sonner';
@@ -126,6 +127,7 @@ export function Providers({
     <Ctx.Provider value={value}>
       <QueryClientProvider client={client}>
         {children}
+        <FormErrors />
         <Toaster theme={mode} position="bottom-right" richColors closeButton />
       </QueryClientProvider>
     </Ctx.Provider>

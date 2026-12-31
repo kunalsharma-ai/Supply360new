@@ -367,7 +367,7 @@ export default function SampTrekPage() {
         <form onSubmit={onCreate} className="space-y-4">
           <div>
             <Label htmlFor="name">Name</Label>
-            <Input id="name" name="name" required minLength={2} defaultValue="SampTrek" />
+            <Input id="name" data-icon="tag" name="name" required minLength={2} defaultValue="SampTrek" />
           </div>
           <fieldset className="grid grid-cols-2 gap-2">
             <legend className="mb-1.5 text-xs font-medium text-muted">Mode</legend>
@@ -386,7 +386,14 @@ export default function SampTrekPage() {
           </fieldset>
           <div>
             <Label htmlFor="vendorCode">Samp360 DIY's vendor code in SampTrek</Label>
-            <Input id="vendorCode" name="vendorCode" required pattern="[A-Za-z0-9_-]{2,40}" defaultValue="S360" />
+            <Input
+              id="vendorCode"
+              data-icon="tag"
+              name="vendorCode"
+              required
+              pattern="[A-Za-z0-9_-]{2,40}"
+              defaultValue="S360"
+            />
           </div>
           {mode === 'live' && (
             <>
@@ -510,7 +517,7 @@ function SimulatePanel({
       <div className="mt-3 flex flex-wrap items-end gap-2">
         <div>
           <Label htmlFor="sim-project">Project</Label>
-          <Select id="sim-project" name="projectCode" required className="w-full max-w-64">
+          <Select id="sim-project" data-icon="folder" name="projectCode" required className="w-full max-w-64">
             {projects.map((p) => (
               <option key={p.id} value={p.projectCode}>
                 {supplyCode(p.projectCode)} · {p.name.replace('FIXTURE · ', '')}
@@ -520,7 +527,7 @@ function SimulatePanel({
         </div>
         <div>
           <Label htmlFor="sim-status">New SampTrek status</Label>
-          <Select id="sim-status" name="status" defaultValue="HOLD" className="w-36">
+          <Select id="sim-status" data-icon="list" name="status" defaultValue="HOLD" className="w-36">
             {SampTrekProjectStatus.options.map((s) => (
               <option key={s}>{s}</option>
             ))}

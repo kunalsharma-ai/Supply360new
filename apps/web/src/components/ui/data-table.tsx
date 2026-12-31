@@ -19,6 +19,8 @@ export interface Column<T> {
   wide?: boolean;
   /** May be hidden; `off` starts hidden. */
   optional?: boolean | 'off';
+  /** Shown at the top of the column in place of the name, such as a box that ticks every row. */
+  top?: ReactNode;
   /** The head is for screen readers only, such as over buttons. */
   quiet?: boolean;
   className?: string;
@@ -214,7 +216,9 @@ export function DataTable<T>({
                       aria-sort={on ? (sort.desc ? 'descending' : 'ascending') : undefined}
                       className={cn(c.right && 'text-right', c.wide && 'w-full')}
                     >
-                      {c.quiet ? (
+                      {c.top ? (
+                        c.top
+                      ) : c.quiet ? (
                         <span className="sr-only">{c.head}</span>
                       ) : c.sort ? (
                         <button
@@ -248,7 +252,7 @@ export function DataTable<T>({
                     <td
                       key={c.key}
                       role="cell"
-                      data-head={c.quiet ? undefined : c.head}
+                      data-head={c.quiet || c.top ? undefined : c.head}
                       className={cn(c.right && 'dt-num', c.className)}
                     >
                       {c.cell(r)}

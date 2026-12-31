@@ -2,10 +2,11 @@
 import { type AudienceCriteria, type CellMapping, type QuickPlanCell } from '@s360/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Calculator, CircleCheck, CircleDashed, Info, Sparkles, UserPlus, Users } from 'lucide-react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useState } from 'react';
 import { toast } from 'sonner';
-import { errMsg, QuickDialog, usePlan } from '@/components/quick/quick-dialog';
+import { errMsg, usePlan } from '@/components/quick/plan';
 import { IconTile } from '@/components/fun/icon-tile';
 import { useCan } from '@/components/session';
 import { Badge } from '@/components/ui/badge';
@@ -29,6 +30,8 @@ import {
 import { countryName, fmtTime } from '@/lib/ingestion';
 import { CountsView } from './counts-view';
 import { CriteriaBuilder } from './criteria-builder';
+
+const QuickDialog = dynamic(() => import('@/components/quick/quick-dialog').then((m) => m.QuickDialog), { ssr: false });
 
 export function QuotasView({ projectId: id }: { projectId: string }) {
   const canRead = useCan('projects.read');
@@ -139,22 +142,34 @@ export function QuotasView({ projectId: id }: { projectId: string }) {
                 Samp360 DIY is not a vendor in any market of this project, or the sync has not run.
               </Empty>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm">
-                  <thead>
-                    <tr className="border-b border-border text-left text-xs text-muted">
-                      <th className="px-5 py-3 font-medium">Quota</th>
-                      <th className="px-3 py-3 font-medium">Who should answer</th>
-                      <th className="px-3 py-3 text-right font-medium">Done, all vendors</th>
-                      <th className="px-3 py-3 text-right font-medium">We need</th>
-                      <th className="px-3 py-3 text-right font-medium">People held</th>
-                      <th className="px-5 py-3 text-right font-medium">Actions</th>
+              <div className="dt dt-scroll" tabIndex={0}>
+                <table role="table" className="w-full text-sm">
+                  <thead role="rowgroup">
+                    <tr role="row" className="border-b border-border text-left text-xs text-muted">
+                      <th role="columnheader" className="px-5 py-3 font-medium">
+                        Quota
+                      </th>
+                      <th role="columnheader" className="px-3 py-3 font-medium">
+                        Who should answer
+                      </th>
+                      <th role="columnheader" className="px-3 py-3 text-right font-medium">
+                        Done, all vendors
+                      </th>
+                      <th role="columnheader" className="px-3 py-3 text-right font-medium">
+                        We need
+                      </th>
+                      <th role="columnheader" className="px-3 py-3 text-right font-medium">
+                        People held
+                      </th>
+                      <th role="columnheader" className="px-5 py-3 text-right font-medium">
+                        Actions
+                      </th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-border">
+                  <tbody role="rowgroup" className="divide-y divide-border">
                     {data.cells.map((c) => (
-                      <tr key={c.id} className={c.removed || !c.isOpen ? 'opacity-60' : ''}>
-                        <td className="px-5 py-3">
+                      <tr role="row" key={c.id} className={c.removed || !c.isOpen ? 'opacity-60' : ''}>
+                        <td role="cell" data-head="Quota" className="px-5 py-3">
                           <p className="font-medium">{cellLabel(c)}</p>
                           <p className="text-xs text-muted">
                             {c.group && `${c.group} · `}
@@ -164,7 +179,7 @@ export function QuotasView({ projectId: id }: { projectId: string }) {
                             <Badge tone="neutral">{c.removed ? 'Removed at the source' : 'Closed'}</Badge>
                           )}
                         </td>
-                        <td className="max-w-xs px-3 py-3 text-xs">
+                        <td role="cell" data-head="Who should answer" className="max-w-xs px-3 py-3 text-xs">
                           {c.criteria ? (
                             describeCriteria(c.criteria as AudienceCriteria, attrs)
                           ) : (
@@ -175,14 +190,16 @@ export function QuotasView({ projectId: id }: { projectId: string }) {
                             />
                           )}
                         </td>
-                        <td className="px-3 py-3 text-right tabular-nums">
+                        <td role="cell" data-head="Done, all vendors" className="px-3 py-3 text-right tabular-nums">
                           {fmtN(c.sourceCompletes)} <span className="text-muted">/ {fmtN(c.sourceTarget)}</span>
                         </td>
-                        <td className="px-3 py-3 text-right tabular-nums">{fmtN(c.allocation)}</td>
-                        <td className="px-3 py-3 text-right tabular-nums">
+                        <td role="cell" data-head="We need" className="px-3 py-3 text-right tabular-nums">
+                          {fmtN(c.allocation)}
+                        </td>
+                        <td role="cell" data-head="People held" className="px-3 py-3 text-right tabular-nums">
                           {fmtN(c.held)} <span className="text-muted">/ {fmtN(c.inviteCap || c.suggestedCap)}</span>
                         </td>
-                        <td className="px-5 py-3">
+                        <td role="cell" data-head="Actions" className="px-5 py-3">
                           <div className="flex justify-end gap-1">
                             {canMap && !c.removed && (
                               <Button
@@ -283,7 +300,7 @@ export function QuotasView({ projectId: id }: { projectId: string }) {
         >
           <div>
             <Label htmlFor="rel-reason">Reason (kept in the audit log)</Label>
-            <Input id="rel-reason" name="reason" required minLength={3} />
+            <Input id="rel-reason" data-icon="note" name="reason" required minLength={3} />
           </div>
           <div className="flex justify-end">
             <Button type="submit" variant="danger" disabled={release.isPending}>

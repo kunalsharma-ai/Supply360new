@@ -197,7 +197,6 @@ export default function MadpPage() {
                   References are per panel membership, not per person: Samp360 DIY lets a project hold people from one
                   panel only, so nobody is invited twice.
                 </li>
-                <li>Invitation dispatch, delivery callbacks and reward events arrive with later phases.</li>
               </ul>
             </CardBody>
           </Card>
@@ -208,7 +207,7 @@ export default function MadpPage() {
         <form onSubmit={onCreate} className="space-y-4">
           <div>
             <Label htmlFor="name">Name</Label>
-            <Input id="name" name="name" required minLength={2} defaultValue="MADP" />
+            <Input id="name" data-icon="tag" name="name" required minLength={2} defaultValue="MADP" />
           </div>
           <fieldset className="grid grid-cols-2 gap-2">
             <legend className="mb-1.5 text-xs font-medium text-muted">Mode</legend>
@@ -233,7 +232,14 @@ export default function MadpPage() {
               </div>
               <div>
                 <Label htmlFor="clientId">Service client id</Label>
-                <Input id="clientId" name="clientId" required pattern="[A-Za-z0-9_-]{6,80}" autoComplete="off" />
+                <Input
+                  id="clientId"
+                  data-icon="tag"
+                  name="clientId"
+                  required
+                  pattern="[A-Za-z0-9_-]{6,80}"
+                  autoComplete="off"
+                />
               </div>
               <div>
                 <Label htmlFor="secret">Client secret</Label>

@@ -12,6 +12,7 @@ import { Card, CardBody, CardHeader } from '@/components/ui/card';
 import { Dialog } from '@/components/ui/dialog';
 import { Input, Label, Select } from '@/components/ui/input';
 import { Empty, ErrorState, Loading } from '@/components/ui/states';
+import { zonesWith } from '@/lib/zones';
 import { api } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { ESCALATION_TEXT, when, type Overview, type Policy } from '@/lib/execution';
@@ -157,7 +158,7 @@ export function AutomationView() {
     },
     onError: (e) => toast.error(errMsg(e)),
   });
-  const set = (k: keyof Draft) => (e: React.ChangeEvent<HTMLInputElement>) =>
+  const set = (k: keyof Draft) => (e: { target: { value: string } }) =>
     setDraft((d) => ({ ...d, [k]: e.target.value }));
   const d = q.data;
   const halted = ov.data?.halted ?? d?.halted ?? false;
@@ -254,6 +255,7 @@ export function AutomationView() {
                     <Label htmlFor="p-title">Survey name (never the client or a health topic)</Label>
                     <Input
                       id="p-title"
+                      data-icon="tag"
                       value={draft.memberTitle}
                       onChange={set('memberTitle')}
                       minLength={2}
@@ -347,7 +349,11 @@ export function AutomationView() {
                     />
                     <div>
                       <Label htmlFor="p-tz">Time zone</Label>
-                      <Input id="p-tz" value={draft.timezone} onChange={set('timezone')} required />
+                      <Select id="p-tz" data-icon="globe" value={draft.timezone} onChange={set('timezone')} required>
+                        {zonesWith(draft.timezone).map((z) => (
+                          <option key={z}>{z}</option>
+                        ))}
+                      </Select>
                     </div>
                     <Num
                       id="p-link"
@@ -373,6 +379,7 @@ export function AutomationView() {
                       <Label htmlFor="p-qby">Whose clock</Label>
                       <Select
                         id="p-qby"
+                        data-icon="person"
                         value={draft.quietHoursBy}
                         onChange={(e) => setDraft((x) => ({ ...x, quietHoursBy: e.target.value }))}
                       >
@@ -385,6 +392,7 @@ export function AutomationView() {
                         <Label htmlFor="p-mtz">Other zone for a country (e.g. US=America/Chicago)</Label>
                         <Input
                           id="p-mtz"
+                          data-icon="globe"
                           value={draft.marketTimezones}
                           onChange={set('marketTimezones')}
                           placeholder="Usual zone of each country"
@@ -425,6 +433,7 @@ export function AutomationView() {
                       <Label htmlFor="p-rem">Reminders, hours after the invitation (empty for none)</Label>
                       <Input
                         id="p-rem"
+                        data-icon="bell"
                         value={draft.reminderOffsetsHours}
                         onChange={set('reminderOffsetsHours')}
                         placeholder="e.g. 24, 72"
@@ -462,7 +471,14 @@ export function AutomationView() {
                   <div className="flex flex-wrap items-end gap-3">
                     <div className="min-w-64 flex-1">
                       <Label htmlFor="p-reason">Why this change?</Label>
-                      <Input id="p-reason" value={draft.reason} onChange={set('reason')} minLength={3} required />
+                      <Input
+                        id="p-reason"
+                        data-icon="note"
+                        value={draft.reason}
+                        onChange={set('reason')}
+                        minLength={3}
+                        required
+                      />
                     </div>
                     <Button type="submit" variant="primary" disabled={save.isPending}>
                       Save
@@ -516,6 +532,7 @@ export function AutomationView() {
             <Label htmlFor="stop-reason">Reason (kept in the audit log)</Label>
             <Input
               id="stop-reason"
+              data-icon="note"
               value={stopReason}
               onChange={(e) => setStopReason(e.target.value)}
               minLength={3}
@@ -540,7 +557,7 @@ function Num(p: {
   id: string;
   label: string;
   value: string;
-  onChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
+  onChange: (e: { target: { value: string } }) => void;
   min?: number;
   max?: number;
   required?: boolean;

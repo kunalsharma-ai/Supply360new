@@ -115,7 +115,13 @@ export function CopySetupDialog({
         <div>
           <Label htmlFor="setup-source">Copy from</Label>
           <div className="flex gap-2">
-            <Select id="setup-source" value={source} onChange={(e) => setSource(e.target.value)} required>
+            <Select
+              id="setup-source"
+              data-icon="folder"
+              value={source}
+              onChange={(e) => setSource(e.target.value)}
+              required
+            >
               <option value="">Choose a template or project…</option>
               {!!templates.data?.length && (
                 <optgroup label="Saved templates">
@@ -222,6 +228,7 @@ export function CopySetupDialog({
           <Label htmlFor="setup-reason">Reason</Label>
           <Input
             id="setup-reason"
+            data-icon="note"
             required
             minLength={3}
             maxLength={500}
@@ -288,6 +295,7 @@ export function SaveTemplateDialog({
           <Label htmlFor="tpl-name">Template name</Label>
           <Input
             id="tpl-name"
+            data-icon="tag"
             name="name"
             required
             minLength={2}
@@ -298,7 +306,7 @@ export function SaveTemplateDialog({
         </div>
         <div>
           <Label htmlFor="tpl-desc">Description (optional)</Label>
-          <Input id="tpl-desc" name="description" maxLength={300} />
+          <Input id="tpl-desc" data-icon="note" name="description" maxLength={300} />
         </div>
         <div className="flex items-center justify-between gap-2">
           <Badge>Criteria and numbers only</Badge>

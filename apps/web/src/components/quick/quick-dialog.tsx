@@ -4,7 +4,6 @@ import {
   IGNORE_EFFECT,
   type IgnorableCheck,
   type LaunchReadiness,
-  type QuickPlan,
   type QuickResult,
 } from '@s360/contracts';
 import { useMutation, useQuery } from '@tanstack/react-query';
@@ -17,20 +16,11 @@ import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
 import { Input, Label } from '@/components/ui/input';
 import { ErrorState, Loading } from '@/components/ui/states';
-import { api, ApiError } from '@/lib/api';
+import { greetNow } from '@/components/greetings/ask';
+import { errMsg, usePlan } from '@/components/quick/plan';
+import { api } from '@/lib/api';
 import { cellLabel, describeCriteria, fmtN, type Attribute, type Catalogue } from '@/lib/audience';
 import { countryName } from '@/lib/ingestion';
-
-export const errMsg = (e: unknown) => (e instanceof ApiError ? (e.problem.detail ?? e.message) : 'Request failed');
-
-export const usePlan = (projectId: string | null, enabled: boolean) =>
-  useQuery({
-    queryKey: ['quick-setup', projectId],
-    queryFn: () => api<QuickPlan>(`/projects/${projectId}/quick-setup`),
-    enabled: enabled && !!projectId,
-    retry: false,
-    staleTime: 60_000,
-  });
 
 const linkOk = (url: string) => EntryLinkApproval.safeParse({ entryUrl: url.trim() }).success;
 
@@ -83,6 +73,7 @@ export function QuickDialog({
       if (r.problems.length) return setResult(r);
       toast.success(r.launched ? 'Launched' : `Done: ${fmtN(r.held)} people held`);
       onClose();
+      if (r.launched) greetNow();
     },
     onError: (e) => {
       onDone();

@@ -1,5 +1,5 @@
 'use client';
-import { Check, Monitor, Moon, Play, RotateCcw, Sun, X } from 'lucide-react';
+import { Check, Monitor, Moon, RotateCcw, Sun, X } from 'lucide-react';
 import { Dialog as D } from 'radix-ui';
 import { useEffect, useId, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import { toast } from 'sonner';
@@ -225,12 +225,10 @@ function Preview({ look, mode }: { look: Look; mode: Mode }) {
 export function LookPanel({
   open,
   onOpenChange,
-  onPlay,
 }: {
   open: boolean;
   onOpenChange: (o: boolean) => void;
   /** Plays the film; only inside the app. */
-  onPlay?: () => void;
 }) {
   const { look, setLook } = useLook();
   const [draft, setDraft] = useState(look);
@@ -382,22 +380,17 @@ export function LookPanel({
                 <FunSwitch
                   checked={draft.welcome}
                   onCheckedChange={(v) => set('welcome', v)}
-                  label="Welcome film after signing in"
+                  label="Greet me after signing in"
                 />
-                {onPlay && (
-                  <Button size="sm" onClick={onPlay}>
-                    <Play /> Play it
-                  </Button>
-                )}
               </div>
               <label className="block text-sm font-semibold">
-                Colours of the film
+                Colours of that greeting
                 <Select
                   className="mt-1.5"
                   value={draft.welcomeTheme ?? ''}
                   onChange={(e) => set('welcomeTheme', (e.target.value || null) as LookTheme | null)}
                 >
-                  <option value="">Same as the theme</option>
+                  <option value="">The greeting's own</option>
                   {THEMES.map((t) => (
                     <option key={t.id} value={t.id}>
                       {t.name}

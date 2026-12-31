@@ -60,6 +60,7 @@ import { AccountsController } from './accounts/accounts.controller.js';
 import { AccountsService } from './accounts/accounts.service.js';
 import { SupportController } from './support/support.controller.js';
 import { SendingService } from './sending/sending.service.js';
+import { GreetingsController } from './greetings/greetings.controller.js';
 
 @Module({})
 export class AppModule {
@@ -117,6 +118,7 @@ export class AppModule {
         SendingController,
         AccountsController,
         SupportController,
+        GreetingsController,
         AlertsController,
         HealthController,
         MetricsController,

@@ -300,6 +300,7 @@ export function AutopilotCard({ projectId }: { projectId: string }) {
                 <Label htmlFor="ap-reason">Reason for this change</Label>
                 <Input
                   id="ap-reason"
+                  data-icon="note"
                   value={draft.reason}
                   onChange={(e) => setDraft({ ...draft, reason: e.target.value })}
                   minLength={3}
@@ -322,29 +323,49 @@ export function AutopilotCard({ projectId }: { projectId: string }) {
             <p className="mb-2 text-xs font-semibold tracking-wide text-muted uppercase">
               Next waves ({when(v.lastPlan.at)})
             </p>
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead className="text-left text-xs text-muted">
-                  <tr>
-                    <th className="py-1 pr-3">Cell</th>
-                    <th className="py-1 pr-3">Completes</th>
-                    <th className="py-1 pr-3">Completion rate</th>
-                    <th className="py-1 pr-3">Still to invite</th>
-                    <th className="py-1 pr-3">This wave</th>
-                    <th className="py-1">Limited by</th>
+            <div className="dt dt-scroll rounded-xl border border-border" tabIndex={0}>
+              <table role="table" className="w-full text-sm">
+                <thead role="rowgroup" className="text-left text-xs text-muted">
+                  <tr role="row">
+                    <th role="columnheader" className="py-1 pr-3">
+                      Cell
+                    </th>
+                    <th role="columnheader" className="py-1 pr-3">
+                      Completes
+                    </th>
+                    <th role="columnheader" className="py-1 pr-3">
+                      Completion rate
+                    </th>
+                    <th role="columnheader" className="py-1 pr-3">
+                      Still to invite
+                    </th>
+                    <th role="columnheader" className="py-1 pr-3">
+                      This wave
+                    </th>
+                    <th role="columnheader" className="py-1">
+                      Limited by
+                    </th>
                   </tr>
                 </thead>
-                <tbody>
+                <tbody role="rowgroup">
                   {v.lastPlan.cells.map((c) => (
-                    <tr key={c.cellId} className="border-t border-border">
-                      <td className="py-1.5 pr-3 font-medium">{c.cell}</td>
-                      <td className="py-1.5 pr-3">
+                    <tr role="row" key={c.cellId} className="border-t border-border">
+                      <td role="cell" data-head="Cell" className="py-1.5 pr-3 font-medium">
+                        {c.cell}
+                      </td>
+                      <td role="cell" data-head="Completes" className="py-1.5 pr-3">
                         {c.completes} / {c.target}
                       </td>
-                      <td className="py-1.5 pr-3">{c.ratePercent} %</td>
-                      <td className="py-1.5 pr-3">{c.need}</td>
-                      <td className="py-1.5 pr-3 font-bold">{c.size}</td>
-                      <td className="py-1.5">
+                      <td role="cell" data-head="Completion rate" className="py-1.5 pr-3">
+                        {c.ratePercent} %
+                      </td>
+                      <td role="cell" data-head="Still to invite" className="py-1.5 pr-3">
+                        {c.need}
+                      </td>
+                      <td role="cell" data-head="This wave" className="py-1.5 pr-3 font-bold">
+                        {c.size}
+                      </td>
+                      <td role="cell" data-head="Limited by" className="py-1.5">
                         <Badge tone={c.limitedBy === 'target_reached' ? 'success' : 'neutral'}>
                           {LIMITED[c.limitedBy] ?? c.limitedBy}
                         </Badge>

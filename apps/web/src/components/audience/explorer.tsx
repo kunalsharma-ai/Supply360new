@@ -184,6 +184,7 @@ export function AudienceExplorer() {
                       <div className="flex gap-2">
                         <Input
                           id="seg-name"
+                          data-icon="tag"
                           placeholder="e.g. US urban women"
                           value={name}
                           onChange={(e) => setName(e.target.value)}

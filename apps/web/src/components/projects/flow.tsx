@@ -10,7 +10,7 @@ import {
   useSampleRequests,
   type SampleRequest,
 } from '@/components/marketplace/sample-requests-view';
-import { errMsg } from '@/components/quick/quick-dialog';
+import { errMsg } from '@/components/quick/plan';
 import { SendingPlan } from '@/components/sending/sending-plan';
 import { useCan } from '@/components/session';
 import { Button } from '@/components/ui/button';

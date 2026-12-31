@@ -1340,3 +1340,61 @@ export const supportMessages = pgTable(
   },
   (t) => [index('support_messages_request').on(t.tenantId, t.requestId, t.createdAt)],
 );
+
+/** A workspace's own greeting messages, and its changes to the built-in ones (contracts BUILT_IN_GREETINGS). */
+export const greetingMessages = pgTable(
+  'greeting_messages',
+  {
+    id: id(),
+    tenantId: tenantId(),
+    /** The built-in message this one replaces; null for one's own. */
+    builtIn: text('built_in'),
+    kind: text('kind').notNull(),
+    title: text('title').notNull(),
+    line: text('line').notNull().default(''),
+    /** ISO dates. */
+    fromDay: text('from_day'),
+    toDay: text('to_day'),
+    yearly: boolean('yearly').notNull().default(false),
+    archived: boolean('archived').notNull().default(false),
+    updatedBy: uuid('updated_by'),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex('greeting_messages_built_in').on(t.tenantId, t.builtIn)],
+);
+
+/** What a person was greeted with, so nothing comes twice. */
+export const greetingsSeen = pgTable(
+  'greetings_seen',
+  {
+    id: id(),
+    tenantId: tenantId(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    kind: text('kind').notNull(),
+    /** What it was about, such as the day or the project: unique for a person. */
+    key: text('key').notNull(),
+    messageId: text('message_id').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex('greetings_seen_key').on(t.tenantId, t.userId, t.key),
+    index('greetings_seen_user').on(t.tenantId, t.userId, t.createdAt.desc()),
+  ],
+);
+
+/** A person's own choices about greetings (contracts GreetingPrefs). */
+export const greetingPrefs = pgTable(
+  'greeting_prefs',
+  {
+    userId: uuid('user_id')
+      .primaryKey()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    tenantId: tenantId(),
+    prefs: jsonb('prefs').notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('greeting_prefs_tenant').on(t.tenantId)],
+);

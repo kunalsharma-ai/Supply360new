@@ -1,7 +1,21 @@
 'use client';
+import { Tabs } from '@/components/ui/tabs';
 import { type AccessRequest, ROLE_LABELS, Role, canGrant, type UserSummary } from '@s360/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, Copy, KeyRound, Mail, Phone, Plus, ShieldCheck, ShieldOff, UserCog, X } from 'lucide-react';
+import {
+  Check,
+  Copy,
+  KeyRound,
+  Mail,
+  Phone,
+  Plus,
+  ShieldCheck,
+  ShieldOff,
+  UserCog,
+  UserRoundPlus,
+  UsersRound,
+  X,
+} from 'lucide-react';
 import { useSearchParams } from 'next/navigation';
 import { useEffect, useState, type FormEvent } from 'react';
 import { toast } from 'sonner';
@@ -183,7 +197,7 @@ function Requests({
           ) : (
             <div>
               <Label htmlFor="why">Reason (kept in the activity log)</Label>
-              <Input id="why" name="why" required minLength={3} maxLength={300} />
+              <Input id="why" data-icon="note" name="why" required minLength={3} maxLength={300} />
             </div>
           )}
           <div className="flex justify-end gap-2">
@@ -295,37 +309,29 @@ export default function UsersPage() {
           )
         }
       />
-      <div
-        role="tablist"
-        aria-label="People and roles"
-        className="mb-5 flex w-fit max-w-full flex-wrap gap-1 rounded-2xl border border-border bg-surface p-1.5"
-      >
-        {(
-          [
-            ['people', 'People'],
-            ...(canManage ? [['requests', 'Requests'] as const] : []),
-            ['roles', 'What each role may do'],
-          ] as [Tab, string][]
-        ).map(([t, label]) => (
-          <button
-            key={t}
-            role="tab"
-            aria-selected={tab === t}
-            onClick={() => setTab(t)}
-            className={cn(
-              'inline-flex h-10 items-center gap-2 rounded-xl px-4 text-sm font-semibold transition-colors',
-              tab === t ? 'btn-primary' : 'text-muted hover:bg-surface-2 hover:text-text',
-            )}
-          >
-            {label}
-            {t === 'requests' && waiting > 0 && (
-              <span className="fun-pop rounded-full bg-red-700 px-2 text-xs leading-5 font-bold text-white tabular-nums">
-                {waiting}
-              </span>
-            )}
-          </button>
-        ))}
-      </div>
+      <Tabs<Tab>
+        label="People and roles"
+        value={tab}
+        onChange={setTab}
+        items={[
+          { key: 'people', label: 'People', icon: UsersRound },
+          ...(canManage
+            ? [
+                {
+                  key: 'requests' as const,
+                  label: 'Requests',
+                  icon: UserRoundPlus,
+                  extra: waiting > 0 && (
+                    <span className="fun-pop rounded-full bg-red-700 px-2 text-xs leading-5 font-bold text-white tabular-nums">
+                      {waiting}
+                    </span>
+                  ),
+                },
+              ]
+            : []),
+          { key: 'roles', label: 'What each role may do', icon: ShieldCheck },
+        ]}
+      />
 
       {tab === 'requests' && canManage && (
         <Requests
@@ -503,7 +509,7 @@ export default function UsersPage() {
         <form onSubmit={onCreate} className="space-y-4">
           <div>
             <Label htmlFor="n-name">Full name</Label>
-            <Input id="n-name" name="name" required minLength={2} />
+            <Input id="n-name" data-icon="person" name="name" required minLength={2} />
           </div>
           <div>
             <Label htmlFor="n-email">Work e-mail</Label>
@@ -565,7 +571,7 @@ export default function UsersPage() {
         >
           <div>
             <Label htmlFor="reason">Reason (kept in the audit log)</Label>
-            <Input id="reason" name="reason" required minLength={3} />
+            <Input id="reason" data-icon="note" name="reason" required minLength={3} />
           </div>
           <div className="flex justify-end gap-2">
             <Button type="button" variant="secondary" onClick={() => setDisabling(null)}>
