@@ -65,12 +65,15 @@ export default function HomePage() {
           </Empty>
         </Panel>
       )}
-      <div className="mt-6 grid grid-cols-1 items-start gap-6 md:grid-cols-2 lg:grid-cols-1 2xl:grid-cols-2">
-        {d && d.items.length > 0 && <StatesPanel d={d} />}
-        <SetupGuide projects={d?.items} />
-        <Connections />
-        {d && d.items.length > 0 && <UpdatesPanel />}
-      </div>
+      {/* Only once the part above has its height, so nothing here is pushed down. */}
+      {!projects.isLoading && (
+        <div className="mt-6 grid grid-cols-1 items-start gap-6 md:grid-cols-2 lg:grid-cols-1 2xl:grid-cols-2">
+          {d && d.items.length > 0 && <StatesPanel d={d} />}
+          <SetupGuide projects={d?.items} />
+          <Connections />
+          {d && d.items.length > 0 && <UpdatesPanel />}
+        </div>
+      )}
     </>
   );
 }
