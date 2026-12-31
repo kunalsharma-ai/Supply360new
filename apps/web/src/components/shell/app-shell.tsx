@@ -7,11 +7,13 @@ import { Dialog as D } from 'radix-ui';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import { api } from '@/lib/api';
+import { forgetPlaces } from '@/lib/nav-memory';
 import { Tilt } from '../fun/tilt';
 import { useLook } from '../providers';
 import { LookPanel } from '../look/look-panel';
 import { useSectionStyle, usePlace } from '../section';
 import { useCan, useSession } from '../session';
+import { TooltipProvider } from '../ui/tooltip';
 import { takeWelcome } from '../welcome/flag';
 import { CommandPalette } from './command-palette';
 import { CopilotDrawer } from './copilot-drawer';
@@ -89,6 +91,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       /* already signed out */
     }
     qc.clear();
+    forgetPlaces();
     toast.success('Signed out');
     router.replace('/login');
   };
@@ -100,75 +103,86 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   return (
     <ShellCtx.Provider value={shell}>
-      <div className="group/shell min-h-screen" data-menu={collapsed ? 'small' : 'open'} style={style}>
-        <a
-          href="#main"
-          className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded focus:bg-accent focus:px-3 focus:py-2 focus:text-accent-contrast"
-        >
-          Skip to content
-        </a>
-        <Tilt />
-        <Topbar
-          onOpenPalette={() => setPalette(true)}
-          onOpenHow={() => setHow(true)}
-          onOpenLook={() => setLookOpen(true)}
-          onOpenMobileNav={() => setMobileNav(true)}
-          onSignOut={signOut}
-        />
-        <div className="flex">
-          <Sidebar
-            collapsed={collapsed}
-            onToggle={toggle}
+      <TooltipProvider>
+        <div className="group/shell min-h-screen" data-menu={collapsed ? 'small' : 'open'} style={style}>
+          <a
+            href="#main"
+            className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded focus:bg-accent focus:px-3 focus:py-2 focus:text-accent-contrast"
+          >
+            Skip to content
+          </a>
+          <Tilt />
+          <Topbar
+            onOpenPalette={() => setPalette(true)}
+            onOpenHow={() => setHow(true)}
+            onOpenLook={() => setLookOpen(true)}
+            onOpenMobileNav={() => setMobileNav(true)}
+            onSignOut={signOut}
             onCopilot={canCopilot ? () => setCopilot(true) : undefined}
           />
-          <main id="main" className="mx-auto w-full max-w-[96rem] min-w-0 flex-1 px-4 py-5 md:px-7 md:py-6">
-            <PageTabs />
-            {/* A page of the same project keeps its frame, so only what changes moves. */}
-            <div key={path.startsWith('/projects/') ? path.split('/').slice(0, 3).join('/') : path} className="page-in">
-              {children}
-            </div>
-          </main>
-        </div>
-        <CommandPalette open={palette} onOpenChange={setPalette} onSignOut={signOut} onLook={() => setLookOpen(true)} />
-        <HowItWorks open={how} onOpenChange={setHow} />
-        <CopilotDrawer open={copilot} onOpenChange={setCopilot} />
-        <LookPanel
-          open={lookOpen}
-          onOpenChange={setLookOpen}
-          onPlay={() => {
-            setLookOpen(false);
-            setWelcome(true);
-          }}
-        />
-        {welcome && <Welcome name={me.user.name.split(' ')[0] ?? ''} onDone={() => setWelcome(false)} />}
-        <D.Root open={mobileNav} onOpenChange={setMobileNav}>
-          <D.Portal>
-            <D.Overlay className="fade-in fixed inset-0 z-40 bg-black/55 backdrop-blur-sm md:hidden" />
-            <D.Content className="shell-nav slide-left fixed inset-y-0 left-0 z-50 w-[min(86vw,19rem)] overflow-y-auto p-3.5 md:hidden">
-              <div className="mb-4 flex items-center justify-between pl-1.5">
-                <Logo onDark={look.menu !== 'light' || !!look.menuColour} />
-                <D.Title className="sr-only">Navigation</D.Title>
-                <D.Description className="sr-only">Pages of Samp360 DIY</D.Description>
-                <D.Close aria-label="Close navigation" className="rounded-xl border border-border p-2.5 text-muted">
-                  <X className="size-4" />
-                </D.Close>
+          <div className="flex">
+            <Sidebar
+              collapsed={collapsed}
+              onToggle={toggle}
+              onCopilot={canCopilot ? () => setCopilot(true) : undefined}
+            />
+            <main id="main" className="mx-auto w-full max-w-[96rem] min-w-0 flex-1 px-4 py-5 md:px-7 md:py-6">
+              <PageTabs />
+              {/* A page of the same project keeps its frame, so only what changes moves. */}
+              <div
+                key={path.startsWith('/projects/') ? path.split('/').slice(0, 3).join('/') : path}
+                className="page-in"
+              >
+                {children}
               </div>
-              <MenuList onGo={() => setMobileNav(false)} />
-              {canCopilot && (
-                <button
-                  className="mt-3 w-full rounded-xl border border-border px-4 py-3 text-sm font-semibold text-text"
-                  onClick={() => {
-                    setMobileNav(false);
-                    setCopilot(true);
-                  }}
-                >
-                  Ask Copilot
-                </button>
-              )}
-            </D.Content>
-          </D.Portal>
-        </D.Root>
-      </div>
+            </main>
+          </div>
+          <CommandPalette
+            open={palette}
+            onOpenChange={setPalette}
+            onSignOut={signOut}
+            onLook={() => setLookOpen(true)}
+          />
+          <HowItWorks open={how} onOpenChange={setHow} />
+          <CopilotDrawer open={copilot} onOpenChange={setCopilot} />
+          <LookPanel
+            open={lookOpen}
+            onOpenChange={setLookOpen}
+            onPlay={() => {
+              setLookOpen(false);
+              setWelcome(true);
+            }}
+          />
+          {welcome && <Welcome name={me.user.name.split(' ')[0] ?? ''} onDone={() => setWelcome(false)} />}
+          <D.Root open={mobileNav} onOpenChange={setMobileNav}>
+            <D.Portal>
+              <D.Overlay className="fade-in fixed inset-0 z-40 bg-black/55 backdrop-blur-sm md:hidden" />
+              <D.Content className="shell-nav slide-left fixed inset-y-0 left-0 z-50 w-[min(86vw,19rem)] overflow-y-auto p-3.5 md:hidden">
+                <div className="mb-4 flex items-center justify-between pl-1.5">
+                  <Logo onDark={look.menu !== 'light' || !!look.menuColour} />
+                  <D.Title className="sr-only">Navigation</D.Title>
+                  <D.Description className="sr-only">Pages of Samp360 DIY</D.Description>
+                  <D.Close aria-label="Close navigation" className="rounded-xl border border-border p-2.5 text-muted">
+                    <X className="size-4" />
+                  </D.Close>
+                </div>
+                <MenuList onGo={() => setMobileNav(false)} />
+                {canCopilot && (
+                  <button
+                    className="mt-3 w-full rounded-xl border border-border px-4 py-3 text-sm font-semibold text-text"
+                    onClick={() => {
+                      setMobileNav(false);
+                      setCopilot(true);
+                    }}
+                  >
+                    Ask Copilot
+                  </button>
+                )}
+              </D.Content>
+            </D.Portal>
+          </D.Root>
+        </div>
+      </TooltipProvider>
     </ShellCtx.Provider>
   );
 }

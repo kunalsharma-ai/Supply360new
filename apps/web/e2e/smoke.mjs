@@ -159,8 +159,8 @@ check(
   (await guide.getByText('Demo data only').count()) === 2 && (await guide.getByText('1 of 4 done').isVisible()),
 );
 check(
-  'Ocean Blue is the default theme',
-  (await page.evaluate(() => document.documentElement.dataset.theme)) === 'ocean',
+  'Samp360 Royal is the default theme',
+  (await page.evaluate(() => document.documentElement.dataset.theme)) === 'royal',
 );
 await page.getByRole('button', { name: 'Help and support' }).click();
 await page.getByRole('menuitem', { name: 'How it works' }).click();
@@ -995,7 +995,7 @@ await page
   .first()
   .click();
 const themeNow = () => page.evaluate(() => document.documentElement.dataset.theme);
-check('a theme is only tried until it is applied', (await themeNow()) === 'ocean');
+check('a theme is only tried until it is applied', (await themeNow()) === 'royal');
 await axe('colours and style');
 await shot('08-look');
 await page.getByRole('button', { name: 'Apply' }).click();
@@ -1019,7 +1019,7 @@ const setLook = (theme, mode) =>
     },
     { theme, mode },
   );
-for (const t of ['aurora', 'emerald', 'royal', 'sunset', 'cyber', 'arctic', 'midnight', 'nature', 'cosmic', 'ocean'])
+for (const t of ['aurora', 'emerald', 'sunset', 'cyber', 'arctic', 'midnight', 'nature', 'cosmic', 'ocean', 'royal'])
   for (const mode of ['dark', 'light']) {
     await setLook(t, mode);
     await page.goto(`${BASE}/`);
@@ -1041,7 +1041,7 @@ for (const [what, path] of [
   await page.waitForLoadState('networkidle');
   await axe(`${what} (dark)`);
 }
-await setLook('ocean', 'light');
+await setLook('royal', 'light');
 
 // 8b. Help, and a request to the admins
 await page.goto(`${BASE}/help`);

@@ -1,11 +1,8 @@
 'use client';
-import { motion } from 'motion/react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useId } from 'react';
 import { cn } from '@/lib/cn';
 import { mayOpen, MODULES, PAGE_TABS } from '@/lib/modules';
-import { useFunMotion } from '../fun/use-fun-motion';
 import { useSession } from '../session';
 
 /** Links that look like tabs: each one is a page with its own address. */
@@ -22,8 +19,6 @@ export function LinkTabs({
   current?: string;
 }) {
   const path = usePathname();
-  const id = useId();
-  const move = useFunMotion();
   return (
     <nav
       aria-label={label}
@@ -37,17 +32,10 @@ export function LinkTabs({
             href={t.href}
             aria-current={on ? 'page' : undefined}
             className={cn(
-              'relative inline-flex h-10 items-center rounded-xl px-4 text-sm font-semibold transition-colors',
+              'tab-link relative inline-flex h-10 items-center rounded-xl px-4 text-sm font-semibold transition-colors',
               on ? 'text-white' : 'text-muted hover:bg-surface-2 hover:text-text',
             )}
           >
-            {on && (
-              <motion.span
-                layoutId={move ? `tab-${id}` : undefined}
-                transition={{ type: 'spring', stiffness: 420, damping: 34 }}
-                className="absolute inset-0 rounded-xl [background-color:var(--hero-1)] [background-image:var(--hero)]"
-              />
-            )}
             <span className="relative">{t.label}</span>
           </Link>
         );

@@ -10,10 +10,13 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardBody, CardHeader } from '@/components/ui/card';
 import { Dialog } from '@/components/ui/dialog';
+import { DataTable } from '@/components/ui/data-table';
+import { Status } from '@/components/ui/status';
 import { Input, Label, Select } from '@/components/ui/input';
 import { Empty, ErrorState, Loading } from '@/components/ui/states';
 import { api } from '@/lib/api';
 import { fmtN } from '@/lib/audience';
+import { words } from '@/lib/status';
 import { when } from '@/lib/execution';
 import { OUTCOME_TONE, type FlagRow, type RewardRow, type RunView } from '@/lib/fieldwork';
 import { Stat, Table, Td, Th, useFieldwork, useFixtureSource } from './fieldwork-views';
@@ -105,59 +108,82 @@ export function QualityCard({ projectId: project }: { projectId?: string }) {
         ) : !q.data.items.length ? (
           <Empty title="No flags here">Speeders, disagreeing sources and security outcomes appear here.</Empty>
         ) : (
-          <CardBody>
-            <Table
-              head={
-                <>
-                  <Th>Raised</Th>
-                  <Th>Project</Th>
-                  <Th>Person</Th>
-                  <Th>Flag</Th>
-                  <Th>Outcome</Th>
-                  <Th>Review</Th>
-                </>
-              }
-            >
-              {q.data.items.map((f) => (
-                <tr key={f.id}>
-                  <Td>
-                    <span className="text-xs text-muted">{when(f.createdAt)}</span>
-                  </Td>
-                  <Td mono>{supplyCode(f.projectCode)}</Td>
-                  <Td mono>
+          <DataTable
+            id="flags"
+            label="Quality flags"
+            rows={q.data.items}
+            rowKey={(f) => f.id}
+            columns={[
+              {
+                key: 'flag',
+                head: 'Flag',
+                wide: true,
+                sort: (f) => f.kind,
+                cell: (f) => (
+                  <>
+                    <span className="block font-semibold">{FLAG_LABEL[f.kind] ?? f.kind}</span>
+                    <span className="block text-xs font-normal text-muted">{flagDetail(f)}</span>
+                  </>
+                ),
+              },
+              ...(project
+                ? []
+                : [
+                    {
+                      key: 'project',
+                      head: 'Project',
+                      sort: (f: FlagRow) => f.projectCode,
+                      cell: (f: FlagRow) => <span className="font-mono text-xs">{supplyCode(f.projectCode)}</span>,
+                    },
+                  ]),
+              {
+                key: 'person',
+                head: 'Person',
+                optional: true as const,
+                cell: (f) => (
+                  <span className="font-mono text-xs">
                     {f.countryCode} …{f.invitationId.slice(-8)}
-                  </Td>
-                  <Td>
-                    <p className="font-medium">{FLAG_LABEL[f.kind] ?? f.kind}</p>
-                    <p className="text-xs text-muted">{flagDetail(f)}</p>
-                  </Td>
-                  <Td>
-                    <Badge tone={OUTCOME_TONE(f.outcome)}>{f.outcome?.replace('_', ' ') ?? 'none'}</Badge>
-                  </Td>
-                  <Td>
-                    {f.status === 'open' ? (
-                      canReview ? (
-                        <div className="flex gap-1.5">
-                          <Button size="sm" onClick={() => setPending({ f, decision: 'accept' })}>
-                            Accept
-                          </Button>
-                          <Button size="sm" onClick={() => setPending({ f, decision: 'dismiss' })}>
-                            Dismiss
-                          </Button>
-                        </div>
-                      ) : (
-                        <Badge tone="warning">open</Badge>
-                      )
+                  </span>
+                ),
+              },
+              {
+                key: 'outcome',
+                head: 'Outcome',
+                sort: (f) => f.outcome,
+                cell: (f) => <Badge tone={OUTCOME_TONE(f.outcome)}>{f.outcome?.replace('_', ' ') ?? 'none'}</Badge>,
+              },
+              {
+                key: 'raised',
+                head: 'Raised',
+                optional: true as const,
+                sort: (f) => f.createdAt,
+                cell: (f) => <span className="whitespace-nowrap text-muted">{when(f.createdAt)}</span>,
+              },
+              {
+                key: 'review',
+                head: 'Review',
+                cell: (f) =>
+                  f.status === 'open' ? (
+                    canReview ? (
+                      <div className="flex gap-1.5">
+                        <Button size="sm" onClick={() => setPending({ f, decision: 'accept' })}>
+                          Accept
+                        </Button>
+                        <Button size="sm" onClick={() => setPending({ f, decision: 'dismiss' })}>
+                          Dismiss
+                        </Button>
+                      </div>
                     ) : (
-                      <span className="text-xs text-muted">
-                        <Badge tone={f.status === 'accepted' ? 'danger' : 'neutral'}>{f.status}</Badge> {f.reviewReason}
-                      </span>
-                    )}
-                  </Td>
-                </tr>
-              ))}
-            </Table>
-          </CardBody>
+                      <Status value="open" />
+                    )
+                  ) : (
+                    <span className="text-xs text-muted">
+                      <Status value={f.status} /> {f.reviewReason}
+                    </span>
+                  ),
+              },
+            ]}
+          />
         )}
       </Card>
       <Dialog
@@ -347,7 +373,7 @@ export function Reconciliation({ id }: { id: string }) {
                 <tr key={r.id}>
                   <Td>{when(r.startedAt)}</Td>
                   <Td>
-                    <Badge tone={r.status === 'finished' ? 'success' : 'danger'}>{r.status}</Badge>
+                    <Status value={r.status} />
                   </Td>
                   <Td right>{fmtN(r.summary.sessions)}</Td>
                   <Td right>{fmtN(r.summary.applied)}</Td>
@@ -443,54 +469,67 @@ export function RewardsCard({ projectId }: { projectId?: string }) {
             They appear once the client approves or rejects completes at the source.
           </Empty>
         ) : (
-          <CardBody>
-            <Table
-              head={
-                <>
-                  <Th>Created</Th>
-                  <Th>Project</Th>
-                  <Th>Person</Th>
-                  <Th>Client</Th>
-                  <Th right>Points</Th>
-                  <Th>Status</Th>
-                  <Th>Idempotency key</Th>
-                  <Th right>Attempts</Th>
-                </>
-              }
-            >
-              {q.data.items.map((r) => (
-                <tr key={r.id}>
-                  <Td>
-                    <span className="text-xs text-muted">{when(r.createdAt)}</span>
-                  </Td>
-                  <Td mono>{supplyCode(r.projectCode)}</Td>
-                  <Td mono>
+          <DataTable
+            id="rewards"
+            label="Rewards"
+            rows={q.data.items}
+            rowKey={(r) => r.id}
+            columns={[
+              {
+                key: 'person',
+                head: 'Person',
+                cell: (r) => (
+                  <span className="font-mono text-xs">
                     {r.countryCode} …{r.invitationId.slice(-8)}
-                  </Td>
-                  <Td>{r.decision}</Td>
-                  <Td right>{r.points === null ? '—' : fmtN(r.points)}</Td>
-                  <Td>
-                    <Badge
-                      tone={
-                        r.status === 'acknowledged'
-                          ? 'success'
-                          : r.status === 'pending'
-                            ? 'warning'
-                            : r.status === 'cancelled'
-                              ? 'neutral'
-                              : 'danger'
-                      }
-                    >
-                      {r.status}
-                    </Badge>
-                    {r.detail && <p className="mt-1 text-xs text-muted">{r.detail}</p>}
-                  </Td>
-                  <Td mono>{r.idempotencyKey.slice(0, 24)}…</Td>
-                  <Td right>{r.attempts}</Td>
-                </tr>
-              ))}
-            </Table>
-          </CardBody>
+                  </span>
+                ),
+              },
+              ...(projectId
+                ? []
+                : [
+                    {
+                      key: 'project',
+                      head: 'Project',
+                      sort: (r: RewardRow) => r.projectCode,
+                      cell: (r: RewardRow) => <span className="font-mono text-xs">{supplyCode(r.projectCode)}</span>,
+                    },
+                  ]),
+              { key: 'client', head: 'Client', sort: (r) => r.decision, cell: (r) => words(r.decision) },
+              {
+                key: 'points',
+                head: 'Points',
+                right: true,
+                sort: (r) => r.points,
+                cell: (r) => (r.points === null ? '—' : fmtN(r.points)),
+              },
+              {
+                key: 'status',
+                head: 'Status',
+                wide: true,
+                sort: (r) => r.status,
+                cell: (r) => (
+                  <span>
+                    <Status value={r.status} />
+                    {r.detail && <span className="mt-1 block text-xs text-muted">{r.detail}</span>}
+                  </span>
+                ),
+              },
+              {
+                key: 'key',
+                head: 'Idempotency key',
+                optional: true as const,
+                cell: (r) => <span className="font-mono text-xs">{r.idempotencyKey.slice(0, 24)}…</span>,
+              },
+              { key: 'tries', head: 'Attempts', right: true, optional: 'off' as const, cell: (r) => r.attempts },
+              {
+                key: 'created',
+                head: 'Created',
+                optional: true as const,
+                sort: (r) => r.createdAt,
+                cell: (r) => <span className="whitespace-nowrap text-muted">{when(r.createdAt)}</span>,
+              },
+            ]}
+          />
         )}
       </Card>
     </div>

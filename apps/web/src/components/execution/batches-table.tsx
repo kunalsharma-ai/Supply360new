@@ -1,7 +1,8 @@
 'use client';
 import { supplyCode } from '@s360/contracts';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { DataTable } from '@/components/ui/data-table';
+import { Status } from '@/components/ui/status';
 import { fmtN } from '@/lib/audience';
 import { BATCH_TONE, when, type BatchRow } from '@/lib/execution';
 
@@ -16,53 +17,75 @@ export function BatchesTable({
   actions?: (b: BatchRow) => React.ReactNode;
 }) {
   return (
-    <div className="overflow-x-auto">
-      <table className="w-full text-sm">
-        <thead>
-          <tr className="border-b border-border text-left text-xs text-muted">
-            {showProject && <th className="py-2 pr-3 font-medium">Project</th>}
-            <th className="py-2 pr-3 font-medium">Quota</th>
-            <th className="px-3 py-2 font-medium">Status</th>
-            <th className="px-3 py-2 font-medium">From</th>
-            <th className="px-3 py-2 text-right font-medium">Size</th>
-            <th className="px-3 py-2 text-right font-medium">Refused</th>
-            <th className="px-3 py-2 text-right font-medium">Sent</th>
-            <th className="px-3 py-2 font-medium">When</th>
-            {actions && <th className="py-2 pl-3 text-right font-medium">Actions</th>}
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-border">
-          {rows.map((b) => (
-            <tr key={b.id}>
-              {showProject && (
-                <td className="py-2 pr-3 font-mono text-xs">{b.projectCode ? supplyCode(b.projectCode) : '—'}</td>
-              )}
-              <td className="py-2 pr-3">{b.countryCode ? `${b.countryCode} · ${b.cellName}` : b.cellId.slice(0, 8)}</td>
-              <td className="px-3 py-2">
-                <Badge tone={BATCH_TONE[b.status]}>{b.status}</Badge>
+    <div className="overflow-hidden rounded-xl border border-border">
+      <DataTable
+        id="batches"
+        label="Batches"
+        rows={rows}
+        rowKey={(b) => b.id}
+        columns={[
+          {
+            key: 'quota',
+            head: 'Quota',
+            wide: true,
+            cell: (b) => (
+              <>
+                <span className="block font-semibold">
+                  {b.countryCode ? `${b.countryCode} · ${b.cellName}` : b.cellId.slice(0, 8)}
+                </span>
+                {showProject && b.projectCode && (
+                  <span className="block font-mono text-xs font-normal text-muted">{supplyCode(b.projectCode)}</span>
+                )}
+              </>
+            ),
+          },
+          {
+            key: 'status',
+            head: 'Status',
+            sort: (b) => b.status,
+            cell: (b) => (
+              <span>
+                <Status value={b.status} tone={BATCH_TONE[b.status]} />
                 {b.blockedText && (
-                  <p className="mt-1 text-xs text-muted">
+                  <span className="mt-1 block text-xs text-muted">
                     {b.status === 'blocked' ? 'Stopped: ' : 'Waiting: '}
                     {b.blockedText}
-                  </p>
+                  </span>
                 )}
-              </td>
-              <td className="px-3 py-2 text-xs text-muted">
+              </span>
+            ),
+          },
+          {
+            key: 'from',
+            head: 'From',
+            optional: true,
+            cell: (b) => (
+              <span className="text-muted">
                 {b.origin === 'system' ? `System (${b.mode.replace('_', '-')})` : 'Person'}
-              </td>
-              <td className="px-3 py-2 text-right tabular-nums">{fmtN(b.size)}</td>
-              <td className="px-3 py-2 text-right tabular-nums">{fmtN(b.refused)}</td>
-              <td className="px-3 py-2 text-right tabular-nums">{fmtN(b.sent)}</td>
-              <td className="px-3 py-2 text-xs text-muted">
+              </span>
+            ),
+          },
+          { key: 'size', head: 'Size', right: true, sort: (b) => b.size, cell: (b) => fmtN(b.size) },
+          { key: 'refused', head: 'Refused', right: true, optional: true, cell: (b) => fmtN(b.refused) },
+          { key: 'sent', head: 'Sent', right: true, sort: (b) => b.sent, cell: (b) => fmtN(b.sent) },
+          {
+            key: 'when',
+            head: 'When',
+            optional: true,
+            sort: (b) => b.scheduledAt ?? b.finishedAt ?? b.createdAt,
+            cell: (b) => (
+              <span className="text-muted">
                 {b.scheduledAt && b.status === 'approved'
                   ? `Scheduled ${when(b.scheduledAt)}`
                   : when(b.finishedAt ?? b.createdAt)}
-              </td>
-              {actions && <td className="py-2 pl-3 text-right">{actions(b)}</td>}
-            </tr>
-          ))}
-        </tbody>
-      </table>
+              </span>
+            ),
+          },
+          ...(actions
+            ? [{ key: 'do', head: 'Actions', quiet: true, className: 'text-right', cell: (b: BatchRow) => actions(b) }]
+            : []),
+        ]}
+      />
     </div>
   );
 }

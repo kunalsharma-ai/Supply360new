@@ -61,11 +61,11 @@ function SetupLinks() {
                 <li key={m.key}>
                   <Link
                     href={m.href}
-                    className="menu-link group flex items-center gap-3.5 rounded-xl px-3 py-3 transition-colors hover:bg-surface-2"
+                    className="group flex items-center gap-3.5 rounded-xl px-3 py-3 transition-colors hover:bg-surface-2"
                   >
                     <span
                       aria-hidden
-                      className="menu-tile grid size-11 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-m1 to-m2 text-white"
+                      className="grid size-11 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-m1 to-m2 text-white"
                     >
                       <ModuleIcon k={m.key} className="size-5" />
                     </span>

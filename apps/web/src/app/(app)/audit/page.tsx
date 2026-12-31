@@ -6,10 +6,18 @@ import { useCan } from '@/components/session';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Empty, ErrorState, Loading, NoPermission } from '@/components/ui/states';
+import { DataTable } from '@/components/ui/data-table';
+import { words } from '@/lib/status';
 import { fmtTime } from '@/lib/ingestion';
 import { api } from '@/lib/api';
 
 type Page = { items: AuditEvent[]; nextCursor: string | null };
+
+/** `auth.mfa_enrolled` as words: what it is about, then what was done. */
+const said = (action: string) => {
+  const [about, ...did] = action.split('.');
+  return did.length ? `${words(about)}: ${did.join(' ').replaceAll('_', ' ')}` : words(about);
+};
 
 export default function AuditPage() {
   const can = useCan('audit.read');
@@ -37,33 +45,60 @@ export default function AuditPage() {
         ) : !rows.length ? (
           <Empty title="No activity yet" />
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b border-border text-left text-xs text-muted">
-                  <th className="px-5 py-3 font-medium">When</th>
-                  <th className="px-3 py-3 font-medium">Action</th>
-                  <th className="px-3 py-3 font-medium">Actor</th>
-                  <th className="px-3 py-3 font-medium">Target</th>
-                  <th className="px-5 py-3 font-medium">Reason</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border">
-                {rows.map((e) => (
-                  <tr key={e.id} className="align-top hover:bg-surface-2/60">
-                    <td className="px-5 py-2.5 text-xs whitespace-nowrap text-muted tabular-nums">{fmtTime(e.at)}</td>
-                    <td className="px-3 py-2.5 font-mono text-xs">{e.action}</td>
-                    <td className="px-3 py-2.5 text-xs">{e.actorEmail ?? 'system'}</td>
-                    <td className="px-3 py-2.5 text-xs text-muted">
-                      {e.targetType}
-                      {e.targetId ? ` · ${e.targetId.slice(0, 8)}` : ''}
-                    </td>
-                    <td className="px-5 py-2.5 text-xs text-muted">{e.reason ?? ''}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <DataTable
+            id="audit"
+            label="Activity log"
+            rows={rows}
+            rowKey={(e) => e.id}
+            pageSize={50}
+            search={(e) =>
+              `${e.action} ${words(e.action)} ${e.actorEmail ?? 'system'} ${e.targetType} ${e.reason ?? ''}`
+            }
+            searchLabel="Search what is loaded"
+            columns={[
+              {
+                key: 'action',
+                head: 'What happened',
+                sort: (e) => e.action,
+                cell: (e) => (
+                  <>
+                    <span className="block font-semibold">{said(e.action)}</span>
+                    <span className="block font-mono text-xs text-muted">{e.action}</span>
+                  </>
+                ),
+              },
+              {
+                key: 'who',
+                head: 'Who',
+                sort: (e) => e.actorEmail ?? 'system',
+                cell: (e) => <span>{e.actorEmail ?? 'Samp360 DIY itself'}</span>,
+              },
+              {
+                key: 'target',
+                head: 'About',
+                optional: true,
+                cell: (e) => (
+                  <span className="text-muted">
+                    {words(e.targetType)}
+                    {e.targetId ? <span className="font-mono text-xs"> {e.targetId.slice(0, 8)}</span> : ''}
+                  </span>
+                ),
+              },
+              {
+                key: 'reason',
+                head: 'Reason',
+                wide: true,
+                optional: true,
+                cell: (e) => <span className="text-muted">{e.reason ?? '—'}</span>,
+              },
+              {
+                key: 'when',
+                head: 'When',
+                sort: (e) => e.at,
+                cell: (e) => <span className="whitespace-nowrap text-muted tabular-nums">{fmtTime(e.at)}</span>,
+              },
+            ]}
+          />
         )}
         {q.hasNextPage && (
           <div className="border-t border-border p-3 text-center">

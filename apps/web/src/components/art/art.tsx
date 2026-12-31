@@ -21,14 +21,14 @@ import { useId, type CSSProperties, type ReactNode } from 'react';
 import { cn } from '@/lib/cn';
 import type { ArtName } from '@/lib/sections';
 
-/** The colours of the logo's globe, with a dark blue and white to rest the eye. */
+/** The colours of the section the picture stands in, with navy and white to rest the eye. */
 const C = {
-  y: '#ffb52e',
-  p: '#ff3d86',
-  v: '#8b2bea',
-  b: '#2f6bff',
-  t: '#12b8a6',
-  n: '#1a1f5c',
+  y: 'var(--m3, #a9bdf5)',
+  p: 'var(--m2, #4a6fe8)',
+  v: 'var(--m1, #2448c8)',
+  b: 'var(--m2, #4a6fe8)',
+  t: 'color-mix(in oklab, var(--m3, #a9bdf5) 55%, #fff)',
+  n: '#141b3d',
   w: '#ffffff',
 } as const;
 type Colour = keyof typeof C;
@@ -86,76 +86,76 @@ const TURNS = ['quarter', 'leaf', 'half', 'arcs'];
 
 /** One picture: its symbol, the column and row of the large tile, and the eight small ones as shape, back and front. */
 const ART: Record<ArtName, { icon: LucideIcon; at: [number, number]; tiles: string }> = {
-  live: { icon: Radio, at: [1, 0], tiles: 'arcs-np person-yn ring-vw quarter-bw dots-pw leaf-ty person-wv quarter-pn' },
+  live: { icon: Radio, at: [1, 0], tiles: 'arcs-np person-yn ring-vw quarter-bw dots-pw leaf-nw person-wv quarter-pn' },
   home: {
     icon: Blocks,
     at: [1, 0],
-    tiles: 'person-yn quarter-pw arcs-nt leaf-vy bars-wb quarter-ty person-pw ring-by',
+    tiles: 'person-yn quarter-pw arcs-nt leaf-vy bars-wb quarter-nw person-pw ring-by',
   },
   projects: {
     icon: Rocket,
     at: [2, 0],
-    tiles: 'quarter-pw dots-ny arcs-bw bars-yn leaf-vw ring-tw quarter-wp half-ny',
+    tiles: 'quarter-pw dots-ny arcs-bw bars-yn leaf-vw ring-nw quarter-wp half-ny',
   },
   people: {
     icon: UsersRound,
     at: [1, 1],
-    tiles: 'person-pw quarter-yn person-tw leaf-bw ring-ny person-vy person-wb person-yp',
+    tiles: 'person-pw quarter-yn person-nw leaf-bw ring-ny person-vy person-wb person-yp',
   },
   questions: {
     icon: MessagesSquare,
     at: [0, 0],
-    tiles: 'half-yn dots-wv leaf-pw person-tn arcs-by quarter-np ring-yw half-tw',
+    tiles: 'half-yn dots-wv leaf-pw person-tn arcs-by quarter-np ring-yw half-nw',
   },
   automation: {
     icon: Workflow,
     at: [1, 0],
-    tiles: 'arcs-yn quarter-tw ring-pw arcs-nt half-vy quarter-wp arcs-bw leaf-yp',
+    tiles: 'arcs-yn quarter-nw ring-pw arcs-nt half-vy quarter-wp arcs-bw leaf-yp',
   },
   reports: {
     icon: ChartNoAxesColumnIncreasing,
     at: [0, 1],
-    tiles: 'dots-ny quarter-yp leaf-tw bars-wv bars-pw ring-bw arcs-ty bars-ny',
+    tiles: 'dots-ny quarter-yp leaf-nw bars-wv bars-pw ring-bw arcs-nw bars-ny',
   },
   settings: {
     icon: SlidersHorizontal,
     at: [2, 1],
-    tiles: 'ring-yn arcs-pw dots-wb quarter-tw half-ny ring-vw leaf-by ring-wp',
+    tiles: 'ring-yn arcs-pw dots-wb quarter-nw half-ny ring-vw leaf-by ring-wp',
   },
   help: {
     icon: LifeBuoy,
     at: [2, 0],
-    tiles: 'person-yn half-pw leaf-wt ring-bw quarter-ny arcs-vw person-tw dots-yp',
+    tiles: 'person-yn half-pw leaf-wn ring-bw quarter-ny arcs-vw person-nw dots-yp',
   },
   security: {
     icon: ShieldCheck,
     at: [1, 1],
-    tiles: 'quarter-bw ring-yn quarter-pw half-ty dots-nt leaf-wv person-vw arcs-np',
+    tiles: 'quarter-bw ring-yn quarter-pw half-nw dots-nt leaf-wv person-vw arcs-np',
   },
   invitations: {
     icon: Send,
     at: [2, 0],
-    tiles: 'person-tw arcs-yn quarter-pw arcs-vw leaf-ny dots-wp person-by ring-tw',
+    tiles: 'person-nw arcs-yn quarter-pw arcs-vw leaf-ny dots-wp person-by ring-nw',
   },
-  connect: { icon: Cable, at: [1, 0], tiles: 'half-pw half-ty leaf-ny leaf-bw arcs-yn dots-wv ring-pw quarter-vy' },
-  empty: { icon: Inbox, at: [1, 0], tiles: 'quarter-yw leaf-tw ring-bw arcs-pw quarter-vw dots-ny half-tw leaf-yp' },
+  connect: { icon: Cable, at: [1, 0], tiles: 'half-pw half-nw leaf-ny leaf-bw arcs-yn dots-wv ring-pw quarter-vy' },
+  empty: { icon: Inbox, at: [1, 0], tiles: 'quarter-yw leaf-nw ring-bw arcs-pw quarter-vw dots-ny half-nw leaf-yp' },
   success: {
     icon: CircleCheckBig,
     at: [1, 0],
-    tiles: 'leaf-yp dots-tw quarter-pw arcs-ny ring-vw half-by leaf-tw quarter-yn',
+    tiles: 'leaf-yp dots-nw quarter-pw arcs-ny ring-vw half-by leaf-nw quarter-yn',
   },
-  bell: { icon: BellRing, at: [1, 0], tiles: 'arcs-pw arcs-yn dots-nt quarter-tw ring-bw leaf-vy half-wp quarter-by' },
+  bell: { icon: BellRing, at: [1, 0], tiles: 'arcs-pw arcs-yn dots-nt quarter-nw ring-bw leaf-vy half-wp quarter-by' },
   trouble: {
     icon: Unplug,
     at: [1, 1],
-    tiles: 'quarter-pw half-ny dots-wp leaf-yn ring-bw arcs-vw quarter-ty person-pw',
+    tiles: 'quarter-pw half-ny dots-wp leaf-yn ring-bw arcs-vw quarter-nw person-pw',
   },
 };
 
 const STEP = 104;
 
 /**
- * The picture of a section: a flat mosaic in the colours of the logo, whose tiles turn one after another. `small` keeps
+ * The picture of a section: a flat mosaic in the colours of its section, whose tiles turn one after another. `small` keeps
  * only the large tile, for places with no room. Always decoration: what it shows is also said in words next to it.
  */
 export function Art({ name, className, small }: { name: ArtName; className?: string; small?: boolean }) {
@@ -177,9 +177,8 @@ export function Art({ name, className, small }: { name: ArtName; className?: str
           <rect width="100" height="100" rx="20" />
         </clipPath>
         <linearGradient id={`${id}g`} x1="0" y1="0" x2="1" y2="1">
-          <stop stopColor="#e0246f" />
-          <stop offset=".5" stopColor={C.v} />
-          <stop offset="1" stopColor={C.b} />
+          <stop stopColor={C.n} />
+          <stop offset="1" stopColor={C.v} />
         </linearGradient>
       </defs>
       {!small &&

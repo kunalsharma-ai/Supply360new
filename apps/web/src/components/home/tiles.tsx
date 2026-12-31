@@ -29,14 +29,14 @@ function Tile({
     <Link
       href={href}
       style={useSectionStyle(section)}
-      className="card card-lift menu-link relative flex min-w-0 flex-col justify-between gap-3 overflow-hidden rounded-2xl p-4 sm:p-5"
+      className="card card-lift group relative flex min-w-0 flex-col justify-between gap-3 overflow-hidden rounded-2xl p-4 sm:p-5"
     >
       <span aria-hidden className="absolute inset-x-0 top-0 h-1.5 bg-gradient-to-r from-m1 via-m2 to-m3" />
       <span className="flex items-center justify-between gap-2">
         <span className="text-sm font-medium text-muted">{label}</span>
         <span
           aria-hidden
-          className="menu-tile grid size-11 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-m1 to-m2 text-white"
+          className="tile-m grid size-11 shrink-0 place-items-center rounded-xl transition-transform duration-300 group-hover:scale-110"
         >
           <Icon className="size-5" />
         </span>
