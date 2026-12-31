@@ -224,7 +224,17 @@ export class IngestionService {
     const version = changed ? cur.version + 1 : cur.version;
     await tx
       .update(projects)
-      .set({ ...fields, lifecycle: to, contentHash: hash, version, updatedAt: new Date() })
+      .set({
+        ...fields,
+        // Ignoring the end date was about the old date; a new one counts again.
+        ...(cur.fieldEndAt?.getTime() !== n.fieldEndAt?.getTime()
+          ? { ignoredChecks: cur.ignoredChecks.filter((k) => k !== 'field_dates') }
+          : {}),
+        lifecycle: to,
+        contentHash: hash,
+        version,
+        updatedAt: new Date(),
+      })
       .where(eq(projects.id, cur.id));
     if (changed) {
       await tx.insert(projectVersions).values({

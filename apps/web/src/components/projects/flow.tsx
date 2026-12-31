@@ -181,6 +181,16 @@ export function FlowCard({
                 ))}
               </ul>
             )}
+            {l.skippable.length > 0 && (
+              <div className="mb-5 rounded-lg border border-amber-500/40 bg-amber-400/20 px-4 py-3 text-sm">
+                <p className="font-semibold">Not complete. You can ignore this and still launch:</p>
+                <ul className="mt-1 list-disc space-y-1 pl-5">
+                  {l.skippable.map((c) => (
+                    <li key={c.key}>{c.text}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
             <div className="flex flex-wrap items-center gap-3">
               <Button variant="primary" size="lg" disabled={!l.possible} onClick={onLaunch}>
                 <Rocket /> Launch

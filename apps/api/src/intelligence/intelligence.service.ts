@@ -20,6 +20,7 @@ import type { RequestContext } from '../common/context.js';
 import { problem } from '../common/problem.js';
 import { DB } from '../db/db.module.js';
 import { FieldworkService } from '../fieldwork/fieldwork.service.js';
+import { fieldEnd } from '../ingestion/launch.js';
 import {
   DEFAULT_ASSUMPTIONS,
   forecast,
@@ -151,15 +152,13 @@ export class IntelligenceService {
     const markets = await tx.select().from(projectMarkets).where(eq(projectMarkets.projectId, p.id));
     const targets = markets.map((m) => m.vendorTarget).filter((x): x is number => x != null);
     const irs = markets.map((m) => m.irPercent).filter((x): x is number => x != null);
-    const daysLeft = p.fieldEndAt ? Math.ceil((p.fieldEndAt.getTime() - now.getTime()) / 86_400_000) : null;
+    const end = fieldEnd(p);
+    const daysLeft = end ? Math.ceil((end.getTime() - now.getTime()) / 86_400_000) : null;
     const fieldShareUsed =
-      p.fieldStartAt && p.fieldEndAt && p.fieldEndAt > p.fieldStartAt
+      p.fieldStartAt && end && end > p.fieldStartAt
         ? Math.min(
             1,
-            Math.max(
-              0,
-              (now.getTime() - p.fieldStartAt.getTime()) / (p.fieldEndAt.getTime() - p.fieldStartAt.getTime()),
-            ),
+            Math.max(0, (now.getTime() - p.fieldStartAt.getTime()) / (end.getTime() - p.fieldStartAt.getTime())),
           )
         : null;
     return {

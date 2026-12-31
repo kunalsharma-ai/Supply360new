@@ -426,6 +426,10 @@ check(
   'Launch waits for the link SampTrek did not send',
   await page.getByRole('button', { name: 'Launch now' }).isDisabled(),
 );
+const noLink = page.getByRole('checkbox', { name: /Launch without a missing link/ });
+await noLink.check();
+check('a missing link can be ignored', await page.getByRole('button', { name: 'Launch now' }).isEnabled());
+await noLink.uncheck();
 for (const cc of ['GB', 'US']) await page.fill(`#link-${cc}`, `https://samptrek.example/s/FX${cc}?uid=[UID]`);
 await axe('launch dialog');
 await shot('12a-launch-dialog');

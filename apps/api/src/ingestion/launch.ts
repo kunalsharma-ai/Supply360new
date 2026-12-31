@@ -1,4 +1,5 @@
 import {
+  IgnorableCheck,
   SOURCE_NAMES,
   type LaunchCheck,
   type LaunchReadiness,
@@ -11,6 +12,7 @@ interface P {
   source?: SourceKind;
   sourceStatus: string;
   fieldEndAt: Date | null;
+  ignoredChecks?: string[];
 }
 interface M {
   countryCode: string;
@@ -23,6 +25,13 @@ interface M {
   vendorTarget: number | null;
   entryUrl: string | null;
 }
+
+const ignorable = (c: LaunchCheck): c is LaunchCheck & { key: IgnorableCheck } =>
+  IgnorableCheck.safeParse(c.key).success;
+
+/** The end date that sending and pacing go by: none once a person launched without it. */
+export const fieldEnd = (p: { fieldEndAt: Date | null; ignoredChecks: string[] }) =>
+  p.ignoredChecks.includes('field_dates') ? null : p.fieldEndAt;
 
 /**
  * Launch validation (spec §4). Only markets where Supply360 has its own vendor link count: the others belong to
@@ -41,7 +50,7 @@ export function launchChecks(p: P, markets: M[], audience: LaunchCheck[], now = 
     const bad = mine.length ? missing(pred) : '';
     return { key, label, ok: mine.length > 0 && !bad, ...(bad ? { detail: `Missing in ${bad}` } : {}) };
   };
-  return [
+  const checks: LaunchCheck[] = [
     {
       key: 'source_status',
       label: `${from} status is LIVE or TEST`,
@@ -71,6 +80,7 @@ export function launchChecks(p: P, markets: M[], audience: LaunchCheck[], now = 
     },
     ...audience,
   ];
+  return checks.map((c) => (!c.ok && ignorable(c) && p.ignoredChecks?.includes(c.key) ? { ...c, ignored: true } : c));
 }
 
 /** Nobody can paste a SampCode link, so the check says what makes SampCode's own link unusable. */
@@ -98,15 +108,18 @@ export function launchReadiness(
 ): LaunchReadiness | null {
   if (p.lifecycle !== 'imported' && p.lifecycle !== 'ready') return null;
   const lacking = QUICK_LAUNCH_PERMISSIONS.filter((x) => !o.permissions.includes(x));
+  const words = (c: LaunchCheck) => (c.detail ? `${c.label}: ${c.detail}` : c.label);
+  const open = checks.filter((c) => !c.ok && !c.ignored && !c.pendingPhase && !c.fix && c.key !== 'source_status');
   const blockers = [
     ...(p.sourceStatus === 'LIVE'
       ? []
       : [`${SOURCE_NAMES[p.source ?? 'samptrek']} shows this project as ${p.sourceStatus}. Set it LIVE there first.`]),
-    ...checks
-      .filter((c) => !c.ok && !c.pendingPhase && !c.fix && c.key !== 'source_status')
-      .map((c) => (c.detail ? `${c.label}: ${c.detail}` : c.label)),
+    ...open.filter((c) => !ignorable(c)).map(words),
     ...(o.madpConnected ? [] : ['MADP is not connected yet (Integrations, MADP).']),
     ...(lacking.length ? [`Your role cannot launch: it needs ${lacking.join(', ')}.`] : []),
   ];
-  return { possible: !blockers.length, blockers, missingLinks: o.missingLinks };
+  // With no country of ours, the per-country checks fail too; naming that one blocker is enough.
+  const none = checks.some((c) => c.key === 'vendor_link' && !c.ok);
+  const skippable = none ? [] : open.filter(ignorable).map((c) => ({ key: c.key, text: words(c) }));
+  return { possible: !blockers.length, blockers, skippable, missingLinks: o.missingLinks };
 }

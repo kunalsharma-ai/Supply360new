@@ -51,6 +51,7 @@ import { projectRef } from '../audience/audience.service.js';
 import type { LiveMadp } from '../audience/madp/live.js';
 import { AudienceError, type AudienceSource } from '../audience/madp/source.js';
 import { dispatchAllowed, marketDispatchAllowed, memberState } from '../ingestion/lifecycle.js';
+import { fieldEnd } from '../ingestion/launch.js';
 import { batchParts, inQuietHours, isScanner, localParts, quietEndsAt, timesFor } from './policy.js';
 import { memberTitleOf, revealing } from '../ingestion/topic.js';
 import { TokenSigner } from './token.js';
@@ -157,7 +158,7 @@ export class ExecutionService {
       projectRef: projectRef(p.id),
       name: (await this.policyOf(tx, p.id))?.memberTitle ?? memberTitleOf(p.name),
       loiMinutes: m?.loi ?? null,
-      closesAt: p.fieldEndAt?.toISOString() ?? null,
+      closesAt: fieldEnd(p)?.toISOString() ?? null,
     };
   }
 
@@ -306,11 +307,12 @@ export class ExecutionService {
   ): Promise<WavePlan & { rate: number; target: number; completes: number }> {
     const prog = await this.cellProgress(tx, p, cell, now);
     const rate = completionRate({ completes: prog.completes, sent: prog.sent, prior: await this.priorRate(tx) });
+    const end = fieldEnd(p);
     const sched = behindSchedule({
       target: prog.target,
       completes: prog.completes,
       fieldStart: p.fieldStartAt,
-      fieldEnd: p.fieldEndAt,
+      fieldEnd: fieldEnd(p),
       now,
     });
     const plan = planWave(
@@ -318,7 +320,7 @@ export class ExecutionService {
         remaining: prog.target - prog.completes,
         outstanding: prog.outstanding,
         rate,
-        hoursLeft: p.fieldEndAt ? (p.fieldEndAt.getTime() - now.getTime()) / HOUR : null,
+        hoursLeft: end ? (end.getTime() - now.getTime()) / HOUR : null,
         intervalMinutes: policy.reviewIntervalMinutes,
         activeShare: activeShare(policy.quietStartHour, policy.quietEndHour),
         pace: ap.pace as 'even' | 'front_loaded',
@@ -369,7 +371,8 @@ export class ExecutionService {
     if (p.qaMode === 'synthetic_qa_only') return 'qa_mode_synthetic_only';
     if (!dispatchAllowed(p)) return 'project_not_live';
     if (cell.removed || !cell.isOpen) return 'cell_closed';
-    if (p.fieldEndAt && p.fieldEndAt <= now) return 'deadline_passed';
+    const end = fieldEnd(p);
+    if (end && end <= now) return 'deadline_passed';
     if (cell.allocationTarget && (await this.completes(tx, eq(invitations.cellId, cell.id))) >= cell.allocationTarget)
       return 'cell_target_reached';
     const [m] = await tx
