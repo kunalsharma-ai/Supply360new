@@ -57,7 +57,7 @@ export default async function Done({ params }: { params: Promise<{ outcome: stri
   return (
     <main className="grid min-h-screen place-items-center px-4 py-10">
       <div className="card fun-pop w-full max-w-lg rounded-3xl p-8 text-center sm:p-10">
-        <Art name={ART[outcome] ?? 'questions'} eager className="art-in mx-auto h-auto w-44" />
+        <Art name={ART[outcome] ?? 'questions'} className="mx-auto h-auto w-44" />
         <h1 className="mt-4 text-3xl font-extrabold tracking-tight text-balance">{c.title}</h1>
         <p className="mt-2 text-lg text-pretty text-muted">{c.body}</p>
       </div>

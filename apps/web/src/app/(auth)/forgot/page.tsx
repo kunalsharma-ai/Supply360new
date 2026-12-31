@@ -43,7 +43,7 @@ export default function ForgotPage() {
     <AuthFrame mood={error || (tried && !sent && (badTenant || badEmail)) ? 'bad' : 'calm'} shakes={shakes}>
       {sent ? (
         <div role="status" className="flex flex-col items-center gap-3 text-center">
-          <Art name="invitations" eager className="art-in h-auto w-40" />
+          <Art name="invitations" className="h-auto w-40" />
           <h1 className="text-3xl font-extrabold tracking-tight">Thank you</h1>
           <p className="text-base text-muted">
             If there is an account for this address, help is on its way. Look in your mail for a link; it works for 30

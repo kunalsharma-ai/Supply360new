@@ -67,7 +67,7 @@ directly in the database, plus MFA, lockout, session revocation, role escalation
 
 ```
 apps/api            NestJS 12 API (auth, users, audit, settings, notifications), OpenAPI at /api/v1/openapi.json
-apps/web            Next.js 16 App Router, Tailwind 4, Radix, cmdk; ten themes; e2e/smoke.mjs; art/ makes the 3D pictures
+apps/web            Next.js 16 App Router, Tailwind 4, Radix, cmdk; ten themes; e2e/smoke.mjs; art/ makes the icons
 packages/contracts  zod schemas: roles and permissions, auth, users, problem details (single source of API types)
 packages/db         Drizzle schema, SQL migrations (0001_rls.sql = row-level security), tenant-scoped transactions
 docs/phase0         Audit, integration capability matrix, ADRs, threat model, plan and module traceability

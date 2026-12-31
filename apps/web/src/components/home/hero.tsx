@@ -2,9 +2,9 @@
 import { FolderKanban, Rocket } from 'lucide-react';
 import Link from 'next/link';
 import type { ProjectListing } from '@/lib/ingestion';
+import { Art } from '../art/art';
 import { HeroPattern } from '../art/hero-pattern';
 import { useTodo } from '../projects/home-panels';
-import { Scene } from '../scene/scene';
 import { Button } from '../ui/button';
 
 /** Where things stand in one sentence, and the one button that moves the work on. */
@@ -56,11 +56,7 @@ export function HomeHero({ name, data }: { name: string; data: ProjectListing | 
             </Button>
           </div>
         </div>
-        <Scene
-          name="hub"
-          bleed={0.08}
-          className="mx-auto -mt-4 mb-2 aspect-[25/19] w-60 sm:hidden lg:my-0 lg:block lg:w-full lg:max-w-md"
-        />
+        <Art name="home" className="mx-auto mb-8 h-auto w-56 sm:hidden lg:my-6 lg:block lg:w-[88%] lg:max-w-sm" />
       </div>
     </section>
   );
