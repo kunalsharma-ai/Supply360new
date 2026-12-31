@@ -15,6 +15,9 @@ import {
 } from 'drizzle-orm/pg-core';
 
 /**
+ * An index for a list sorted newest first is `.desc().nullsFirst()`: that is the order of a plain `order by x desc`, and
+ * drizzle's own default (nulls last) gives an index such a list can never use. A test checks it.
+ *
  * Phase 1 schema. Every table except `tenants` carries `tenant_id` and is protected by row-level security
  * (migration 0001_rls.sql): the API connects as `s360_app`, which can only see rows of the tenant set in
  * `app.tenant_id` for the current transaction.
@@ -100,7 +103,15 @@ export const auditLogs = pgTable(
     correlationId: text('correlation_id'),
     details: jsonb('details').notNull().default({}),
   },
-  (t) => [index('audit_tenant_at').on(t.tenantId, t.at.desc(), t.id.desc())],
+  (t) => [
+    /** The news on Home: only these actions, newest first, out of a log that is mostly other things. */
+    index('audit_project_news')
+      .on(t.tenantId, t.at.desc().nullsFirst(), t.id.desc().nullsFirst())
+      .where(
+        sql`action in ('project.imported', 'project.version_created', 'project.lifecycle_changed', 'project.entry_link_approved', 'invitations.batch_created')`,
+      ),
+    index('audit_tenant_at').on(t.tenantId, t.at.desc().nullsFirst(), t.id.desc().nullsFirst()),
+  ],
 );
 
 export const settings = pgTable(
@@ -131,7 +142,10 @@ export const notifications = pgTable(
     readAt: timestamp('read_at', { withTimezone: true }),
     createdAt: createdAt(),
   },
-  (t) => [index('notifications_user').on(t.tenantId, t.userId, t.createdAt.desc())],
+  (t) => [
+    index('notifications_user').on(t.tenantId, t.userId, t.createdAt.desc().nullsFirst()),
+    index('notifications_recent').on(t.tenantId, t.createdAt.desc().nullsFirst()),
+  ],
 );
 
 // ───────────────────────────── Phase 2: project ingestion ─────────────────────────────
@@ -210,7 +224,7 @@ export const projects = pgTable(
   },
   (t) => [
     uniqueIndex('projects_source_ref').on(t.tenantId, t.source, t.sourceProjectId),
-    index('projects_tenant_updated').on(t.tenantId, t.updatedAt.desc()),
+    index('projects_tenant_updated').on(t.tenantId, t.updatedAt.desc().nullsFirst()),
   ],
 );
 
@@ -303,7 +317,7 @@ export const inboundEvents = pgTable(
   },
   (t) => [
     uniqueIndex('inbound_events_dedup').on(t.tenantId, t.source, t.eventId),
-    index('inbound_events_recent').on(t.tenantId, t.receivedAt.desc()),
+    index('inbound_events_recent').on(t.tenantId, t.receivedAt.desc().nullsFirst()),
   ],
 );
 
@@ -321,7 +335,7 @@ export const redirectHits = pgTable(
     respondentRef: text('respondent_ref'),
     receivedAt: timestamp('received_at', { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index('redirect_hits_project').on(t.tenantId, t.projectId, t.receivedAt.desc())],
+  (t) => [index('redirect_hits_project').on(t.tenantId, t.projectId, t.receivedAt.desc().nullsFirst())],
 );
 
 // ───────────────────────────── Phase 3: audience and quotas ─────────────────────────────
@@ -436,7 +450,10 @@ export const audienceSelections = pgTable(
     createdBy: uuid('created_by'),
     createdAt: createdAt(),
   },
-  (t) => [index('audience_selections_project').on(t.tenantId, t.projectId, t.createdAt.desc())],
+  (t) => [
+    index('audience_selections_project').on(t.tenantId, t.projectId, t.createdAt.desc().nullsFirst()),
+    index('audience_selections_recent').on(t.tenantId, t.createdAt.desc().nullsFirst()),
+  ],
 );
 
 export const reservations = pgTable(
@@ -470,7 +487,7 @@ export const reservations = pgTable(
     createdAt: createdAt(),
     releasedAt: timestamp('released_at', { withTimezone: true }),
   },
-  (t) => [index('reservations_project').on(t.tenantId, t.projectId, t.createdAt.desc())],
+  (t) => [index('reservations_project').on(t.tenantId, t.projectId, t.createdAt.desc().nullsFirst())],
 );
 
 /**
@@ -607,7 +624,8 @@ export const invitationBatches = pgTable(
     finishedAt: timestamp('finished_at', { withTimezone: true }),
   },
   (t) => [
-    index('invitation_batches_project').on(t.tenantId, t.projectId, t.createdAt.desc()),
+    index('invitation_batches_project').on(t.tenantId, t.projectId, t.createdAt.desc().nullsFirst()),
+    index('invitation_batches_recent').on(t.tenantId, t.createdAt.desc().nullsFirst()),
     index('invitation_batches_due').on(t.status, t.scheduledAt),
   ],
 );
@@ -670,7 +688,17 @@ export const invitations = pgTable(
     uniqueIndex('invitations_project_ref').on(t.projectId, t.ref),
     index('invitations_batch').on(t.batchId),
     /** Recontact searches past participants by when they took part, and reinvites list a project's dropouts. */
-    index('invitations_participated').on(t.tenantId, t.outcomeAt.desc()),
+    index('invitations_participated').on(t.tenantId, t.outcomeAt.desc().nullsFirst()),
+    /** The same search by when they last did something, which is how the recontact page sorts. */
+    index('invitations_last_active')
+      .on(t.tenantId, sql`(coalesce(outcome_at, started_at, clicked_at)) desc`, t.id.desc().nullsFirst())
+      .where(sql`clicked_at is not null`),
+    /** Progress per quota: read before every batch, and on the project's pages. */
+    index('invitations_cell_outcome').on(t.cellId, t.outcome),
+    index('invitations_sent').on(t.tenantId, t.sentAt),
+    index('invitations_started')
+      .on(t.tenantId, t.startedAt)
+      .where(sql`started_at is not null`),
     index('invitations_project_outcome').on(t.projectId, t.outcome),
     /** Autopilot scores a person by their history across this tenant's projects. */
     index('invitations_ref_history').on(t.tenantId, t.ref),
@@ -698,6 +726,8 @@ export const reminderJobs = pgTable(
   },
   (t) => [
     uniqueIndex('reminder_jobs_attempt').on(t.invitationId, t.attempt),
+    index('reminder_jobs_recent').on(t.tenantId, t.dueAt.desc().nullsFirst()),
+    index('reminder_jobs_project').on(t.tenantId, t.projectId, t.status),
     index('reminder_jobs_due').on(t.status, t.dueAt),
   ],
 );
@@ -733,7 +763,7 @@ export const routerEvents = pgTable(
     reason: text('reason'),
     at: timestamp('at', { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index('router_events_recent').on(t.tenantId, t.at.desc())],
+  (t) => [index('router_events_recent').on(t.tenantId, t.at.desc().nullsFirst())],
 );
 
 // ───────────────────────────── Phase 5: participation, quality, reconciliation, rewards ─────────────────────────────
@@ -767,7 +797,7 @@ export const participationEvents = pgTable(
   },
   (t) => [
     uniqueIndex('participation_events_key').on(t.tenantId, t.dedupeKey),
-    index('participation_events_project').on(t.tenantId, t.projectId, t.receivedAt.desc()),
+    index('participation_events_project').on(t.tenantId, t.projectId, t.receivedAt.desc().nullsFirst()),
     index('participation_events_invitation').on(t.invitationId, t.occurredAt),
   ],
 );
@@ -795,7 +825,8 @@ export const qualityFlags = pgTable(
   },
   (t) => [
     uniqueIndex('quality_flags_once').on(t.invitationId, t.kind),
-    index('quality_flags_open').on(t.tenantId, t.status, t.createdAt.desc()),
+    index('quality_flags_recent').on(t.tenantId, t.createdAt.desc().nullsFirst()),
+    index('quality_flags_open').on(t.tenantId, t.status, t.createdAt.desc().nullsFirst()),
   ],
 );
 
@@ -815,7 +846,10 @@ export const reconciliationRuns = pgTable(
     startedAt: timestamp('started_at', { withTimezone: true }).notNull().defaultNow(),
     finishedAt: timestamp('finished_at', { withTimezone: true }),
   },
-  (t) => [index('reconciliation_runs_project').on(t.tenantId, t.projectId, t.startedAt.desc())],
+  (t) => [
+    index('reconciliation_runs_project').on(t.tenantId, t.projectId, t.startedAt.desc().nullsFirst()),
+    index('reconciliation_runs_recent').on(t.tenantId, t.startedAt.desc().nullsFirst()),
+  ],
 );
 
 /**
@@ -849,6 +883,13 @@ export const rewardEvents = pgTable(
   },
   (t) => [
     uniqueIndex('reward_events_invitation').on(t.invitationId),
+    index('reward_events_recent').on(t.tenantId, t.createdAt.desc().nullsFirst(), t.id.desc().nullsFirst()),
+    index('reward_events_project').on(
+      t.tenantId,
+      t.projectId,
+      t.createdAt.desc().nullsFirst(),
+      t.id.desc().nullsFirst(),
+    ),
     index('reward_events_status').on(t.tenantId, t.status),
   ],
 );
@@ -890,7 +931,7 @@ export const deliveryPredictions = pgTable(
     inputs: jsonb('inputs').notNull(),
     createdAt: createdAt(),
   },
-  (t) => [index('delivery_predictions_project').on(t.tenantId, t.projectId, t.createdAt.desc())],
+  (t) => [index('delivery_predictions_project').on(t.tenantId, t.projectId, t.createdAt.desc().nullsFirst())],
 );
 
 /**
@@ -916,7 +957,7 @@ export const copilotInteractions = pgTable(
     decidedAt: timestamp('decided_at', { withTimezone: true }),
     createdAt: createdAt(),
   },
-  (t) => [index('copilot_user').on(t.tenantId, t.userId, t.createdAt.desc())],
+  (t) => [index('copilot_user').on(t.tenantId, t.userId, t.createdAt.desc().nullsFirst())],
 );
 
 /** Module 29: an asynchronous export. The file is kept until it expires, then removed by the scheduler. */
@@ -942,7 +983,7 @@ export const reportExports = pgTable(
     completedAt: timestamp('completed_at', { withTimezone: true }),
   },
   (t) => [
-    index('report_exports_tenant').on(t.tenantId, t.createdAt.desc()),
+    index('report_exports_tenant').on(t.tenantId, t.createdAt.desc().nullsFirst()),
     index('report_exports_status').on(t.status, t.createdAt),
   ],
 );
@@ -1020,7 +1061,7 @@ export const alertDeliveries = pgTable(
   },
   (t) => [
     uniqueIndex('alert_deliveries_once').on(t.notificationId, t.channel),
-    index('alert_deliveries_tenant_at').on(t.tenantId, t.at.desc()),
+    index('alert_deliveries_tenant_at').on(t.tenantId, t.at.desc().nullsFirst()),
   ],
 );
 
@@ -1143,7 +1184,7 @@ export const autopilotActions = pgTable(
     details: jsonb('details').notNull(),
     at: timestamp('at', { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index('autopilot_actions_project').on(t.tenantId, t.projectId, t.at.desc())],
+  (t) => [index('autopilot_actions_project').on(t.tenantId, t.projectId, t.at.desc().nullsFirst())],
 );
 
 /**
@@ -1247,7 +1288,7 @@ export const surveyQuestions = pgTable(
   },
   (t) => [
     uniqueIndex('survey_questions_madp').on(t.tenantId, t.madpQuestionId),
-    index('survey_questions_status').on(t.tenantId, t.status, t.askedAt.desc()),
+    index('survey_questions_status').on(t.tenantId, t.status, t.askedAt.desc().nullsFirst()),
   ],
 );
 
@@ -1279,7 +1320,7 @@ export const accessRequests = pgTable(
     uniqueIndex('access_requests_pending')
       .on(t.tenantId, t.email)
       .where(sql`status = 'pending'`),
-    index('access_requests_status').on(t.tenantId, t.status, t.createdAt.desc()),
+    index('access_requests_status').on(t.tenantId, t.status, t.createdAt.desc().nullsFirst()),
   ],
 );
 
@@ -1301,7 +1342,7 @@ export const passwordResets = pgTable(
   },
   (t) => [
     uniqueIndex('password_resets_token').on(t.tenantId, t.tokenHash),
-    index('password_resets_user').on(t.tenantId, t.userId, t.createdAt.desc()),
+    index('password_resets_user').on(t.tenantId, t.userId, t.createdAt.desc().nullsFirst()),
   ],
 );
 
@@ -1322,7 +1363,7 @@ export const supportRequests = pgTable(
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
     createdAt: createdAt(),
   },
-  (t) => [index('support_requests_updated').on(t.tenantId, t.updatedAt.desc())],
+  (t) => [index('support_requests_updated').on(t.tenantId, t.updatedAt.desc().nullsFirst())],
 );
 export const supportMessages = pgTable(
   'support_messages',
@@ -1381,7 +1422,7 @@ export const greetingsSeen = pgTable(
   },
   (t) => [
     uniqueIndex('greetings_seen_key').on(t.tenantId, t.userId, t.key),
-    index('greetings_seen_user').on(t.tenantId, t.userId, t.createdAt.desc()),
+    index('greetings_seen_user').on(t.tenantId, t.userId, t.createdAt.desc().nullsFirst()),
   ],
 );
 

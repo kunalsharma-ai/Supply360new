@@ -68,6 +68,23 @@ export interface InvitedRow {
   result: SurveyResult | null;
 }
 
+const NUMBERS = [
+  'invited',
+  'waiting',
+  'opened',
+  'complete',
+  'screenout',
+  'quota_full',
+  'dropout',
+  'in_survey',
+  'rejected',
+] as const;
+const addUp = (rows: Record<(typeof NUMBERS)[number], number>[]) =>
+  Object.fromEntries(NUMBERS.map((k) => [k, rows.reduce((a, r) => a + r[k], 0)])) as Record<
+    (typeof NUMBERS)[number],
+    number
+  >;
+
 /**
  * Everyone a project's survey was sent to, by country, and a Follow up for each person who has not opened the
  * survey. A follow-up is a reminder through MADP (the same channel, consent and limits as the automatic reminders):
@@ -95,25 +112,9 @@ export class FollowUpService {
         .from(executionPolicies)
         .where(eq(executionPolicies.projectId, projectId));
       const base = [eq(invitations.projectId, projectId)];
-      const byCountry = await tx
+      const parts = await tx
         .select({
           countryCode: invitations.countryCode,
-          invited: count(),
-          waiting: sql<number>`count(*) filter (where ${invitations.sentAt} is not null and ${invitations.clickedAt} is null and ${invitations.outcome} is null)::int`,
-          opened: sql<number>`count(*) filter (where ${invitations.clickedAt} is not null)::int`,
-          complete: sql<number>`count(*) filter (where ${RESULT.complete})::int`,
-          screenout: sql<number>`count(*) filter (where ${RESULT.screenout})::int`,
-          quota_full: sql<number>`count(*) filter (where ${RESULT.quota_full})::int`,
-          dropout: sql<number>`count(*) filter (where ${RESULT.dropout})::int`,
-          in_survey: sql<number>`count(*) filter (where ${RESULT.in_survey})::int`,
-          rejected: sql<number>`count(*) filter (where ${RESULT.rejected})::int`,
-        })
-        .from(invitations)
-        .where(and(...base))
-        .groupBy(invitations.countryCode)
-        .orderBy(asc(invitations.countryCode));
-      const byPanel = await tx
-        .select({
           panel: invitations.panel,
           invited: count(),
           waiting: sql<number>`count(*) filter (where ${invitations.sentAt} is not null and ${invitations.clickedAt} is null and ${invitations.outcome} is null)::int`,
@@ -126,9 +127,17 @@ export class FollowUpService {
           rejected: sql<number>`count(*) filter (where ${RESULT.rejected})::int`,
         })
         .from(invitations)
-        .where(and(...base, ...(o.country ? [eq(invitations.countryCode, o.country)] : [])))
-        .groupBy(invitations.panel)
-        .orderBy(asc(invitations.panel));
+        .where(and(...base))
+        .groupBy(invitations.countryCode, invitations.panel);
+      const byCountry = [...new Set(parts.map((x) => x.countryCode))].sort().map((countryCode) => ({
+        countryCode,
+        ...addUp(parts.filter((x) => x.countryCode === countryCode)),
+      }));
+      const inCountry = o.country ? parts.filter((x) => x.countryCode === o.country) : parts;
+      const byPanel = [...new Set(inCountry.map((x) => x.panel))].sort().map((panel) => ({
+        panel,
+        ...addUp(inCountry.filter((x) => x.panel === panel)),
+      }));
       const where = [...base];
       if (o.country) where.push(eq(invitations.countryCode, o.country));
       if (o.panel) where.push(eq(invitations.panel, o.panel));

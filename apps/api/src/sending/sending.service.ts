@@ -85,8 +85,10 @@ export class SendingService {
       ms.map((m) => [m.countryCode, forecast({ ...base, briefIrPercent: m.irPercent, assumptions })] as const),
     );
     const inputs: PlanInput[] = [];
+    const progress = await this.exec.progressOf(tx, id, cells, now);
+    const free = await this.exec.availableIn(tx, id, cells, { allowedPanels: panels }, now);
     for (const c of cells) {
-      const prog = await this.exec.cellProgress(tx, p, c, now);
+      const prog = progress.get(c.id)!;
       inputs.push({
         id: c.id,
         countryCode: c.countryCode,
@@ -95,11 +97,11 @@ export class SendingService {
         group: c.groupName,
         // Before Launch or an order sets a target, the cell's share of Samp360 DIY's target in the country.
         target: c.allocationTarget ? prog.target : c.allocation,
-        completes: c.allocationTarget ? prog.completes : await this.cellCompletes(tx, p, c, now),
+        completes: prog.own,
         sent: prog.sent,
         outstanding: prog.outstanding,
         rate: fc.get(c.countryCode)!.completesPerInvite.value,
-        ready: await this.exec.available(tx, c, { allowedPanels: panels }, now),
+        ready: free.get(c.id) ?? 0,
         held: c.held,
         cap: c.inviteCap ?? 0,
       });
@@ -123,11 +125,6 @@ export class SendingService {
             ? REASON_TEXT.deadline_passed!
             : null;
     return { p, policy, ms, plan, inputs, days, way, panels, base, fc, stopped };
-  }
-
-  /** Completes of one cell alone; cellProgress gives the whole country's while the cell has no target of its own. */
-  private async cellCompletes(tx: Tx, p: typeof projects.$inferSelect, c: typeof quotaCells.$inferSelect, now: Date) {
-    return (await this.exec.cellProgress(tx, p, { ...c, allocationTarget: 1 }, now)).completes;
   }
 
   async view(

@@ -274,6 +274,20 @@
       "when": 1798745504862,
       "tag": "0038_greetings_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1798748410829,
+      "tag": "0039_fast_lists",
+      "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1798748412310,
+      "tag": "0040_rls_once_per_query",
+      "breakpoints": true
     }
   ]
 }

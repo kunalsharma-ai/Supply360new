@@ -3,7 +3,6 @@ import type { LoginResponse } from '@s360/contracts';
 import { ArrowRight, Check, Loader2, ShieldCheck } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import QRCode from 'qrcode';
 import { Suspense, useEffect, useRef, useState, type FormEvent } from 'react';
 import { AuthFrame, type Mood } from '@/components/auth/auth-frame';
 import { Field, Notice } from '@/components/auth/fields';
@@ -57,7 +56,9 @@ function LoginInner() {
     if (last) setF((x) => ({ ...x, tenant: x.tenant || last.tenant, email: x.email || last.email }));
   }, []);
   useEffect(() => {
-    if (uri) QRCode.toDataURL(uri, { margin: 1, width: 192 }).then(setQr, () => setQr(null));
+    // Only the first sign-in ever shows a code, so its library is not part of the page.
+    if (uri)
+      import('qrcode').then((m) => m.default.toDataURL(uri, { margin: 1, width: 192 })).then(setQr, () => setQr(null));
   }, [uri]);
 
   const bad = (message: string | null, fields: Missing = {}) => {

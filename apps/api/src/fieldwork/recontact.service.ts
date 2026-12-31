@@ -118,10 +118,16 @@ export class RecontactService {
         .where(page)
         .orderBy(desc(participatedAt), desc(invitations.id))
         .limit(limit + 1);
-      const [{ total, people } = { total: 0, people: 0 }] = await tx
-        .select({ total: count(), people: sql<number>`count(distinct ${invitations.ref})::int` })
+      // Grouped by person first: a count(distinct) sorts every row on disk.
+      const each = tx
+        .select({ n: count().as('n') })
         .from(invitations)
-        .where(where);
+        .where(where)
+        .groupBy(invitations.ref)
+        .as('each');
+      const [{ total, people } = { total: 0, people: 0 }] = await tx
+        .select({ total: sql<number>`coalesce(sum(${each.n}), 0)::int`, people: count() })
+        .from(each);
       const items = rows.slice(0, limit);
       const last = items.at(-1);
       return {
@@ -237,21 +243,16 @@ export class RecontactService {
         or(...ks.map((k) => DROPOUT[k])),
         countryCode ? eq(invitations.countryCode, countryCode) : undefined,
       )!;
-      const counts = await Promise.all(
-        DROPOUT_KINDS.map(async (k) => {
-          const [{ n } = { n: 0 }] = await tx
-            .select({ n: count() })
-            .from(invitations)
-            .where(
-              and(
-                eq(invitations.projectId, projectId),
-                DROPOUT[k],
-                countryCode ? eq(invitations.countryCode, countryCode) : undefined,
-              ),
-            );
-          return [k, n] as const;
-        }),
-      );
+      const [counts] = await tx
+        .select(
+          Object.fromEntries(
+            DROPOUT_KINDS.map((k) => [k, sql<number>`count(*) filter (where ${DROPOUT[k]})::int`]),
+          ) as Record<DropoutKind, SQL<number>>,
+        )
+        .from(invitations)
+        .where(
+          and(eq(invitations.projectId, projectId), countryCode ? eq(invitations.countryCode, countryCode) : undefined),
+        );
       const rows = await tx
         .select()
         .from(invitations)
@@ -260,7 +261,7 @@ export class RecontactService {
         .limit(limit);
       const gap = Date.now() - REINVITE_GAP_MS;
       return {
-        counts: Object.fromEntries(counts),
+        counts: counts!,
         maxReinvites: MAX_REINVITES,
         items: rows.map((i) => ({
           invitationId: i.id,
