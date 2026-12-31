@@ -308,13 +308,13 @@ export function LookPanel({
                         setDraft((d) => ({ ...d, theme: t.id, accent: null, button: null, menuColour: null }))
                       }
                       className={cn(
-                        'card card-lift overflow-hidden rounded-xl text-left',
+                        'card card-lift flex flex-col overflow-hidden rounded-xl text-left',
                         on && 'outline-2 outline-offset-2 outline-accent',
                       )}
                     >
                       <span
                         aria-hidden
-                        className="relative block h-14"
+                        className="relative block h-14 w-full"
                         style={{
                           background: `radial-gradient(circle, ${t.g[2]} 0.28rem, transparent 0.32rem) 0 0 / 1.1rem 1.1rem ${t.g[0]}`,
                         }}

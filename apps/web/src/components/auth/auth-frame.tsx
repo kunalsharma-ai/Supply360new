@@ -90,7 +90,7 @@ export function AuthFrame({
   const { look, mode } = useLook();
   const [open, setOpen] = useState(false);
   const top =
-    'inline-flex h-11 items-center gap-2 rounded-full border-2 border-current px-4 text-sm font-bold transition-opacity hover:opacity-75 [&_svg]:size-4.5';
+    'inline-flex h-11 items-center gap-2 rounded-full border-2 border-current px-3 sm:px-4 text-sm font-bold transition-opacity hover:opacity-75 [&_svg]:size-4.5';
   const card = cn('auth-card', shakes > 0 && (shakes % 2 ? 'shake' : 'shake-again'));
   const dark = !!room || tone === 'blue';
   const head = (
@@ -111,7 +111,7 @@ export function AuthFrame({
   return (
     <div style={sectionVars('home', look, mode) as CSSProperties}>
       {room ? (
-        <div className="auth-room grid min-h-screen grid-cols-1 lg:grid-cols-[1fr_minmax(30rem,38rem)]">
+        <div className="auth-room grid min-h-screen grid-cols-1 lg:grid-cols-[minmax(0,1fr)_minmax(28rem,38rem)]">
           <aside className="flex flex-col gap-4 px-5 pt-5 pb-6 sm:px-8 lg:sticky lg:top-0 lg:h-screen lg:px-12 lg:py-8">
             {head}
             <Wall shots={[room]} travel="swirl" className="h-56 flex-none sm:h-72 lg:h-auto lg:flex-1" />

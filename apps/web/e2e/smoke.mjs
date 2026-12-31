@@ -1127,15 +1127,18 @@ for (const reducedMotion of ['no-preference', 'reduce']) {
   const c = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion });
   const p = await c.newPage();
   await p.goto(`${BASE}/guide`);
-  await p.locator('[data-art=help]').first().waitFor();
-  await p.waitForTimeout(1500);
-  const moving = await p.evaluate(
-    () => document.getAnimations().filter((a) => a.effect?.target?.closest('[data-art]')).length,
-  );
+  await p.locator('canvas.dots').first().waitFor();
+  // The dots are drawn on a canvas: more than one picture within three seconds means that they move.
+  const frames = new Set();
+  if (reducedMotion === 'reduce') await p.waitForTimeout(600);
+  for (let i = 0; i < 12; i++) {
+    frames.add(await p.evaluate(() => document.querySelector('canvas.dots').toDataURL()));
+    await p.waitForTimeout(250);
+  }
   check(
-    reducedMotion === 'reduce' ? 'with reduced motion the pictures stand still' : 'the pictures move',
-    moving > 0 === (reducedMotion !== 'reduce'),
-    `${moving} animations`,
+    reducedMotion === 'reduce' ? 'with reduced motion the dots stand still' : 'the dots move',
+    frames.size > 1 === (reducedMotion !== 'reduce'),
+    `${frames.size} pictures`,
   );
   await c.close();
 }
