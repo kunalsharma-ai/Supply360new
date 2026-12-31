@@ -32,7 +32,8 @@ export class SettingsController {
             displayName: ctx.tenantName,
             timezone: 'UTC',
             locale: 'en',
-            defaultTheme: 'adventure',
+            defaultTheme: 'ocean',
+            signups: true,
             defaultExecutionMode: 'manual',
           };
       return { value, version: row?.version ?? 0 };

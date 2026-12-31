@@ -79,6 +79,13 @@ export class FieldworkController {
     return this.fw.live(ctx);
   }
 
+  /** Invited, started and completed per day over the last two weeks, for Home's chart. */
+  @Get('fieldwork/trend')
+  @RequirePermissions('projects.read')
+  trend(@Ctx() ctx: RequestContext) {
+    return this.fw.trend(ctx);
+  }
+
   /** Funnel, outcomes, incidence, LOI, per-market and per-cell progress, open flags and the last reconciliation. */
   @Get('projects/:id/fieldwork')
   @RequirePermissions('projects.read')

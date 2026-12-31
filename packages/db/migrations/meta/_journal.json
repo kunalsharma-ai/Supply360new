@@ -239,6 +239,20 @@
       "when": 1798652765795,
       "tag": "0033_rename_sampcode",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1798704630904,
+      "tag": "0034_accounts_and_look",
+      "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1798704631802,
+      "tag": "0035_accounts_rls",
+      "breakpoints": true
     }
   ]
 }

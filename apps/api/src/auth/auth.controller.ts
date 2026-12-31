@@ -1,6 +1,6 @@
-import { Body, Controller, Get, HttpCode, Post, Req, Res } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Post, Put, Req, Res } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
-import { LoginRequest, TotpCode, type Me } from '@s360/contracts';
+import { LoginRequest, Look, TotpCode, type Me } from '@s360/contracts';
 import type { Request, Response } from 'express';
 import { Inject } from '@nestjs/common';
 import { ENV, limits, type Env } from '../config.js';
@@ -17,13 +17,14 @@ export class AuthController {
     @Inject(ENV) private readonly env: Env,
   ) {}
 
-  private setCookie(res: Response, i: Issued) {
+  private setCookie(res: Response, i: Issued, remember = true) {
     res.cookie(SESSION_COOKIE, i.token, {
       httpOnly: true,
       sameSite: 'strict',
       secure: this.env.COOKIE_SECURE,
       path: '/',
-      maxAge: i.maxAgeSeconds * 1000,
+      // Without an age the browser drops the cookie when it closes. The server's own limit applies either way.
+      ...(remember ? { maxAge: i.maxAgeSeconds * 1000 } : {}),
     });
   }
 
@@ -55,7 +56,7 @@ export class AuthController {
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ) {
-    this.setCookie(res, await this.auth.completeMfa(ctx, body.code, this.client(req)));
+    this.setCookie(res, await this.auth.completeMfa(ctx, body.code, this.client(req)), body.remember);
     return { stage: 'session' as const };
   }
 
@@ -68,12 +69,19 @@ export class AuthController {
   }
 
   @Get('me')
-  me(@Ctx() ctx: RequestContext): Me {
+  async me(@Ctx() ctx: RequestContext): Promise<Me> {
     return {
       user: { id: ctx.userId, email: ctx.email, name: ctx.name },
       tenant: { id: ctx.tenantId, slug: ctx.tenantSlug, name: ctx.tenantName },
       roles: ctx.roles,
       permissions: ctx.permissions,
+      ...(await this.auth.lookOf(ctx)),
     };
+  }
+
+  @Put('me/look')
+  @HttpCode(204)
+  look(@Ctx() ctx: RequestContext, @Body(new ZodPipe(Look)) look: Look) {
+    return this.auth.saveLook(ctx, look);
   }
 }

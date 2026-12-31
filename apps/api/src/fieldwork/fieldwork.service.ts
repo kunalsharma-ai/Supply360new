@@ -1,5 +1,5 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import { OUTCOMES, SOURCE_NAMES, type FlagReview } from '@s360/contracts';
+import { OUTCOMES, SOURCE_NAMES, type FlagReview, type TrendDay } from '@s360/contracts';
 import {
   executionPolicies,
   invitations,
@@ -11,6 +11,7 @@ import {
   reconciliationRuns,
   reminderJobs,
   rewardEvents,
+  settings,
   sourceConnections,
   tenants,
   withTenant,
@@ -890,6 +891,35 @@ export class FieldworkService {
   }
 
   /** Every project with fieldwork, for the live overview. */
+  async trend(ctx: RequestContext, days = 14): Promise<{ timezone: string; days: TrendDay[] }> {
+    return withTenant(this.db, ctx.tenantId, async (tx) => {
+      const [cfg] = await tx.select({ value: settings.value }).from(settings).where(eq(settings.key, 'tenant')).limit(1);
+      const timezone = (cfg?.value as { timezone?: string } | undefined)?.timezone ?? 'UTC';
+      const { rows } = await tx.execute<{ day: string; invited: number; started: number; completes: number }>(sql`
+        with d as (
+          select generate_series(0, ${days}::int - 1) as back
+        ), span as (
+          select (now() at time zone ${timezone})::date - back as day from d
+        ), since as (
+          select ((select min(day) from span)::timestamp at time zone ${timezone}) as at
+        ), e as (
+          select (sent_at at time zone ${timezone})::date as day, 'i' as k from invitations, since where sent_at >= since.at
+          union all
+          select (started_at at time zone ${timezone})::date, 's' from invitations, since where started_at >= since.at
+          union all
+          select (outcome_at at time zone ${timezone})::date, 'c' from invitations, since
+            where outcome = 'complete' and outcome_at >= since.at
+        )
+        select to_char(span.day, 'YYYY-MM-DD') as day,
+          count(*) filter (where e.k = 'i')::int as invited,
+          count(*) filter (where e.k = 's')::int as started,
+          count(*) filter (where e.k = 'c')::int as completes
+        from span left join e on e.day = span.day
+        group by span.day order by span.day`);
+      return { timezone, days: rows };
+    });
+  }
+
   async live(ctx: RequestContext) {
     return withTenant(this.db, ctx.tenantId, async (tx) => {
       const rows = await tx

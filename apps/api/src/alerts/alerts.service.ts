@@ -489,6 +489,21 @@ export class AlertsService {
     return error;
   }
 
+  /** Whether this workspace can send mail at all (the mail server under Settings > Alerts). */
+  canMail(tenantId: string) {
+    return withTenant(this.db, tenantId, async (tx) => {
+      const s = await this.settingsOf(tx);
+      return !!(s?.emailEnabled && s.smtpHost && s.fromAddress);
+    });
+  }
+
+  /** One mail about an account to one person, through the same mail server. The list of sends keeps no link. */
+  async mailTo(tenantId: string, to: string, mail: Mail) {
+    const s = await withTenant(this.db, tenantId, (tx) => this.settingsOf(tx));
+    if (!s?.emailEnabled || !s.smtpHost || !s.fromAddress) return 'off';
+    return this.record(tenantId, { ...s, recipients: [to] }, 'email', 'account', mail);
+  }
+
   /** Sends a test message (or today's digest) now through one channel, so a person sees the setup works. */
   async test(ctx: RequestContext, what: 'email' | 'webhook' | 'digest') {
     const s = await withTenant(this.db, ctx.tenantId, (tx) => this.settingsOf(tx));

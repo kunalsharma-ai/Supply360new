@@ -1,6 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { permissionsFor, type LoginRequest, type LoginResponse, type Role } from '@s360/contracts';
-import { sessions, tenants, users, withTenant, type Db } from '@s360/db';
+import { DEFAULT_LOOK, Look, LookTheme, permissionsFor, type LoginRequest, type LoginResponse, type Role } from '@s360/contracts';
+import { sessions, settings, tenants, users, withTenant, type Db } from '@s360/db';
 import * as argon2 from 'argon2';
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import { AuditService } from '../audit/audit.service.js';
@@ -197,6 +197,21 @@ export class AuthService {
         },
       );
     });
+  }
+
+  /** The person's saved look, and the workspace's theme for people who have not chosen one. */
+  lookOf(ctx: RequestContext) {
+    return withTenant(this.db, ctx.tenantId, async (tx) => {
+      const [u] = await tx.select({ look: users.look }).from(users).where(eq(users.id, ctx.userId)).limit(1);
+      const [t] = await tx.select({ value: settings.value }).from(settings).where(eq(settings.key, 'tenant')).limit(1);
+      const look = Look.safeParse(u?.look);
+      const theme = LookTheme.safeParse((t?.value as { defaultTheme?: unknown } | undefined)?.defaultTheme);
+      return { look: look.success ? look.data : null, defaultTheme: theme.success ? theme.data : DEFAULT_LOOK.theme };
+    });
+  }
+
+  async saveLook(ctx: RequestContext, look: Look): Promise<void> {
+    await withTenant(this.db, ctx.tenantId, (tx) => tx.update(users).set({ look }).where(eq(users.id, ctx.userId)));
   }
 
   /** Resolves a cookie to a context, or null when the session is unknown, revoked, expired or the user is disabled. */
