@@ -19,7 +19,7 @@ import {
   type Tx,
 } from '@s360/db';
 import { randomBytes } from 'node:crypto';
-import { and, asc, count, desc, eq, inArray, isNotNull, isNull, lt, lte, or, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, inArray, isNotNull, isNull, lt, lte, or, sql, type SQL } from 'drizzle-orm';
 import { actorOf, AuditService, type Actor } from '../audit/audit.service.js';
 import { AudienceService } from '../audience/audience.service.js';
 import type { LiveMadp } from '../audience/madp/live.js';
@@ -72,6 +72,27 @@ export interface Recorded {
   effect: string;
   invitationId: string;
 }
+
+/** What is counted about invitations, wherever they are counted. */
+export const COUNTS = {
+  sent: sql<number>`count(*) filter (where ${invitations.sentAt} is not null)::int`,
+  clicked: sql<number>`count(*) filter (where ${invitations.clickedAt} is not null)::int`,
+  started: sql<number>`count(*) filter (where ${invitations.startedAt} is not null or ${invitations.outcome} is not null)::int`,
+  approved: sql<number>`count(*) filter (where ${invitations.approval} = 'approved')::int`,
+  rejected: sql<number>`count(*) filter (where ${invitations.approval} = 'rejected')::int`,
+  ...Object.fromEntries(
+    OUTCOMES.map((o) => [o, sql<number>`count(*) filter (where ${invitations.outcome} = ${o})::int`]),
+  ),
+};
+type CountPart = { cellId: string; cc: string } & Record<string, number>;
+const withRates = (r: Record<string, number>) =>
+  ({
+    ...r,
+    pendingApproval: (r.complete ?? 0) - (r.approved ?? 0) - (r.rejected ?? 0),
+    incidence: incidence(r.complete ?? 0, r.terminate ?? 0),
+  }) as Record<string, number | null>;
+const sumCounts = (parts: CountPart[]) =>
+  withRates(Object.fromEntries(Object.keys(COUNTS).map((k) => [k, parts.reduce((a, p) => a + p[k]!, 0)])));
 
 const REWARDS_PER_CALL = 500;
 const REWARD_RETRY_MS = 10 * 60_000;
@@ -777,33 +798,22 @@ export class FieldworkService {
   // ───────────────────────────── reads ─────────────────────────────
 
   /** Outcome counts for invitations matching a condition. */
-  async counts(tx: Tx, where: ReturnType<typeof eq>) {
-    const rows = await tx
-      .select({
-        sent: sql<number>`count(*) filter (where ${invitations.sentAt} is not null)::int`,
-        clicked: sql<number>`count(*) filter (where ${invitations.clickedAt} is not null)::int`,
-        started: sql<number>`count(*) filter (where ${invitations.startedAt} is not null or ${invitations.outcome} is not null)::int`,
-        approved: sql<number>`count(*) filter (where ${invitations.approval} = 'approved')::int`,
-        rejected: sql<number>`count(*) filter (where ${invitations.approval} = 'rejected')::int`,
-        ...Object.fromEntries(
-          OUTCOMES.map((o) => [o, sql<number>`count(*) filter (where ${invitations.outcome} = ${o})::int`]),
-        ),
-      })
-      .from(invitations)
-      .where(where);
-    const r = rows[0] as Record<string, number>;
-    return {
-      ...r,
-      pendingApproval: (r.complete ?? 0) - (r.approved ?? 0) - (r.rejected ?? 0),
-      incidence: incidence(r.complete ?? 0, r.terminate ?? 0),
-    } as Record<string, number | null>;
+  async counts(tx: Tx, where: SQL) {
+    const [r] = await tx.select(COUNTS).from(invitations).where(where);
+    return withRates(r as Record<string, number>);
   }
 
   async fieldwork(ctx: RequestContext, projectId: string) {
     return withTenant(this.db, ctx.tenantId, async (tx) => {
       const [p] = await tx.select().from(projects).where(eq(projects.id, projectId));
       if (!p) throw problem.notFound('No such project');
-      const total = await this.counts(tx, eq(invitations.projectId, projectId));
+      // Counted once per quota and country; the project's and each country's numbers are sums of these.
+      const parts = (await tx
+        .select({ cellId: invitations.cellId, cc: invitations.countryCode, ...COUNTS })
+        .from(invitations)
+        .where(eq(invitations.projectId, projectId))
+        .groupBy(invitations.cellId, invitations.countryCode)) as unknown as CountPart[];
+      const total = sumCounts(parts);
       const markets = await tx.select().from(projectMarkets).where(eq(projectMarkets.projectId, projectId));
       const cells = await tx
         .select()
@@ -848,52 +858,49 @@ export class FieldworkService {
         loi: loiStats(lois.map((x) => x.s!)),
         speederPercent: pol?.pct ?? null,
         openFlags,
-        markets: await Promise.all(
-          markets.map(async (m) => {
-            const c = await this.counts(
-              tx,
-              and(eq(invitations.projectId, projectId), eq(invitations.countryCode, m.countryCode))!,
-            );
-            const ml = loiStats(lois.filter((x) => x.cc === m.countryCode).map((x) => x.s!));
-            return {
-              countryCode: m.countryCode,
-              sourceStatus: m.sourceStatus,
-              target: m.vendorTarget,
-              expectedLoiMinutes: m.loiMinutes,
-              expectedIrPercent: m.irPercent,
-              medianLoiMinutes: ml.median,
-              ...c,
-              remaining: m.vendorTarget ? Math.max(0, m.vendorTarget - (c.complete ?? 0)) : null,
-            };
-          }),
-        ),
-        cells: await Promise.all(
-          cells.map(async (cell) => {
-            const c = await this.counts(tx, eq(invitations.cellId, cell.id));
-            return {
-              id: cell.id,
-              countryCode: cell.countryCode,
-              group: cell.groupName,
-              name: cell.name,
-              isOpen: cell.isOpen,
-              target: cell.allocationTarget,
-              complete: c.complete,
-              terminate: c.terminate,
-              quota_full: c.quota_full,
-              incidence: c.incidence,
-              reached: !!cell.allocationTarget && (c.complete ?? 0) >= cell.allocationTarget,
-            };
-          }),
-        ),
+        markets: markets.map((m) => {
+          const c = sumCounts(parts.filter((x) => x.cc === m.countryCode));
+          const ml = loiStats(lois.filter((x) => x.cc === m.countryCode).map((x) => x.s!));
+          return {
+            countryCode: m.countryCode,
+            sourceStatus: m.sourceStatus,
+            target: m.vendorTarget,
+            expectedLoiMinutes: m.loiMinutes,
+            expectedIrPercent: m.irPercent,
+            medianLoiMinutes: ml.median,
+            ...c,
+            remaining: m.vendorTarget ? Math.max(0, m.vendorTarget - (c.complete ?? 0)) : null,
+          };
+        }),
+        cells: cells.map((cell) => {
+          const c = sumCounts(parts.filter((x) => x.cellId === cell.id));
+          return {
+            id: cell.id,
+            countryCode: cell.countryCode,
+            group: cell.groupName,
+            name: cell.name,
+            isOpen: cell.isOpen,
+            target: cell.allocationTarget,
+            complete: c.complete,
+            terminate: c.terminate,
+            quota_full: c.quota_full,
+            incidence: c.incidence,
+            reached: !!cell.allocationTarget && (c.complete ?? 0) >= cell.allocationTarget,
+          };
+        }),
         lastReconciliation: run ? runView(run) : null,
       };
     });
   }
 
-  /** Every project with fieldwork, for the live overview. */
+  /** Invited, started and completed per day of the workspace's time zone. */
   async trend(ctx: RequestContext, days = 14): Promise<{ timezone: string; days: TrendDay[] }> {
     return withTenant(this.db, ctx.tenantId, async (tx) => {
-      const [cfg] = await tx.select({ value: settings.value }).from(settings).where(eq(settings.key, 'tenant')).limit(1);
+      const [cfg] = await tx
+        .select({ value: settings.value })
+        .from(settings)
+        .where(eq(settings.key, 'tenant'))
+        .limit(1);
       const timezone = (cfg?.value as { timezone?: string } | undefined)?.timezone ?? 'UTC';
       const { rows } = await tx.execute<{ day: string; invited: number; started: number; completes: number }>(sql`
         with d as (
@@ -903,51 +910,73 @@ export class FieldworkService {
         ), since as (
           select ((select min(day) from span)::timestamp at time zone ${timezone}) as at
         ), e as (
-          select (sent_at at time zone ${timezone})::date as day, 'i' as k from invitations, since where sent_at >= since.at
+          select (sent_at at time zone ${timezone})::date as day, 'i' as k, count(*) as n
+            from invitations where sent_at >= (select at from since) group by 1
           union all
-          select (started_at at time zone ${timezone})::date, 's' from invitations, since where started_at >= since.at
+          select (started_at at time zone ${timezone})::date, 's', count(*)
+            from invitations where started_at >= (select at from since) group by 1
           union all
-          select (outcome_at at time zone ${timezone})::date, 'c' from invitations, since
-            where outcome = 'complete' and outcome_at >= since.at
+          select (outcome_at at time zone ${timezone})::date, 'c', count(*)
+            from invitations where outcome = 'complete' and outcome_at >= (select at from since) group by 1
         )
         select to_char(span.day, 'YYYY-MM-DD') as day,
-          count(*) filter (where e.k = 'i')::int as invited,
-          count(*) filter (where e.k = 's')::int as started,
-          count(*) filter (where e.k = 'c')::int as completes
+          coalesce(sum(e.n) filter (where e.k = 'i'), 0)::int as invited,
+          coalesce(sum(e.n) filter (where e.k = 's'), 0)::int as started,
+          coalesce(sum(e.n) filter (where e.k = 'c'), 0)::int as completes
         from span left join e on e.day = span.day
         group by span.day order by span.day`);
       return { timezone, days: rows };
     });
   }
 
+  /** Every project with fieldwork, for the live overview. */
   async live(ctx: RequestContext) {
     return withTenant(this.db, ctx.tenantId, async (tx) => {
-      const rows = await tx
+      // The projects first: counting every invitation there ever was, to show 200 projects, gets slower each month.
+      const ps = await tx
         .select({
           id: projects.id,
           projectCode: projects.projectCode,
           name: projects.name,
           lifecycle: projects.lifecycle,
           fieldEndAt: projects.fieldEndAt,
-          sent: sql<number>`count(${invitations.id}) filter (where ${invitations.sentAt} is not null)::int`,
-          clicked: sql<number>`count(${invitations.id}) filter (where ${invitations.clickedAt} is not null)::int`,
-          started: sql<number>`count(${invitations.id}) filter (where ${invitations.startedAt} is not null or ${invitations.outcome} is not null)::int`,
-          complete: sql<number>`count(${invitations.id}) filter (where ${invitations.outcome} = 'complete')::int`,
-          terminate: sql<number>`count(${invitations.id}) filter (where ${invitations.outcome} = 'terminate')::int`,
-          quotaFull: sql<number>`count(${invitations.id}) filter (where ${invitations.outcome} = 'quota_full')::int`,
-          target: sql<number>`(select coalesce(sum(${projectMarkets.vendorTarget}), 0)::int from ${projectMarkets} where ${projectMarkets.projectId} = ${projects.id})`,
+          target: sql<number>`(select coalesce(sum(${projectMarkets.vendorTarget}), 0)::int from ${projectMarkets} where ${projectMarkets.projectId} = projects.id)`,
         })
         .from(projects)
-        .leftJoin(invitations, eq(invitations.projectId, projects.id))
-        .groupBy(projects.id)
         .orderBy(desc(projects.updatedAt))
         .limit(200);
+      const rows = ps.length
+        ? await tx
+            .select({
+              projectId: invitations.projectId,
+              sent: COUNTS.sent,
+              clicked: COUNTS.clicked,
+              started: COUNTS.started,
+              complete: sql<number>`count(*) filter (where ${invitations.outcome} = 'complete')::int`,
+              terminate: sql<number>`count(*) filter (where ${invitations.outcome} = 'terminate')::int`,
+              quotaFull: sql<number>`count(*) filter (where ${invitations.outcome} = 'quota_full')::int`,
+            })
+            .from(invitations)
+            .where(
+              inArray(
+                invitations.projectId,
+                ps.map((p) => p.id),
+              ),
+            )
+            .groupBy(invitations.projectId)
+        : [];
+      const by = new Map(rows.map(({ projectId, ...c }) => [projectId, c]));
       return {
-        items: rows.map((r) => ({
-          ...r,
-          fieldEndAt: r.fieldEndAt?.toISOString() ?? null,
-          incidence: incidence(r.complete, r.terminate),
-        })),
+        items: ps.map(({ target, ...p }) => {
+          const c = by.get(p.id) ?? { sent: 0, clicked: 0, started: 0, complete: 0, terminate: 0, quotaFull: 0 };
+          return {
+            ...p,
+            ...c,
+            target,
+            fieldEndAt: p.fieldEndAt?.toISOString() ?? null,
+            incidence: incidence(c.complete, c.terminate),
+          };
+        }),
       };
     });
   }

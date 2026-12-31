@@ -267,31 +267,53 @@ export class ExecutionService {
     return (v.startRatePercent / 100) * (v.qualificationRatePercent / 100) * (v.qualifiedToCompletePercent / 100);
   }
 
-  /** What a cell still needs and how it converts, for Autopilot. */
-  async cellProgress(tx: Tx, p: Project, cell: Cell, now: Date) {
-    const [c] = await tx
-      .select({
-        sent: sql<number>`count(*) filter (where ${invitations.sentAt} is not null)::int`,
-        completes: sql<number>`count(*) filter (where ${invitations.outcome} = 'complete')::int`,
-        outstanding: sql<number>`count(*) filter (where ${invitations.sentAt} is not null and ${invitations.outcome} is null and ${invitations.expiresAt} > ${now} and ${invitations.bouncedAt} is null)::int`,
-      })
-      .from(invitations)
-      .where(eq(invitations.cellId, cell.id));
-    let target = cell.allocationTarget ?? null;
-    let done = c?.completes ?? 0;
-    if (!target) {
-      // No cell cap: the market's Samp360 DIY target is what counts.
-      const [m] = await tx
-        .select()
-        .from(projectMarkets)
-        .where(and(eq(projectMarkets.projectId, p.id), eq(projectMarkets.countryCode, cell.countryCode)));
-      target = m?.vendorTarget ?? m?.targetCompletes ?? 0;
-      done = await this.completes(
-        tx,
-        and(eq(invitations.projectId, p.id), eq(invitations.countryCode, cell.countryCode))!,
-      );
-    }
-    return { target, completes: done, sent: c?.sent ?? 0, outstanding: c?.outstanding ?? 0 };
+  /**
+   * What each cell still needs and how it converts, read for all cells at once. A cell without a target of its own
+   * goes by its whole country; `own` is always the cell's completes alone.
+   */
+  async progressOf(tx: Tx, projectId: string, cells: Cell[], now: Date) {
+    const rows = cells.length
+      ? await tx
+          .select({
+            cellId: invitations.cellId,
+            sent: sql<number>`count(*) filter (where ${invitations.sentAt} is not null)::int`,
+            completes: sql<number>`count(*) filter (where ${invitations.outcome} = 'complete')::int`,
+            outstanding: sql<number>`count(*) filter (where ${invitations.sentAt} is not null and ${invitations.outcome} is null and ${invitations.expiresAt} > ${now} and ${invitations.bouncedAt} is null)::int`,
+          })
+          .from(invitations)
+          .where(
+            inArray(
+              invitations.cellId,
+              cells.map((c) => c.id),
+            ),
+          )
+          .groupBy(invitations.cellId)
+      : [];
+    const byCell = new Map(rows.map((r) => [r.cellId, r]));
+    const whole = cells.some((c) => !c.allocationTarget);
+    const markets = whole ? await tx.select().from(projectMarkets).where(eq(projectMarkets.projectId, projectId)) : [];
+    const perCountry = whole
+      ? await tx
+          .select({ cc: invitations.countryCode, n: count() })
+          .from(invitations)
+          .where(and(eq(invitations.projectId, projectId), eq(invitations.outcome, 'complete')))
+          .groupBy(invitations.countryCode)
+      : [];
+    return new Map(
+      cells.map((cell) => {
+        const c = byCell.get(cell.id);
+        const own = c?.completes ?? 0;
+        let target = cell.allocationTarget ?? 0;
+        let completes = own;
+        if (!cell.allocationTarget) {
+          // No cell cap: the market's Samp360 DIY target is what counts.
+          const m = markets.find((x) => x.countryCode === cell.countryCode);
+          target = m?.vendorTarget ?? m?.targetCompletes ?? 0;
+          completes = perCountry.find((x) => x.cc === cell.countryCode)?.n ?? 0;
+        }
+        return [cell.id, { target, completes, own, sent: c?.sent ?? 0, outstanding: c?.outstanding ?? 0 }] as const;
+      }),
+    );
   }
 
   /** Autopilot's wave for one cell, inside the policy's limits. */
@@ -305,7 +327,7 @@ export class ExecutionService {
     available: number,
     room: number,
   ): Promise<WavePlan & { rate: number; target: number; completes: number }> {
-    const prog = await this.cellProgress(tx, p, cell, now);
+    const prog = (await this.progressOf(tx, p.id, [cell], now)).get(cell.id)!;
     const rate = completionRate({ completes: prog.completes, sent: prog.sent, prior: await this.priorRate(tx) });
     const end = fieldEnd(p);
     const sched = behindSchedule({
@@ -331,23 +353,36 @@ export class ExecutionService {
     return { ...plan, rate, target: prog.target, completes: prog.completes };
   }
 
-  /** People held for a cell who can be invited now. */
-  async available(tx: Tx, cell: Cell, policy: { allowedPanels: unknown }, now: Date) {
-    const [{ n } = { n: 0 }] = await tx
-      .select({ n: count() })
+  /** People held who can be invited now, for each of a project's cells. */
+  async availableIn(
+    tx: Tx,
+    projectId: string,
+    cells: Pick<Cell, 'id'>[],
+    policy: { allowedPanels: unknown },
+    now: Date,
+  ): Promise<Map<string, number>> {
+    const panels = policy.allowedPanels as string[];
+    if (!cells.length || !panels.length) return new Map();
+    const rows = await tx
+      .select({ cellId: reservedRefs.cellId, n: count() })
       .from(reservedRefs)
       .where(
         and(
-          eq(reservedRefs.cellId, cell.id),
-          gt(reservedRefs.expiresAt, now),
           inArray(
-            reservedRefs.panel,
-            (policy.allowedPanels as string[]).length ? (policy.allowedPanels as string[]) : ['-'],
+            reservedRefs.cellId,
+            cells.map((c) => c.id),
           ),
-          sql`not exists (select 1 from ${invitations} where ${invitations.projectId} = ${cell.projectId} and ${invitations.ref} = ${reservedRefs.ref})`,
+          gt(reservedRefs.expiresAt, now),
+          inArray(reservedRefs.panel, panels),
+          sql`not exists (select 1 from ${invitations} where ${invitations.projectId} = ${projectId} and ${invitations.ref} = ${reservedRefs.ref})`,
         ),
-      );
-    return n;
+      )
+      .groupBy(reservedRefs.cellId);
+    return new Map(rows.map((r) => [r.cellId, r.n]));
+  }
+
+  async available(tx: Tx, cell: Cell, policy: { allowedPanels: unknown }, now: Date) {
+    return (await this.availableIn(tx, cell.projectId, [cell], policy, now)).get(cell.id) ?? 0;
   }
 
   /** Samp360 DIY completes (one per invitation, from verified outcomes) matching a condition. */
@@ -1431,16 +1466,15 @@ export class ExecutionService {
         .from(quotaCells)
         .where(and(eq(quotaCells.projectId, projectId), eq(quotaCells.removed, false)))
         .orderBy(asc(quotaCells.countryCode), asc(quotaCells.name));
-      const cellRows = [];
-      for (const c of cells)
-        cellRows.push({
-          id: c.id,
-          countryCode: c.countryCode,
-          name: c.name,
-          isOpen: c.isOpen,
-          mapped: !!c.criteria,
-          available: policy ? await this.available(tx, c, policy, now) : 0,
-        });
+      const free = policy ? await this.availableIn(tx, projectId, cells, policy, now) : new Map<string, number>();
+      const cellRows = cells.map((c) => ({
+        id: c.id,
+        countryCode: c.countryCode,
+        name: c.name,
+        isOpen: c.isOpen,
+        mapped: !!c.criteria,
+        available: free.get(c.id) ?? 0,
+      }));
       const control = await this.halted(tx);
       return {
         projectId,

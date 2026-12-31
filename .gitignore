@@ -8,3 +8,5 @@ coverage/
 .env.*
 !.env.example
 next-env.d.ts
+# Copied from country-flag-icons by apps/web/scripts/flags.mjs
+apps/web/public/flags/
