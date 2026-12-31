@@ -1218,6 +1218,27 @@ await page.getByRole('button', { name: 'Account menu' }).click();
 await page.getByRole('menuitem', { name: 'Sign out' }).click();
 await page.waitForURL(/\/login/);
 check('sign out returns to sign-in', true);
+// Pages carry who is signed in, so the next person in the same tab must never see the last one's.
+await page.goBack();
+await page.waitForURL(/\/login/);
+check(
+  'Back after signing out asks to sign in again',
+  !(await page.locator('body').innerText()).includes('Tenant Admin'),
+);
+await page.fill('#tenant', 'demo');
+await page.fill('#email', 'read_only@demo.example.invalid');
+await page.fill('#password', PASSWORD);
+await page.click('button[type=submit]');
+await page.waitForSelector('#code');
+const nextSecret = (await page.locator('code.font-mono').first().textContent()).trim();
+await page.fill('#code', new TOTP({ secret: Secret.fromBase32(nextSecret), period: 30, digits: 6 }).generate());
+await page.click('button[type=submit]');
+await page.getByRole('button', { name: 'Skip intro' }).click();
+await page.getByRole('button', { name: 'Account menu' }).click();
+check(
+  'the next person in the same tab gets their own account',
+  (await page.getByRole('menu').innerText()).includes('read_only@demo.example.invalid'),
+);
 
 check(
   'no console errors',
