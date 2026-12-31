@@ -58,9 +58,7 @@ function LoginInner() {
   useEffect(() => {
     // Only the first sign-in ever shows a code, so its library is not part of the page.
     if (uri)
-      import('qrcode')
-        .then((m) => m.default.toDataURL(uri, { margin: 1, width: 192 }))
-        .then(setQr, () => setQr(null));
+      import('qrcode').then((m) => m.default.toDataURL(uri, { margin: 1, width: 192 })).then(setQr, () => setQr(null));
   }, [uri]);
 
   const bad = (message: string | null, fields: Missing = {}) => {
