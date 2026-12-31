@@ -1,14 +1,15 @@
 # The 3D pictures
 
-`public/art/*.webp` were modelled and rendered for Supply360 with [three.js](https://threejs.org); nothing in them is
-bought or copied. They ship as pictures, so the app itself does not carry a 3D library.
+The 3D models are in `src/components/scene/models.js`, made with [three.js](https://threejs.org); nothing in them is
+bought or copied. The app draws them moving. `public/art/*.webp` are still pictures of the same models, for devices
+without a graphics chip, for people who turned motion off, and for the moment before the 3D part has loaded.
 
 To change one, or add one:
 
-1. Edit `scenes.js` (one function per picture).
-2. In this folder, outside the workspace's own install: `npm install --ignore-workspace`, then
-   `node land.mjs 2600 land.json` for the dots of the globe, and put `helvetiker_bold.typeface.json` from
-   `three@0.160.0` (`examples/fonts/`) beside it: later versions no longer ship fonts.
+1. Edit `models.js` (one function per model). The look is liquid metal under neon lights: `M` gives the material, the
+   lights are in `engine.js`.
+2. In this folder, outside the workspace's own install: `npm install --ignore-workspace`. `node land.mjs 2600 land.json`
+   makes the dots of the globe again.
 3. `npm run bundle && node render.mjs [name,name]`.
 4. A new name also goes into `ArtName` in `src/lib/sections.ts`.
 

@@ -1,28 +1,17 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
   <defs>
-    <linearGradient id="w" gradientUnits="userSpaceOnUse" x1="43" y1="13" x2="22" y2="32">
-      <stop offset="0" stop-color="#ffb020" /><stop offset=".45" stop-color="#ff4d6d" /><stop offset="1" stop-color="#c026a8" />
-    </linearGradient>
-    <linearGradient id="c" gradientUnits="userSpaceOnUse" x1="43" y1="13" x2="22" y2="32">
-      <stop offset="0" stop-color="#19d3a2" /><stop offset=".5" stop-color="#0ea5e9" /><stop offset="1" stop-color="#6366f1" />
-    </linearGradient>
-    <linearGradient id="o" gradientUnits="userSpaceOnUse" x1="-29" y1="0" x2="29" y2="0">
-      <stop offset="0" stop-color="#22c7ee" /><stop offset=".5" stop-color="#8b5cf6" /><stop offset="1" stop-color="#ff9a3d" />
-    </linearGradient>
     <linearGradient id="t" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#2b2f94" /><stop offset="1" stop-color="#0a0f33" /></linearGradient>
-    <mask id="m" maskUnits="userSpaceOnUse" x="0" y="0" width="64" height="64">
-      <rect width="64" height="64" fill="#fff" />
-      <path d="M-29 0A29 9 0 0 0 29 0" transform="translate(32 25) rotate(-24)" fill="none" stroke="#000" stroke-width="6.4" />
-    </mask>
   </defs>
   <rect class="tile" width="64" height="64" rx="15" fill="url(#t)" />
-  <g transform="translate(32 32) scale(.88) translate(-32 -31.5)" fill="none" stroke-linecap="round">
-    <path d="M-29 0A29 9 0 0 1 29 0" transform="translate(32 25) rotate(-24)" stroke="url(#o)" stroke-width="3" stroke-opacity=".7" />
-    <g mask="url(#m)" stroke-width="10">
-      <path d="M43 18.5C40.4 13 36.2 10.6 31.4 10.6 24.6 10.6 19.6 14.8 19.6 20.6 19.6 27.4 25.8 29.6 32 32" transform="rotate(180 32 32)" stroke="url(#c)" />
-      <path d="M43 18.5C40.4 13 36.2 10.6 31.4 10.6 24.6 10.6 19.6 14.8 19.6 20.6 19.6 27.4 25.8 29.6 32 32" stroke="url(#w)" />
-    </g>
-    <path d="M-29 0A29 9 0 0 0 29 0" transform="translate(32 25) rotate(-24)" stroke="url(#o)" stroke-width="3.2" />
-    <g transform="translate(32 25) rotate(-24)"><circle cx="25.4" cy="4.3" r="4.8" fill="#ffc531" /></g>
+  <g transform="translate(32 32) scale(.88) translate(-32 -32)" stroke-width="2.4" stroke-linejoin="round">
+    <path d="M32.00 4.50A27.5 27.5 0 0 1 53.50 14.85L44.46 31.00L38.99 21.64Z" fill="#ffb020" stroke="#ffb020" />
+    <path d="M53.50 14.85A27.5 27.5 0 0 1 58.81 38.12L40.55 41.12L44.46 31.00Z" fill="#ff6b4a" stroke="#ff6b4a" />
+    <path d="M58.81 38.12A27.5 27.5 0 0 1 43.93 56.78L30.20 44.37L40.55 41.12Z" fill="#f72585" stroke="#f72585" />
+    <path d="M43.93 56.78A27.5 27.5 0 0 1 20.07 56.78L21.21 38.30L30.20 44.37Z" fill="#b5179e" stroke="#b5179e" />
+    <path d="M20.07 56.78A27.5 27.5 0 0 1 5.19 38.12L20.34 27.49L21.21 38.30Z" fill="#6d3bf5" stroke="#6d3bf5" />
+    <path d="M5.19 38.12A27.5 27.5 0 0 1 10.50 14.85L28.26 20.07L20.34 27.49Z" fill="#2196f3" stroke="#2196f3" />
+    <path d="M10.50 14.85A27.5 27.5 0 0 1 32.00 4.50L38.99 21.64L28.26 20.07Z" fill="#06cfa8" stroke="#06cfa8" />
+    <circle cx="32" cy="28" r="4" fill="#fff" />
+    <path d="M25 39C25 34.6 28 33.2 32 33.2S39 34.6 39 39Z" fill="#fff" />
   </g>
 </svg>

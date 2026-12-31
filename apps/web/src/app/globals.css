@@ -476,46 +476,30 @@ main table tbody tr {
   animation: fade-in 0.25s ease 0.18s backwards;
 }
 
-/*
- * The logo. A point travels the orbit: across and up and down are two waves a quarter apart, which together make the
- * ellipse, and it is drawn behind the S on the far half and in front of it on the near half.
- */
+/* The logo. The lens turns, and its blades open around the person in the middle and close again. */
 .logo-mark {
-  --lap: 7s;
+  --lap: 14s;
+  --blink: 3.6s;
 }
-.logo-x {
-  animation: logo-x calc(var(--lap) / 2) cubic-bezier(0.37, 0, 0.63, 1) infinite alternate;
-}
-.logo-y {
-  animation: logo-y calc(var(--lap) / 2) cubic-bezier(0.37, 0, 0.63, 1) calc(var(--lap) / -4) infinite alternate;
-}
-.logo-back {
-  opacity: 0;
-  animation: logo-far var(--lap) step-end infinite;
-}
-.logo-front {
-  animation: logo-near var(--lap) step-end infinite;
-}
-.logo-s {
+.logo-lens,
+.logo-who {
   transform-origin: 32px 32px;
-  transition: transform 0.9s cubic-bezier(0.34, 1.4, 0.5, 1);
 }
-/* Half a turn looks the same in shape and swaps the two colours. */
-.logo:hover .logo-s {
-  transform: rotate(180deg);
+.logo-lens {
+  animation: logo-turn var(--lap) linear infinite;
+}
+.logo-blade {
+  animation: logo-open var(--blink) cubic-bezier(0.6, 0, 0.3, 1) infinite;
+}
+.logo-who {
+  transition: transform 0.4s cubic-bezier(0.34, 1.6, 0.5, 1);
+}
+.logo:hover .logo-who {
+  transform: scale(1.25);
 }
 .logo-live {
-  --lap: 1.5s;
-}
-.logo-live .logo-s {
-  animation: logo-turn 3s cubic-bezier(0.65, 0, 0.3, 1) infinite;
-}
-.logo-shine {
-  transition: opacity 0.2s;
-}
-.logo:hover .logo-shine,
-.logo-live .logo-shine {
-  opacity: 0;
+  --lap: 2.6s;
+  --blink: 1.3s;
 }
 .logo-360 {
   background: linear-gradient(95deg, #d3204f, #a21caf 55%, #4f46e5);
@@ -537,50 +521,19 @@ main table tbody tr {
 [data-mode='dark'] .logo-360 {
   background-image: linear-gradient(95deg, #ffb84d, #ff7a93 55%, #b9a5ff);
 }
-@keyframes logo-x {
-  from {
-    transform: translateX(-29px);
-  }
-  to {
-    transform: translateX(29px);
-  }
-}
-@keyframes logo-y {
-  from {
-    transform: translateY(-9px) scale(0.72);
-  }
-  to {
-    transform: translateY(9px) scale(1.08);
-  }
-}
-@keyframes logo-near {
-  0% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0;
-  }
-}
-@keyframes logo-far {
-  0% {
-    opacity: 0;
-  }
-  50% {
-    opacity: 1;
-  }
-}
 @keyframes logo-turn {
-  0%,
-  8% {
-    transform: rotate(0);
-  }
-  42%,
-  58% {
-    transform: rotate(180deg);
-  }
-  92%,
-  100% {
+  to {
     transform: rotate(360deg);
+  }
+}
+@keyframes logo-open {
+  0%,
+  100% {
+    transform: none;
+  }
+  45%,
+  55% {
+    transform: rotate(-15deg);
   }
 }
 

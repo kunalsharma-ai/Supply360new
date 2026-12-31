@@ -1,9 +1,33 @@
 import * as THREE from 'three';
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { MODELS } from './models.js';
 
 const FOV = 26;
 const DIR = new THREE.Vector3(0, 0.2, 1).normalize();
+
+/** A dark studio with neon tubes. The metal has no look of its own: what shows on it are these lights. */
+function neon() {
+  const room = new THREE.Scene();
+  room.background = new THREE.Color('#151a44');
+  [
+    ['#ffffff', 9, 7, 2.2, 0, 8, 3],
+    ['#ff4fa3', 7, 2, 9, -8, 1, 2],
+    ['#22d3ee', 7, 2, 9, 8, 1, 2],
+    ['#8b5cf6', 6, 9, 2, 0, -7, 4],
+    ['#ffffff', 5, 1, 7, -4, 2, 9],
+    ['#ffd166', 5, 3, 3, 5, 6, -7],
+    ['#60a5fa', 4, 12, 7, 0, 0, -10],
+    ['#dfe6ff', 0.75, 18, 8, 0, 6, 13],
+  ].forEach(([c, power, w, h, x, y, z]) => {
+    const tube = new THREE.Mesh(
+      new THREE.PlaneGeometry(w, h),
+      new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(power), side: THREE.DoubleSide }),
+    );
+    tube.position.set(x, y, z);
+    tube.lookAt(0, 0, 0);
+    room.add(tube);
+  });
+  return room;
+}
 
 /** The light every model stands in. */
 export function light(scene, shadow = 1024) {
@@ -28,11 +52,13 @@ export function studio(options) {
   r.toneMapping = THREE.NeutralToneMapping;
   r.toneMappingExposure = 0.92;
   const gen = new THREE.PMREMGenerator(r);
-  const env = gen.fromScene(new RoomEnvironment(), 0.03).texture;
+  const room = neon();
+  const env = gen.fromScene(room, 0.02).texture;
+  dispose(room);
   gen.dispose();
   const scene = new THREE.Scene();
   scene.environment = env;
-  scene.environmentIntensity = 0.5;
+  scene.environmentIntensity = 1.15;
   return { r, scene, env };
 }
 

@@ -13,18 +13,31 @@ const live = (o, tick) => {
   return o;
 };
 
-const M = (c, o = {}) =>
-  new THREE.MeshPhysicalMaterial({
-    color: c,
-    roughness: 0.32,
-    metalness: 0,
+/** Coloured liquid metal: deep, even colours, so that the studio's neon lights (engine.js) run over them. */
+const M = (c, { emissive, emissiveIntensity, ...o } = {}) => {
+  const color = new THREE.Color(c);
+  const { h, s, l } = color.getHSL({ h: 0, s: 0, l: 0 });
+  color.setHSL(h, Math.min(1, s * 1.1), Math.min(0.78, Math.max(0.44, l)));
+  return new THREE.MeshPhysicalMaterial({
+    color,
+    metalness: 0.86,
+    roughness: 0.14,
     clearcoat: 1,
-    clearcoatRoughness: 0.18,
+    clearcoatRoughness: 0.05,
+    iridescence: 1,
+    iridescenceIOR: 1.6,
+    iridescenceThicknessRange: [120, 480],
+    envMapIntensity: 1.35,
+    // A little light of its own, so that flat sides do not go dark.
+    emissive: emissive ?? color,
+    emissiveIntensity: emissiveIntensity ?? 0.22,
     ...o,
   });
-const metal = (c) => M(c, { metalness: 0.75, roughness: 0.22 });
+};
+/** Satin instead of a mirror: for what stands behind signs and lines, which have to stay readable on it. */
+const satin = (c) => M(c, { metalness: 0.3, roughness: 0.38, iridescence: 0.35, clearcoatRoughness: 0.3 });
 const glass = (c, op = 0.3) =>
-  M(c, { transparent: true, opacity: op, roughness: 0.05, side: THREE.DoubleSide, depthWrite: false });
+  M(c, { transparent: true, opacity: op, metalness: 0, side: THREE.DoubleSide, depthWrite: false });
 const mesh = (g, m, x = 0, y = 0, z = 0) => {
   const o = new THREE.Mesh(g, m);
   o.position.set(x, y, z);
@@ -117,30 +130,29 @@ const poly = (p) => (s) => {
   s.closePath();
 };
 
+/** A person: head, neck and shoulders. */
 const person = (c, s = 1) => {
-  const g = G(
-    mesh(
-      new THREE.LatheGeometry(
+  const body = mesh(
+    new THREE.LatheGeometry(
+      new THREE.SplineCurve(
         [
-          [0, 0],
-          [0.62, 0],
-          [0.72, 0.1],
-          [0.7, 0.35],
-          [0.5, 0.95],
-          [0.3, 1.32],
-          [0, 1.42],
-        ]
-          .map(([x, y]) => new THREE.Vector2(x, y))
-          .reduce((a, p, i, all) => {
-            if (i === 0) return new THREE.SplineCurve(all).getPoints(60);
-            return a;
-          }, []),
-        72,
-      ),
-      M(c),
+          [0.001, 1.0],
+          [0.17, 0.96],
+          [0.24, 0.78],
+          [0.55, 0.62],
+          [0.86, 0.36],
+          [0.96, -0.1],
+          [0.98, -0.55],
+        ].map(([x, y]) => new THREE.Vector2(x, y)),
+      ).getPoints(50),
+      56,
     ),
-    ball(0.46, M('#ffe1cc', { roughness: 0.45 }), 0, 1.72, 0),
+    M(c, { side: THREE.DoubleSide }),
   );
+  body.scale.z = 0.62;
+  const head = ball(0.46, c, 0, 1.38, 0.04);
+  head.scale.set(0.88, 1.12, 0.95);
+  const g = G(body, head);
   g.scale.setScalar(s);
   return g;
 };
@@ -193,7 +205,7 @@ const rocket = () => {
       ),
       M('#ff4d6d', { side: 2 }),
     ),
-    cyl(0.44, 0.34, 0.25, metal('#64748b'), 0, -1.12, 0),
+    cyl(0.44, 0.34, 0.25, M('#64748b'), 0, -1.12, 0),
   );
   for (let i = 0; i < 3; i++) {
     const h = new THREE.Group();
@@ -204,7 +216,7 @@ const rocket = () => {
     g.add(h);
   }
   const win = G(
-    torus(0.3, 0.08, metal('#cbd5e1'), 0, 0, 0),
+    torus(0.3, 0.08, M('#cbd5e1'), 0, 0, 0),
     mesh(new THREE.SphereGeometry(0.29, 48, 32), M('#38bdf8', { roughness: 0.05 })),
   );
   win.children[1].scale.z = 0.35;
@@ -245,7 +257,7 @@ const envelope = (c = '#ffffff', a = '#38bdf8') => {
     0.05,
   );
   flap.position.set(0, 0.3, 0.17);
-  return G(box(2.9, 1.9, 0.26, c, 0, 0, 0, 0.14), flap, ball(0.2, '#ff4d6d', 0, -0.12, 0.28));
+  return G(box(2.9, 1.9, 0.26, satin(c), 0, 0, 0, 0.14), flap, ball(0.2, '#ff4d6d', 0, -0.12, 0.28));
 };
 const gear = (R, n, c, hole = '#fff') => {
   const g = extr(
@@ -311,7 +323,7 @@ const lens = (c) => {
   const g = G(
     torus(1.05, 0.17, c, 0, 0, 0),
     mesh(new THREE.CircleGeometry(1.0, 64), glass('#bfefff', 0.32)),
-    cyl(0.15, 0.15, 0.4, metal('#e2e8f0'), 0, -1.35, 0),
+    cyl(0.15, 0.15, 0.4, M('#e2e8f0'), 0, -1.35, 0),
     cyl(0.24, 0.2, 1.5, c, 0, -2.2, 0),
     ball(0.2, c, 0, -2.95, 0),
   );
@@ -348,7 +360,6 @@ const bubble = (w, h, c, dir = -1) =>
     c,
     0.1,
   );
-const base = (R, c1, c2) => G(cyl(R, R * 1.03, 0.28, c1, 0, -0.14, 0), cyl(R * 1.18, R * 1.22, 0.2, c2, 0, -0.4, 0));
 const bits = (n, R, cs, seed = 3) => {
   const g = new THREE.Group();
   let q = seed;
@@ -452,53 +463,61 @@ const along = (o, stops) => {
   o.material.vertexColors = true;
   return o;
 };
-/** The S of the logo (src/components/shell/logo.tsx), as two bent tubes. `plain` makes it one colour. */
-function letterS(plain = '#ffffff') {
-  const p = (x, y) => new THREE.Vector3((x - 32) / 8, (32 - y) / 8, 0);
-  const half = new THREE.CurvePath();
-  [
-    [43, 18.5, 40.4, 13, 36.2, 10.6, 31.4, 10.6],
-    [31.4, 10.6, 24.6, 10.6, 19.6, 14.8, 19.6, 20.6],
-    [19.6, 20.6, 19.6, 27.4, 25.8, 29.6, 32, 32],
-  ].forEach((q) => half.add(new THREE.CubicBezierCurve3(p(q[0], q[1]), p(q[2], q[3]), p(q[4], q[5]), p(q[6], q[7]))));
-  const side = (stops, turn) => {
-    const m = M(plain ?? '#ffffff', { roughness: 0.2 });
-    const t = mesh(new THREE.TubeGeometry(half, 90, 0.6, 28), m);
-    if (!plain) along(t, stops);
-    const g = G(t, ball(0.6, M(plain ?? stops[0], { roughness: 0.2 }), ...p(43, 18.5).toArray()));
-    g.rotation.z = turn;
-    return g;
-  };
-  return G(side(['#ffb020', '#ff4d6d', '#b5179e'], 0), side(['#19d3a2', '#0ea5e9', '#4f46e5'], Math.PI));
-}
-/** The whole logo: the two halves, the orbit and the point on it. */
+/**
+ * The logo (src/components/shell/logo.tsx): the seven blades of a lens, which turn and open on one person. `open`
+ * takes 0 (as in the drawing) to 1 (wide open).
+ */
+const HUES = ['#ffb020', '#ff6b4a', '#f72585', '#b5179e', '#6d3bf5', '#2196f3', '#06cfa8'];
 const logo = () => {
-  const s = letterS(null);
-  const ring = along(torus(3.62, 0.17, M('#ffffff', { roughness: 0.18 }), 0, 0, 0), [
-    '#22c7ee',
-    '#8b5cf6',
-    '#ff9a3d',
-    '#8b5cf6',
-    '#22c7ee',
-  ]);
-  const spark = ball(0.52, M('#ffc531', { emissive: '#ff9d00', emissiveIntensity: 0.35, roughness: 0.15 }), 0, 0, 0);
-  const orbit = at(G(ring, spark), 0, 0.85, 0, -Math.PI / 2 + 0.44, 0, 0);
-  const tilt = at(G(orbit), 0, 0, 0, 0, 0, 0.42);
-  return { all: G(s, tilt), s, orbit, spark };
+  const step = (Math.PI * 2) / HUES.length;
+  const [R, r, skew] = [3.44, 1.56, (34 * Math.PI) / 180];
+  const spot = (q, a) => [q * Math.sin(a), q * Math.cos(a)];
+  const blades = HUES.map((c, i) => {
+    const s = new THREE.Shape();
+    const a = i * step;
+    const [ox, oy] = spot(R, a);
+    s.moveTo(0, 0);
+    for (let k = 1; k <= 14; k++) {
+      const [x, y] = spot(R, a + (step * k) / 14);
+      s.lineTo(x - ox, y - oy);
+    }
+    [a + step + skew, a + skew].forEach((w) => {
+      const [x, y] = spot(r, w);
+      s.lineTo(x - ox, y - oy);
+    });
+    s.closePath();
+    const g = new THREE.ExtrudeGeometry(s, {
+      depth: 0.16,
+      bevelEnabled: true,
+      bevelSize: 0.1,
+      bevelThickness: 0.24,
+      bevelSegments: 6,
+    });
+    const blade = mesh(g, M(c), ox, oy, -0.15);
+    // Every blade lies a little under the next one.
+    blade.rotation.order = 'ZYX';
+    blade.rotation.x = -0.16 * Math.cos(a + step / 2);
+    blade.rotation.y = -0.16 * Math.sin(a + step / 2);
+    return blade;
+  });
+  const iris = G(...blades);
+  const who = at(person('#ffffff'), 0, -0.52, 0.35, 0, 0, 0, 0.86);
+  const open = (k) => blades.forEach((b) => (b.rotation.z = k * 0.26));
+  return { all: G(iris, who), iris, who, open };
 };
-/** Half a turn of the S, a rest, and the next half: it looks the same and swaps its colours. */
-const halves = (t, every) => {
-  const k = t / every;
-  const f = Math.min(1, (k % 1) * 3.2);
-  return Math.PI * (Math.floor(k) + f * f * f * (f * (f * 6 - 15) + 10));
+/** The lens turns all the time and opens and closes like a breath. */
+const breathe = (l, t) => {
+  l.iris.rotation.z = -t * 0.35;
+  l.open(0.5 - 0.5 * Math.cos(t * 1.5));
+  l.who.rotation.y = Math.sin(t * 0.9) * 0.5;
 };
 
 export const MODELS = {
   logo: () => {
     const l = logo();
     return live(l.all, (t) => {
-      l.s.rotation.set(0, Math.sin(t * 0.9) * 0.5, halves(t, 5));
-      l.spark.position.set(3.62 * Math.cos(t * 1.5), 3.62 * Math.sin(t * 1.5), 0);
+      breathe(l, t);
+      l.all.rotation.y = Math.sin(t * 0.6) * 0.35;
     });
   },
   /** Samp360 DIY in one picture: everything the work needs travels around the logo. */
@@ -513,9 +532,9 @@ export const MODELS = {
       ].map(([c, h], i) => box(0.68, h, 0.68, c, (i - 1) * 0.9, h / 2 - 1.2, 0, 0.14)),
     );
     const trio = G(
-      at(person('#3b82f6', 0.8), -0.85, -0.9, -0.3),
-      at(person('#ff8a3d', 0.8), 0.85, -0.9, -0.3),
-      at(person('#22c1a4', 0.95), 0, -1.1, 0.5),
+      at(person('#3b82f6'), -0.95, -0.2, -0.5, 0, 0, 0, 0.8),
+      at(person('#ff8a3d'), 0.95, -0.2, -0.5, 0, 0, 0, 0.8),
+      at(person('#22c1a4'), 0, -0.4, 0.5),
     );
     const world = globe(1.25, '#2f6bff', '#eaf6ff');
     const riders = [
@@ -535,8 +554,7 @@ export const MODELS = {
     const track = at(G(path, ...riders), 0, -0.4, 0, 0.3, 0, -0.1);
     const fire = riders[0].children.slice(-2);
     return live(G(at(l.all, 0, 0, 0, 0, 0, 0, 0.82), track), (t) => {
-      l.s.rotation.set(0, Math.sin(t * 0.9) * 0.45, halves(t, 6));
-      l.spark.position.set(3.62 * Math.cos(t * 1.6), 3.62 * Math.sin(t * 1.6), 0);
+      breathe(l, t);
       riders.forEach((o, i) => {
         const a = t * 0.38 + (i / riders.length) * Math.PI * 2;
         o.position.set(R * Math.cos(a), Math.sin(t * 1.4 + i * 2) * 0.16, R * Math.sin(a));
@@ -589,7 +607,7 @@ export const MODELS = {
       s.add(p);
     });
     const ring = G(
-      torus(3.05, 0.055, metal('#ffd166'), 0, 0, 0),
+      torus(3.05, 0.055, M('#ffd166'), 0, 0, 0),
       ball(0.26, '#ff4d6d', 3.05, 0, 0),
       ball(0.18, '#22e1c3', -2.2, 2.1, 0),
     );
@@ -607,8 +625,8 @@ export const MODELS = {
   projects: () => {
     const cb = G(
       box(2.9, 3.7, 0.3, '#ff8a3d', 0, 0, 0, 0.2),
-      box(2.5, 3.2, 0.12, '#ffffff', 0, -0.1, 0.2, 0.1),
-      box(1.1, 0.42, 0.35, metal('#cbd5e1'), 0, 1.75, 0.18, 0.15),
+      box(2.5, 3.2, 0.12, satin('#ffffff'), 0, -0.1, 0.2, 0.1),
+      box(1.1, 0.42, 0.35, M('#cbd5e1'), 0, 1.75, 0.18, 0.15),
     );
     [0.85, 0.05, -0.75, -1.5].forEach((y, i) => {
       cb.add(box(0.42, 0.42, 0.1, ['#22c55e', '#22c55e', '#3b82f6', '#cbd5e1'][i], -0.8, y, 0.3, 0.1));
@@ -638,31 +656,55 @@ export const MODELS = {
     });
   },
   people: () => {
-    const b = base(2.75, '#12b98a', '#0b7f68');
-    const cs = [
-      ['#3b82f6', -1.5, 0.3],
-      ['#ff8a3d', -0.55, -0.9],
-      ['#a855f7', 0.75, -0.85],
-      ['#ff4d6d', 1.6, 0.35],
-      ['#ffc22e', 0.05, 0.75],
+    const spots = [
+      ['#38bdf8', 0, 0, 1.2, 1.25],
+      ['#a78bfa', -1.75, 0.1, 0.1, 1],
+      ['#ff5d8f', 1.75, 0.1, 0.1, 1],
+      ['#2dd4bf', -3.1, 0.2, -1, 0.8],
+      ['#ffb020', 3.1, 0.2, -1, 0.8],
+      ['#60a5fa', -0.95, 1.1, -1.3, 0.8],
+      ['#e879f9', 0.95, 1.1, -1.3, 0.8],
     ];
-    const crowd = cs.map(([c, x, z]) => at(person(c, 0.86), x, 0, z));
-    b.add(...crowd);
-    const look = at(lens('#0f766e'), 1.75, 1.35, 1.9, -0.05, -0.35, -0.55, 0.92);
-    return live(G(at(b, -0.35, -1.6, 0, 0.12, 0, 0), look), (t) => {
-      b.rotation.y = Math.sin(t * 0.45) * 0.28;
-      crowd.forEach((p, i) => {
-        // One after another they hop: found.
-        const k = (t * 0.55 + i / crowd.length) % 1;
-        p.position.y = k < 0.16 ? Math.sin((k / 0.16) * Math.PI) * 0.42 : 0;
+    const crowd = spots.map(([c, x, y, z, s]) => at(person(c), x, y, z, 0, 0, 0, s));
+    const ring = torus(1, 0.055, '#ffffff', 0, 0, 0);
+    const mark = at(
+      G(
+        at(cyl(0.42, 0.42, 0.16, '#10d9a0', 0, 0, 0), 0, 0, 0, Math.PI / 2),
+        at(check(1, satin('#ffffff')), 0, 0, 0.16, 0, 0, 0, 0.36),
+      ),
+      0,
+      0,
+      0,
+    );
+    // The ring goes from one person to the next; whoever it finds steps forward and gets a tick.
+    const tour = [0, 2, 6, 5, 1];
+    const put = (i) => {
+      const [, x, y, z, s] = spots[i];
+      return [x, y + 0.62 * s, z + 0.9, s * 1.4];
+    };
+    return live(G(...crowd, ring, mark), (t) => {
+      const k = t / 2.4 + 0.5;
+      const n = Math.floor(k);
+      const f = k % 1;
+      const go = Math.min(1, f / 0.4);
+      const e = go * go * (3 - 2 * go);
+      const a = put(tour[(n + tour.length - 1) % tour.length]);
+      const b = put(tour[n % tour.length]);
+      const p = a.map((v, i) => v + (b[i] - v) * e);
+      ring.position.set(p[0], p[1], p[2]);
+      ring.scale.setScalar(p[3]);
+      const found = Math.sin(Math.min(1, Math.max(0, (f - 0.4) / 0.6)) * Math.PI) ** 0.5;
+      mark.position.set(p[0] + p[3] * 0.72, p[1] + p[3] * 0.72, p[2] + 0.15);
+      mark.scale.setScalar(Math.max(0.001, found));
+      crowd.forEach((o, i) => {
+        o.position.z = spots[i][3] + (i === tour[n % tour.length] ? found * 0.45 : 0);
+        o.rotation.y = Math.sin(t * 0.8 + i) * 0.3;
       });
-      look.position.set(1.45 + Math.sin(t * 0.8) * 0.45, 1.35 + Math.sin(t * 1.6) * 0.14, 1.9);
-      look.rotation.z = -0.55 + Math.sin(t * 0.8) * 0.12;
     });
   },
   questions: () => {
     const card = G(
-      box(2.7, 3.1, 0.28, '#ffffff', 0, 0, 0, 0.25),
+      box(2.7, 3.1, 0.28, satin('#ffffff'), 0, 0, 0, 0.25),
       box(1.7, 0.22, 0.08, '#c4b5fd', -0.25, 1.05, 0.18, 0.1),
     );
     [0.4, -0.3, -1.0].forEach((y, i) => {
@@ -743,7 +785,7 @@ export const MODELS = {
   },
   settings: () => {
     const sliders = [];
-    const p = G(box(3.9, 3.2, 0.35, '#ffffff', 0, 0, 0, 0.3));
+    const p = G(box(3.9, 3.2, 0.35, satin('#ffffff'), 0, 0, 0, 0.3));
     [
       [0.85, '#3b82f6', 0.7],
       [0, '#14b8a6', -0.35],
@@ -822,17 +864,17 @@ export const MODELS = {
     );
     const lock = G(
       box(1.5, 1.25, 0.65, '#ffc22e', 0, 0, 0, 0.22),
-      torus(0.48, 0.12, metal('#cbd5e1'), 0, 0.68, 0, Math.PI),
-      cyl(0.12, 0.12, 0.25, metal('#cbd5e1'), -0.48, 0.6, 0),
-      cyl(0.12, 0.12, 0.25, metal('#cbd5e1'), 0.48, 0.6, 0),
+      torus(0.48, 0.12, M('#cbd5e1'), 0, 0.68, 0, Math.PI),
+      cyl(0.12, 0.12, 0.25, M('#cbd5e1'), -0.48, 0.6, 0),
+      cyl(0.12, 0.12, 0.25, M('#cbd5e1'), 0.48, 0.6, 0),
       ball(0.16, '#7c4a00', 0, 0.08, 0.3),
       box(0.13, 0.4, 0.1, '#7c4a00', 0, -0.15, 0.32, 0.05),
     );
     const key = G(
-      torus(0.42, 0.14, metal('#e2e8f0'), 0, 0, 0),
-      box(1.5, 0.2, 0.2, metal('#e2e8f0'), 1.2, 0, 0, 0.08),
-      box(0.18, 0.42, 0.18, metal('#e2e8f0'), 1.6, -0.25, 0, 0.05),
-      box(0.18, 0.34, 0.18, metal('#e2e8f0'), 1.25, -0.22, 0, 0.05),
+      torus(0.42, 0.14, M('#e2e8f0'), 0, 0, 0),
+      box(1.5, 0.2, 0.2, M('#e2e8f0'), 1.2, 0, 0, 0.08),
+      box(0.18, 0.42, 0.18, M('#e2e8f0'), 1.6, -0.25, 0, 0.05),
+      box(0.18, 0.34, 0.18, M('#e2e8f0'), 1.25, -0.22, 0, 0.05),
     );
     at(lock, 1.7, -1.35, 1.4, 0, -0.35, 0.05);
     at(key, -2.35, -1.6, 1.5, 0, 0.3, 0.35);
@@ -882,13 +924,14 @@ export const MODELS = {
       [x * 0.5, y * 0.35, -0.1],
       [x, y, -0.3],
     ]);
-    const middle = at(cube('#3b82f6', G(at(letterS(), 0, 0, 0.02, 0, 0, 0, 0.27))), 0, 0.15, 0.6, 0.12, -0.35, 0, 1.12);
+    const lensed = logo();
+    const middle = at(lensed.all, 0, 0.05, 0.6, 0, 0, 0, 0.46);
     const curves = ways.map((w) => new THREE.CatmullRomCurve3(w.map((p) => new THREE.Vector3(...p))));
     // What arrives travels along the wires into the middle.
     const parcels = ends.map(([c]) => ball(0.17, M(c, { emissive: c, emissiveIntensity: 0.6 }), 0, 0, 0));
-    return live(G(middle, ...cubes, ...ways.map((w) => tube(w, 0.09, metal('#c7d2e8'))), G(...parcels)), (t) => {
-      middle.rotation.y = -0.35 + Math.sin(t * 0.8) * 0.4;
-      middle.scale.setScalar(1.12 + 0.05 * Math.max(0, Math.sin(t * 3)) ** 4);
+    return live(G(middle, ...cubes, ...ways.map((w) => tube(w, 0.09, M('#c7d2e8'))), G(...parcels)), (t) => {
+      breathe(lensed, t);
+      middle.rotation.y = Math.sin(t * 0.8) * 0.35;
       cubes.forEach((o, i) =>
         o.rotation.set(0.2 + Math.sin(t + i) * 0.15, ends[i][4] + Math.sin(t * 0.7 + i * 2) * 0.5, 0),
       );
@@ -909,7 +952,7 @@ export const MODELS = {
     const f = (w, dd, x, z, rx, rz) => at(box(w, 0.12, dd, c, 0, 0, 0, 0.05), x, 0.72, z, rx, 0, rz);
     g.add(f(3, 1.0, 0, 1.5, 0.7, 0), f(1.0, 2.4, -1.85, 0, 0, 0.6), f(1.0, 2.4, 1.85, 0, 0, -0.6));
     const planet = at(
-      G(ball(0.62, '#7c9cff', 0, 0, 0), at(torus(0.98, 0.07, metal('#ffd166'), 0, 0, 0), 0, 0, 0, 1.2, 0.35, 0)),
+      G(ball(0.62, '#7c9cff', 0, 0, 0), at(torus(0.98, 0.07, M('#ffd166'), 0, 0, 0), 0, 0, 0, 1.2, 0.35, 0)),
       0.05,
       1.25,
       0.3,
@@ -963,7 +1006,7 @@ export const MODELS = {
     const seal = at(
       G(
         star,
-        at(cyl(1.42, 1.42, 0.2, '#ffffff', 0, 0, 0), 0, 0, 0.42, Math.PI / 2, 0, 0),
+        at(cyl(1.42, 1.42, 0.2, satin('#ffffff'), 0, 0, 0), 0, 0, 0.42, Math.PI / 2, 0, 0),
         at(check(1.2, '#12b981'), 0, -0.05, 0.66),
         rib(-0.65, -0.28),
         rib(0.65, 0.28),
