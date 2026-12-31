@@ -260,6 +260,20 @@
       "when": 1798706613121,
       "tag": "0036_accounts_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1798745062813,
+      "tag": "0037_fast_lists",
+      "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1798745247856,
+      "tag": "0038_rls_once_per_query",
+      "breakpoints": true
     }
   ]
 }

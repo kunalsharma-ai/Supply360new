@@ -168,11 +168,12 @@ export class AutopilotService {
         .from(quotaCells)
         .where(and(eq(quotaCells.projectId, projectId), eq(quotaCells.removed, false)))
         .orderBy(asc(quotaCells.countryCode), asc(quotaCells.name));
+      const progress = await this.exec.progressOf(tx, projectId, cells, now);
       const cellRows = [];
       let target = 0;
       let completes = 0;
       for (const c of cells) {
-        const prog = await this.exec.cellProgress(tx, p, c, now);
+        const prog = progress.get(c.id)!;
         cellRows.push({
           id: c.id,
           countryCode: c.countryCode,

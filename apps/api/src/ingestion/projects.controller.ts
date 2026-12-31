@@ -66,7 +66,10 @@ const tally = (rows: { lifecycle: Lifecycle; n: number }[]) => {
 type ProjectRow = typeof projects.$inferSelect;
 type MarketRow = typeof projectMarkets.$inferSelect;
 
-/** The audit actions worth showing as news about a project, and what each one is called there. */
+/**
+ * The audit actions worth showing as news about a project, and what each one is called there. The index
+ * audit_project_news holds the same actions: a new one here needs it there too, or the list turns slow.
+ */
 const KINDS: Record<string, ProjectUpdate['kind']> = {
   'project.imported': 'imported',
   'project.version_created': 'changed',
@@ -183,14 +186,13 @@ export class ProjectsController {
           projectName: projects.name,
         })
         .from(auditLogs)
+        // By the project's own key, so the newest rows of the log are looked up one by one until there are enough.
         .innerJoin(
           projects,
-          or(
-            and(eq(auditLogs.targetType, 'project'), eq(auditLogs.targetId, sql`${projects.id}::text`)),
-            and(
-              eq(auditLogs.targetType, 'invitation_batch'),
-              eq(sql`${auditLogs.details}->>'projectId'`, sql`${projects.id}::text`),
-            ),
+          eq(
+            projects.id,
+            sql`(case ${auditLogs.targetType} when 'project' then ${auditLogs.targetId}
+              when 'invitation_batch' then ${auditLogs.details}->>'projectId' end)::uuid`,
           ),
         )
         .where(
@@ -403,7 +405,10 @@ export class ProjectsController {
       const m = ms.find((x) => x.countryCode === cc);
       if (!m) throw problem.notFound('No such market');
       if (!m.vendorLinkId)
-        throw problem.conflict('not_a_vendor', `Samp360 DIY is not a vendor in this market at ${SOURCE_NAMES[p.source]}`);
+        throw problem.conflict(
+          'not_a_vendor',
+          `Samp360 DIY is not a vendor in this market at ${SOURCE_NAMES[p.source]}`,
+        );
       const [c] = await tx.select().from(sourceConnections).where(eq(sourceConnections.id, p.connectionId));
       checkEntryHost(c, body.entryUrl);
       await tx
