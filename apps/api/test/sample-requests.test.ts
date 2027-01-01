@@ -105,7 +105,7 @@ describe('SampTrek Marketplace sample requests', () => {
     expect(a.status).toBe(200);
     expect(a.body).toMatchObject({ state: 'applied', applied: 1, appliedCompletes: { DE: 40 } });
     const [cell] = await deCells(r.project!.id);
-    expect(cell).toMatchObject({ allocation: 40, inviteCap: Math.ceil((40 * 3 * 100) / 22) });
+    expect(cell).toMatchObject({ allocation: 40 });
     expect(cell!.criteria).toEqual({
       panels: ['t2o'],
       categories: ['consumer'],

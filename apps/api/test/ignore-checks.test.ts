@@ -104,7 +104,7 @@ describe('launching without a survey link', () => {
 
 describe('what cannot be ignored', () => {
   it('a project the source does not show as LIVE, whatever is ignored', async () => {
-    const all = ['vendor_link_active', 'target', 'loi_ir', 'entry_link', 'field_dates', 'audience'];
+    const all = ['vendor_link_active', 'target', 'loi_ir', 'entry_link', 'field_dates'];
     expect((await project('PRX10002')).launch.possible).toBe(false);
     expect((await quick('PRX10002', { ignore: all })).status).toBe(409);
   });

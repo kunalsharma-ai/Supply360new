@@ -118,7 +118,7 @@ export const TOPICS: Topic[] = [
       {
         id: 'launch-sends',
         q: 'Does Launch send mails to people?',
-        a: 'No. Launch chooses the audience, sets the limits and makes the project live. Nobody is contacted until you start the invitations in the next step.',
+        a: 'Only to as many people as you type. In the Launch window you see how many people can get the survey, type how many should, and press "Launch and send". With "Launch only, send later" the project goes live and nobody is contacted yet.',
         href: '/projects?state=new',
         go: 'Projects not launched',
       },
@@ -158,7 +158,7 @@ export const TOPICS: Topic[] = [
       {
         id: 'count',
         q: 'Does counting people contact anybody?',
-        a: 'No. Find people only asks MADP how many match. Nobody is held or contacted.',
+        a: 'No. Find people only asks MADP how many match. Nobody is contacted.',
         href: '/audience/finder',
         go: 'Find people',
       },
@@ -189,18 +189,18 @@ export const TOPICS: Topic[] = [
     faqs: [
       {
         id: 'ways',
-        q: 'Manual, semi-automatic or automatic: what is the difference?',
-        a: 'Manual: you press a button for every batch. Semi-automatic: Samp360 DIY makes a batch every day and it goes out only after you approve it. Automatic: Samp360 DIY sends the batches and stops by itself when something looks wrong. For a first project, manual is a good choice.',
+        q: 'Full launch, soft launch or in batches: what is the difference?',
+        a: 'Full launch: everyone you chose gets the survey at once. Soft launch: a few get it first, you look at the answers, and one press sends it to the rest. In batches: a group gets it, and the next group follows by itself after the time you set. When SampTrek ordered a soft launch or batches, that is already chosen for you.',
       },
       {
         id: 'how-many',
-        q: 'How does it decide how many people to invite?',
-        a: "It starts from the completes that are still missing and from how many of 100 invited people finish. In the beginning that is an estimate from the project's own numbers, and the screen says so. It gets better as answers come in.",
+        q: 'Why can fewer people get the survey than the panels have?',
+        a: 'MADP leaves out people who have not accepted the terms of the panel, asked not to get mails, have no working e-mail address, got enough mails lately, or are picked for another survey. The Launch window shows each reason with its number. Nobody gets the same survey twice.',
       },
       {
         id: 'quiet',
         q: 'When are mails not sent?',
-        a: 'During the quiet hours of the project, above its daily maximum, while it is paused or on hold, and while the emergency stop is on. You change quiet hours and limits under Automation.',
+        a: 'During the quiet hours of the project, while it is paused or on hold, and while the emergency stop is on. You change quiet hours and limits under Automation.',
         href: '/automation',
         go: 'Automation',
       },
@@ -308,7 +308,7 @@ export const GUIDES: Guide[] = [
   {
     id: 'launch',
     title: 'Launch a project',
-    text: 'From a new project to live, without contacting anybody yet.',
+    text: 'From a new project to people answering, in one window.',
     section: 'projects',
     art: 'projects',
     minutes: 3,
@@ -326,36 +326,36 @@ export const GUIDES: Guide[] = [
       },
       {
         title: 'Press Launch',
-        text: 'Samp360 DIY looks for the right people and shows how many it found for each quota.',
+        text: 'You see who fits each quota and how many people can get the survey now. Change the audience there if you like.',
       },
       {
         title: 'Paste the survey link if it asks',
         text: 'Once per country for SampTrek projects. SampCode projects bring theirs along. You can also launch without it and add it later.',
       },
-      { title: 'Confirm', text: 'The project is live. Go on with "Invite people" on the same page.' },
+      {
+        title: 'Type how many, and the points',
+        text: 'Any number you like, or press All. Then choose full launch, soft launch or batches.',
+      },
+      { title: 'Press Launch and send', text: 'The project is live and the survey goes out.' },
     ],
   },
   {
     id: 'invite',
-    title: 'Send the invitations',
-    text: 'Say how many days you have. Samp360 DIY works out the batches.',
+    title: 'Send to more people',
+    text: 'For a project that is live already.',
     section: 'automation',
     art: 'invitations',
-    minutes: 3,
+    minutes: 2,
     href: '/projects?state=live',
     go: 'Open the live projects',
     steps: [
-      { title: 'Open a live project', text: 'The fourth step, Invitations, is waiting there.' },
-      { title: 'Type the days', text: 'You see at once how many people that means in total and per day.' },
+      { title: 'Open a live project', text: 'You see how many got the survey, opened it and finished.' },
+      { title: 'Press Send to more people', text: 'The window shows how many more can get it.' },
       {
-        title: 'Check the name and the points',
+        title: 'Type how many, and the points',
         text: 'The name is what members read. Points are always your decision.',
       },
-      {
-        title: 'Choose who sends',
-        text: 'You for every batch, you as the one who approves, or Samp360 DIY by itself.',
-      },
-      { title: 'Start', text: 'The same place then shows the progress and the next batch.' },
+      { title: 'Send', text: 'The same place then shows the progress. You can stop it at any time.' },
     ],
   },
   {

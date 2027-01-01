@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { AudienceCriteria, type ReserveRequest } from '@s360/contracts';
+import { AudienceCategory, type AudienceCriteria, type ReachView, type ReserveRequest } from '@s360/contracts';
 import {
   audienceConnections,
   audienceSelections,
@@ -14,8 +14,8 @@ import {
   type Tx,
 } from '@s360/db';
 import { randomUUID } from 'node:crypto';
-import { and, asc, count, desc, eq, lte, notInArray } from 'drizzle-orm';
-import { actorOf, AuditService } from '../audit/audit.service.js';
+import { and, asc, count, desc, eq, inArray, lte, notInArray } from 'drizzle-orm';
+import { actorOf, AuditService, type Actor } from '../audit/audit.service.js';
 import type { RequestContext } from '../common/context.js';
 import { problem } from '../common/problem.js';
 import { ENV, type Env } from '../config.js';
@@ -33,12 +33,29 @@ export const madpSecretContext = (id: string) => `madp-secret:${id}`;
 export const projectRef = (projectId: string) => `s360:${projectId}`;
 
 const DAY = 86_400_000;
+const HOLD_DAYS = 7;
+/** MADP's reasons for leaving someone out, in plain words. */
+const EXCLUDED_TEXT: Record<string, string> = {
+  membership_not_active: 'not active on the panel',
+  minor_excluded: 'under 18',
+  no_consent: 'have not accepted the panel’s terms',
+  no_email: 'no working e-mail address',
+  opted_out: 'asked not to get mails',
+  bounced_or_complained: 'mails bounce or were reported as spam',
+  already_sent: 'got this mail already',
+  frequency_cap_week: 'got enough mails this week',
+  frequency_cap_month: 'got enough mails this month',
+  reserved_elsewhere: 'picked for another survey',
+  same_person: 'the same person on a second panel',
+};
 const tooOld = () =>
   problem.conflict(
     'madp_update_needed',
     'This MADP cannot keep to one invitation per person across panels yet. Update MADP, or map the cell to one panel.',
   );
 const CLOSED = ['closed', 'source_hold'];
+/** MADP hands out and holds at most this many people in one call. */
+export const MAX_HOLD = 5000;
 
 @Injectable()
 export class AudienceService {
@@ -142,7 +159,7 @@ export class AudienceService {
    * Locks the project and checks a cell can take a reservation: open, mapped, capped and not mixing panels by accident.
    * Returns what a reservation needs, including how many more people the cell may hold.
    */
-  async prepareHold(tx: Tx, projectId: string, cellId: string, now: Date) {
+  async prepareHold(tx: Tx, projectId: string, cellId: string, now: Date, capped = true) {
     const [p] = await tx.select().from(projects).where(eq(projects.id, projectId)).for('update');
     if (!p) throw problem.notFound('No such project');
     if (CLOSED.includes(p.lifecycle))
@@ -157,7 +174,6 @@ export class AudienceService {
     if (!cell) throw problem.notFound('No such quota cell');
     if (cell.removed || !cell.isOpen) throw problem.conflict('cell_closed', 'This cell is closed at the source');
     if (!cell.criteria) throw problem.conflict('cell_unmapped', 'Map this cell to MADP criteria first');
-    if (!cell.inviteCap) throw problem.conflict('no_cap', 'Set a cap for this cell in Allocation first');
     const conn = await this.activeOrThrow(tx);
 
     await this.expire(tx, projectId, now);
@@ -189,13 +205,16 @@ export class AudienceService {
       .select({ n: count() })
       .from(reservedRefs)
       .where(eq(reservedRefs.cellId, cellId));
-    const room = cell.inviteCap - held;
+    // No limit unless someone set one; a person who types how many to invite is never cut by it.
+    const room = capped && cell.inviteCap ? cell.inviteCap - held : MAX_HOLD;
     if (room <= 0)
       throw problem.conflict('cap_reached', `This cell already holds ${held} of its cap of ${cell.inviteCap}`);
+    // Held or already invited: a hold runs out after some days, an invitation never makes room for a second one.
     const mine = new Set(
-      (await tx.select({ ref: reservedRefs.ref }).from(reservedRefs).where(eq(reservedRefs.projectId, projectId))).map(
-        (r) => r.ref,
-      ),
+      [
+        ...(await tx.select({ ref: reservedRefs.ref }).from(reservedRefs).where(eq(reservedRefs.projectId, projectId))),
+        ...(await tx.select({ ref: invitations.ref }).from(invitations).where(eq(invitations.projectId, projectId))),
+      ].map((r) => r.ref),
     );
     return { p, cell, conn, criteria, panels, onePerPerson: mapped || !!invited, held, room, mine };
   }
@@ -331,7 +350,7 @@ export class AudienceService {
           'no_audience',
           m.suppressed
             ? `Fewer than ${m.minimumCellSize} eligible people match; MADP returns no references`
-            : 'Everyone eligible is already held for this project',
+            : 'Everyone who can be invited has it already',
         );
       const r = await this.hold(
         tx,
@@ -361,6 +380,188 @@ export class AudienceService {
         cap: h.cell.inviteCap,
       };
     });
+  }
+
+  /**
+   * Picks up to `count` more people for a cell right before they are invited, and holds them so no other project takes
+   * them. MADP lists at most 5,000 people per question, always in the same order, so once a project has used those the
+   * audience is asked for in parts: by panel, then by group, then verified e-mails. Returns fewer than asked for, with
+   * the reason, when there are no more.
+   */
+  async take(
+    ctx: RequestContext,
+    projectId: string,
+    cellId: string,
+    count: number,
+  ): Promise<{ held: number; why: string | null }> {
+    let held = 0;
+    let left = 0;
+    const one = (part: AudienceCriteria) =>
+      withTenant(this.db, ctx.tenantId, async (tx) => {
+        const now = new Date();
+        const h = await this.prepareHold(tx, projectId, cellId, now, false);
+        const want = Math.min(count - held, MAX_HOLD);
+        const m = await this.call(() =>
+          this.sourceFor(h.conn).match({
+            ...h.criteria,
+            ...part,
+            projectRef: projectRef(projectId),
+            limit: Math.min(MAX_HOLD, want + h.mine.size),
+            ...(h.onePerPerson ? { onePerPerson: true } : {}),
+          }),
+        );
+        if (h.onePerPerson && !m.onePerPerson) throw tooOld();
+        const picked = m.members.filter((x) => !h.mine.has(x.ref)).slice(0, want);
+        if (picked.length)
+          held += (
+            await this.hold(
+              tx,
+              ctx,
+              h,
+              picked,
+              {
+                requested: want,
+                expiresInDays: HOLD_DAYS,
+                origin: 'match',
+                criteria: { ...h.criteria, ...part },
+                dataMode: m.dataMode,
+                eligible: m.eligible,
+                returned: m.returned,
+                excluded: m.excluded,
+              },
+              now,
+            )
+          ).held;
+        const unseen = (m.eligible ?? 0) - m.returned;
+        return { criteria: h.criteria, few: m.suppressed ? m.minimumCellSize : 0, unseen };
+      });
+
+    const first = await one({});
+    left = first.unseen;
+    if (held < count && first.unseen > 0) {
+      const { panels = [], categories, verifiedEmailOnly } = first.criteria;
+      const groups = categories?.length ? categories : AudienceCategory.options;
+      const parts: AudienceCriteria[] = [
+        ...(panels.length > 1 ? panels.map((p) => ({ panels: [p] })) : []),
+        ...panels.flatMap((p) => (groups.length > 1 ? groups.map((c) => ({ panels: [p], categories: [c] })) : [])),
+        ...(verifiedEmailOnly ? [] : panels.map((p) => ({ panels: [p], verifiedEmailOnly: true }))),
+      ];
+      for (const part of parts) {
+        if (held >= count) break;
+        await one(part);
+      }
+    }
+    if (held >= count) return { held, why: null };
+    return {
+      held,
+      why:
+        left > 0
+          ? 'MADP lists at most 5,000 people of one panel and group for a project, and all of those have it'
+          : first.few && !held
+            ? `Fewer than ${first.few} people can be invited, and MADP gives no one then`
+            : 'Everyone who can be invited has it',
+    };
+  }
+
+  /** How many people of an audience can really be invited for the project now, and why MADP leaves others out. */
+  async reach(ctx: RequestContext, projectId: string, cellId: string, tried?: AudienceCriteria): Promise<ReachView> {
+    const q = await withTenant(this.db, ctx.tenantId, async (tx) => {
+      const [cell] = await tx
+        .select()
+        .from(quotaCells)
+        .where(and(eq(quotaCells.id, cellId), eq(quotaCells.projectId, projectId)));
+      if (!cell) throw problem.notFound('No such quota cell');
+      const criteria = criteriaFor(tried ? { countryCode: cell.countryCode, criteria: tried } : cell);
+      if (!criteria.panels?.length) throw problem.conflict('cell_unmapped', 'Choose the audience first');
+      const all = await tx
+        .select({ criteria: quotaCells.criteria })
+        .from(quotaCells)
+        .where(eq(quotaCells.projectId, projectId));
+      const invited = await tx
+        .select({ ref: invitations.ref, cellId: invitations.cellId })
+        .from(invitations)
+        .where(eq(invitations.projectId, projectId));
+      return {
+        conn: await this.activeOrThrow(tx),
+        criteria,
+        invited,
+        several: [criteria, ...all.map((c) => c.criteria as AudienceCriteria | null)].some(
+          (c) => (c?.panels?.length ?? 0) > 1,
+        ),
+      };
+    });
+    await this.validate(q.conn, q.criteria);
+    const m = await this.call(() =>
+      this.sourceFor(q.conn).match({
+        ...q.criteria,
+        projectRef: projectRef(projectId),
+        limit: Math.min(MAX_HOLD, Math.max(1, q.invited.length)),
+        ...(q.several ? { onePerPerson: true } : {}),
+      }),
+    );
+    // MADP still counts the people of this project who have the survey already; they never get it twice.
+    const have = new Set(q.invited.map((i) => i.ref));
+    const again = m.members.filter((x) => have.has(x.ref)).length;
+    return {
+      canInvite: m.eligible === null ? null : Math.max(0, m.eligible - again),
+      minimum: m.minimumCellSize,
+      invited: q.invited.filter((i) => i.cellId === cellId).length,
+      excluded: Object.entries(m.excluded)
+        .filter(([, n]) => n > 0)
+        .sort((a, b) => b[1] - a[1])
+        .map(([reason, n]) => ({ reason, text: EXCLUDED_TEXT[reason] ?? reason.replace(/_/g, ' '), count: n })),
+    };
+  }
+
+  /**
+   * Lets go of everyone picked for a cell (or the whole project) who was not invited. A hold with invited people stays
+   * at MADP, because releasing it there would take the survey back from them.
+   */
+  async letGo(tx: Tx, actor: Actor, projectId: string, cellId?: string) {
+    const held = await tx
+      .select({ id: reservedRefs.reservationId, ref: reservedRefs.ref, invited: invitations.id })
+      .from(reservedRefs)
+      .leftJoin(
+        invitations,
+        and(eq(invitations.projectId, reservedRefs.projectId), eq(invitations.ref, reservedRefs.ref)),
+      )
+      .where(
+        cellId
+          ? and(eq(reservedRefs.projectId, projectId), eq(reservedRefs.cellId, cellId))
+          : eq(reservedRefs.projectId, projectId),
+      );
+    const used = new Set(held.filter((h) => h.invited).map((h) => h.id));
+    const free = held.filter((h) => !h.invited);
+    for (let i = 0; i < free.length; i += 1000)
+      await tx.delete(reservedRefs).where(
+        and(
+          eq(reservedRefs.projectId, projectId),
+          inArray(
+            reservedRefs.ref,
+            free.slice(i, i + 1000).map((h) => h.ref),
+          ),
+        ),
+      );
+    const whole = [...new Set(free.map((h) => h.id))].filter((id) => !used.has(id));
+    for (const id of whole) {
+      const [x] = await tx.select().from(reservations).where(eq(reservations.id, id));
+      const [conn] = await tx.select().from(audienceConnections).where(eq(audienceConnections.id, x!.connectionId));
+      try {
+        await this.sourceFor(conn!).release(x!.externalId);
+      } catch (e) {
+        // Gone already, or MADP is away: the hold ends there by itself on its date.
+        if (!(e instanceof AudienceError)) throw e;
+      }
+      await tx.update(reservations).set({ status: 'released', releasedAt: new Date() }).where(eq(reservations.id, id));
+    }
+    if (free.length)
+      await this.audit.write(tx, actor, {
+        action: 'audience.released',
+        targetType: cellId ? 'quota_cell' : 'project',
+        targetId: cellId ?? projectId,
+        details: { projectId, released: free.length, reservations: whole.length },
+      });
+    return free.length;
   }
 
   async release(ctx: RequestContext, projectId: string, reservationId: string, reason: string) {

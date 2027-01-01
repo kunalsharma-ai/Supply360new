@@ -288,6 +288,20 @@
       "when": 1798748412310,
       "tag": "0040_rls_once_per_query",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1798818036901,
+      "tag": "0041_survey_sends",
+      "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1798818037632,
+      "tag": "0042_survey_sends_rls",
+      "breakpoints": true
     }
   ]
 }

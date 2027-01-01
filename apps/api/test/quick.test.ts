@@ -49,20 +49,18 @@ describe("a project whose link and audience came with the client's order", () =>
       criteria: { panels: ['mho'], categories: ['healthcare_professional'] },
       basis: 'Target group: Pharmacist',
       needed: 2,
-      cap: 12,
     });
     expect((await quotas(admin, ids.PRX10005!)).cells[0]!.criteria).toBeNull();
   });
   it('launches in one press, with every step in the audit log and no invitation sent', async () => {
     const r = await quick('PRX10005', { launch: true });
-    expect(r.body).toMatchObject({ launched: true, chosen: 1, problems: [] });
-    expect(r.body.held).toBeGreaterThan(0);
+    expect(r.body).toMatchObject({ launched: true, chosen: 1 });
+    expect((await quotas(admin, ids.PRX10005!)).cells[0]!.held).toBe(0);
     const d = await project('PRX10005');
     expect(d).toMatchObject({ lifecycle: 'live', dispatchAllowed: true, launch: null });
     expect(d.checks.every((c: { ok: boolean }) => c.ok)).toBe(true);
     const log = (await admin.get('/api/v1/audit')).body.items as { action: string; targetId: string }[];
-    for (const a of ['quota.mapped', 'allocation.updated', 'audience.reserved', 'project.lifecycle_changed'])
-      expect(log.some((x) => x.action === a)).toBe(true);
+    for (const a of ['quota.mapped', 'project.lifecycle_changed']) expect(log.some((x) => x.action === a)).toBe(true);
     const ex = (await admin.get(`/api/v1/projects/${ids.PRX10005}/execution`)).body;
     expect(ex.batches ?? []).toHaveLength(0);
     expect((await quick('PRX10005', { launch: true })).status).toBe(409);
@@ -92,9 +90,9 @@ describe('a project without its link', () => {
       categories: ['consumer'],
       attributes: [{ key: 'demographics.gender', values: ['male'] }],
     });
-    expect(cells.every((c) => c.inviteCap && c.held > 0 && c.held <= c.inviteCap)).toBe(true);
+    expect(cells.every((c) => c.criteria && !c.inviteCap && !c.held)).toBe(true);
     const l = await quick('PRX10001', { launch: true, entryLinks: links });
-    expect(l.body).toMatchObject({ launched: true, chosen: 0, held: 0 });
+    expect(l.body).toMatchObject({ launched: true, chosen: 0 });
     expect((await project('PRX10001')).markets[0].entryFrom).toBe('person');
   });
 });

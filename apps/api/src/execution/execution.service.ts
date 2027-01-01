@@ -96,7 +96,7 @@ export const REASON_TEXT: Record<string, string> = {
   deadline_passed: 'The field end date has passed',
   cell_target_reached: 'The quota cell has all the completes it needs',
   market_target_reached: "Samp360 DIY's target in this market is reached",
-  no_people_held: 'Nobody held for this cell is left to invite',
+  no_people_held: 'Nobody is left to invite for this quota',
   delivery_unavailable: 'MADP could not deliver (its sending is off or not set up); nothing more was sent',
   policy_missing: 'The project has no execution policy',
   high_refusal: 'Too many people were refused',
@@ -398,7 +398,14 @@ export class ExecutionService {
    * The checks run right before anything is sent for a project and cell. Returns null when sending may go ahead,
    * or the reason it may not.
    */
-  async gate(tx: Tx, p: Project, cell: Cell, policy: Policy | null, now: Date): Promise<string | null> {
+  async gate(
+    tx: Tx,
+    p: Project,
+    cell: Cell,
+    policy: Policy | null,
+    now: Date,
+    anyHour = false,
+  ): Promise<string | null> {
     if ((await this.halted(tx)).halted) return 'halted';
     if (!policy) return 'policy_missing';
     if (p.lifecycle === 'closed') return 'project_closed';
@@ -424,7 +431,7 @@ export class ExecutionService {
       )) >= marketTarget
     )
       return 'market_target_reached';
-    if (inQuietHours(timesFor(policy, cell.countryCode, COUNTRY_TIMEZONES), now)) return 'quiet_hours';
+    if (!anyHour && inQuietHours(timesFor(policy, cell.countryCode, COUNTRY_TIMEZONES), now)) return 'quiet_hours';
     return null;
   }
 
@@ -724,12 +731,14 @@ export class ExecutionService {
       if (!ignoreSchedule && b!.scheduledAt && b!.scheduledAt > now) return;
       const [cell] = await tx.select().from(quotaCells).where(eq(quotaCells.id, b!.cellId));
       const policy = await this.policyOf(tx, p.id);
-      const blocked = await this.gate(tx, p, cell!, policy, now);
+      const blocked = await this.gate(tx, p, cell!, policy, now, b!.anyHour);
       if (blocked) return this.stop(tenantId, b!.id, blocked, undefined, tx);
-      const room = policy!.dailyMax - (await this.sentToday(tx, p.id, policy!, now));
+      // A person typed the exact number for a send, so the sizes set for automation don't cut it.
+      const typed = !!b!.sendId;
+      const room = typed ? b!.size : policy!.dailyMax - (await this.sentToday(tx, p.id, policy!, now));
       if (room <= 0) return this.stop(tenantId, b!.id, 'daily_cap', undefined, tx);
       // Pacing: the batch goes in parts. This part sends now; the rest wait as their own batches, minutes apart.
-      const parts = batchParts(b!.size, policy!, now);
+      const parts = typed ? [] : batchParts(b!.size, policy!, now);
       if (parts.length > 1) {
         const rest = await tx
           .insert(invitationBatches)
@@ -767,7 +776,7 @@ export class ExecutionService {
           },
         });
       }
-      const want = Math.min(b!.size, policy!.batchSize, room);
+      const want = typed ? b!.size : Math.min(b!.size, policy!.batchSize, room);
       const pilot = b!.origin === 'system' ? await this.autopilotOf(tx, p.id) : null;
       const cands = await this.candidates(
         tx,
@@ -871,7 +880,7 @@ export class ExecutionService {
       const [cell] = await tx.select().from(quotaCells).where(eq(quotaCells.id, b!.cellId));
       const policy = await this.policyOf(tx, p.id);
       // Rechecked right before the hand-off: the kill switch or a source hold may have arrived since step 1.
-      const blocked = await this.gate(tx, p, cell!, policy, now);
+      const blocked = await this.gate(tx, p, cell!, policy, now, b!.anyHour);
       if (blocked) return this.stop(tenantId, b!.id, blocked, undefined, tx);
       const conn = await this.audience.active(tx);
       if (!conn) return this.stop(tenantId, b!.id, 'madp_unavailable', 'no MADP connection', tx);

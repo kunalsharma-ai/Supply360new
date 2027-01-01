@@ -215,7 +215,7 @@ export { vendorTarget };
 
 const label = (c: CellState) => (c.sourceCellId === MARKET_CELL ? c.countryCode : `${c.countryCode} ${c.name}`);
 
-/** The two Phase 3 launch checks. Only needed to launch or resume, not to mark a project ready. */
+/** The audience launch check. Only needed to launch or resume, not to mark a project ready. */
 export function audienceChecks(
   markets: Pick<MarketRow, 'countryCode' | 'vendorLinkId'>[],
   cells: CellState[],
@@ -229,13 +229,6 @@ export function audienceChecks(
     : unmapped.length
       ? `Not chosen yet: ${unmapped.map(label).join(', ')}`
       : undefined;
-  const noCap = live.filter((c) => !c.inviteCap);
-  const empty = live.filter((c) => c.held === 0);
-  const audDetail = noCap.length
-    ? `No limit set: ${noCap.map(label).join(', ')}`
-    : empty.length
-      ? `Nobody held for: ${empty.map(label).join(', ')}`
-      : undefined;
   return [
     {
       key: 'quota_map',
@@ -245,14 +238,6 @@ export function audienceChecks(
       // Cells that were never imported need a sync; everything else Launch does by itself.
       ...(noCells.length ? {} : { fix: 'auto' as const }),
       ...(mapDetail ? { detail: mapDetail } : {}),
-    },
-    {
-      key: 'audience',
-      label: 'People held for every open quota',
-      ok: live.length > 0 && !noCap.length && !empty.length,
-      stage: 'launch',
-      fix: 'auto',
-      ...(audDetail ? { detail: audDetail } : {}),
     },
   ];
 }

@@ -167,21 +167,6 @@ export class SetupService {
       conditionsHash: c.conditionsHash,
     }));
     const matches = matchCells(content.cells, keyed);
-    const held = new Set(
-      cells.length
-        ? (
-            await tx
-              .selectDistinct({ cellId: reservedRefs.cellId })
-              .from(reservedRefs)
-              .where(
-                inArray(
-                  reservedRefs.cellId,
-                  cells.map((c) => c.id),
-                ),
-              )
-          ).map((r) => r.cellId)
-        : [],
-    );
     const lines: Line[] = [];
     const skipped: Skip[] = [];
     const writes = {
@@ -234,8 +219,6 @@ export class SetupService {
         }
         if (parts.includes('criteria')) {
           if (!s.criteria) skipped.push({ part: 'criteria', cell: label, reason: 'Not mapped in the source' });
-          else if (held.has(c.id))
-            skipped.push({ part: 'criteria', cell: label, reason: 'People are held here; release them first' });
           else if (JSON.stringify(s.criteria) !== JSON.stringify(c.criteria)) writes.criteria.set(c.id, s.criteria);
         }
         if (parts.includes('caps') && s.inviteCap != null && s.inviteCap !== c.inviteCap)
@@ -292,6 +275,7 @@ export class SetupService {
         for (const [cellId, criteria] of r.writes.criteria) {
           const c = r.cells.find((x) => x.id === cellId)!;
           await this.audience.validate(conn, criteriaFor({ countryCode: c.countryCode, criteria }));
+          await this.audience.letGo(tx, actorOf(ctx), projectId, cellId);
           await tx
             .update(quotaCells)
             .set({ criteria, mappedBy: ctx.userId, mappedAt: new Date(), updatedAt: new Date() })

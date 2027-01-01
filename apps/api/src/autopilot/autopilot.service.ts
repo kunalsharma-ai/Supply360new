@@ -376,7 +376,7 @@ export class AutopilotService {
           'autopilot.behind_schedule',
           'warning',
           `${supplyCode(p.projectCode)} is behind schedule`,
-          `${why}. Autopilot is sizing bigger waves; if the cells run out of people held, hold more in Audience.`,
+          `${why}. Autopilot is sizing bigger waves.`,
           link,
         );
       }

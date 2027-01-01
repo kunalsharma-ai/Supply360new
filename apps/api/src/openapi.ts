@@ -13,6 +13,7 @@ import {
   EntryLinkApproval,
   QuickSetupRequest,
   LifecycleRequest,
+  SendStart,
   SourceConnectionCreate,
   LoginRequest,
   LoginResponse,
@@ -74,11 +75,18 @@ export function buildOpenApi() {
       '/auth/me': { get: op('Current user, tenant, roles and permissions', 'session', undefined, Me) },
       '/auth/me/look': { put: op('Save how the app looks for me', 'session', Look) },
       '/auth/signup': {
-        post: { ...op('Ask for an account. An admin approves it; the answer never tells what exists', null, SignupRequest), security: [] },
+        post: {
+          ...op('Ask for an account. An admin approves it; the answer never tells what exists', null, SignupRequest),
+          security: [],
+        },
       },
       '/auth/verify': { post: { ...op('Confirm the address of an account request', null, VerifyEmail), security: [] } },
-      '/auth/forgot': { post: { ...op('Ask for a new password (same answer in every case)', null, ForgotPassword), security: [] } },
-      '/auth/reset': { post: { ...op('Choose a new password with a one-time link', null, ResetPassword), security: [] } },
+      '/auth/forgot': {
+        post: { ...op('Ask for a new password (same answer in every case)', null, ForgotPassword), security: [] },
+      },
+      '/auth/reset': {
+        post: { ...op('Choose a new password with a one-time link', null, ResetPassword), security: [] },
+      },
       '/access-requests': { get: op('People asking for an account', 'users.manage') },
       '/access-requests/{id}/decision': { post: op('Approve with roles, or decline', 'users.manage', AccessDecision) },
       '/users/{id}/password-link': { post: op('One-time link for a new password, returned once', 'users.manage') },
@@ -140,6 +148,20 @@ export function buildOpenApi() {
       },
       '/projects': { get: op('Projects (?lifecycle, ?q, ?client)', 'projects.read') },
       '/projects/updates': { get: op('Latest news on all projects', 'projects.read') },
+      '/projects/{id}/sends': {
+        get: op('Sends of a project with the people sent so far, and how the order asks to send', 'projects.read'),
+        post: op(
+          'Send to the typed number of people: full, soft or batches',
+          'invitations.dispatch, audience.select',
+          SendStart,
+        ),
+      },
+      '/projects/{id}/sends/{sendId}/rest': {
+        post: op('Send to the others now, after a soft launch', 'invitations.dispatch'),
+      },
+      '/projects/{id}/sends/{sendId}/stop': {
+        post: op('Stop a send; people who have it keep it', 'invitations.dispatch'),
+      },
       '/projects/{id}/sending-plan': {
         get: op('How many to invite and in which batches (?days, ?way)', 'projects.read'),
         post: op('Confirm the plan: saves the mode and limits, then sends or hands over', 'automation.manage'),
@@ -162,9 +184,9 @@ export function buildOpenApi() {
         put: op("Paste Samp360 DIY's SampTrek entry link for a market", 'projects.manage', EntryLinkApproval),
       },
       '/projects/{id}/quick-setup': {
-        get: op('What one-click set-up would choose and hold, without changing anything', 'audience.read'),
+        get: op('What one-click set-up would choose, without changing anything', 'audience.read'),
         post: op(
-          'Choose the audience, set limits and hold people where missing; with launch=true also go live. Sends nothing',
+          'Choose the audience where missing; with launch=true also go live. Sends nothing',
           'quotas.manage, allocation.manage, audience.select (+ projects.manage, execution.approve to launch)',
           QuickSetupRequest,
         ),
@@ -176,6 +198,9 @@ export function buildOpenApi() {
         put: op('Map a SampTrek quota cell to MADP criteria (one panel)', 'quotas.manage', CellMapping),
       },
       '/projects/{id}/quotas/{cellId}/feasibility': { post: op('MADP counts for a cell', 'audience.read') },
+      '/projects/{id}/quotas/{cellId}/reach': {
+        post: op('How many people can get the survey now, and why the others cannot', 'audience.read'),
+      },
       '/projects/{id}/quotas/{cellId}/reserve': {
         post: op('Select and reserve people in MADP, never past the cell cap', 'audience.select', ReserveRequest),
       },

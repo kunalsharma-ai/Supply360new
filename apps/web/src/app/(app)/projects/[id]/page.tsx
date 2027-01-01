@@ -5,7 +5,7 @@ import { BookmarkPlus, CheckCircle2, Copy, CopyPlus, Ellipsis, Link2, OctagonX, 
 import dynamic from 'next/dynamic';
 import { useParams } from 'next/navigation';
 import { DropdownMenu } from 'radix-ui';
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { toast } from 'sonner';
 import { InvitedPeople } from '@/components/execution/invited-people';
 import { RequestCard, useSampleRequests } from '@/components/marketplace/sample-requests-view';
@@ -35,7 +35,7 @@ import {
   fmtN,
 } from '@/lib/ingestion';
 
-const QuickDialog = dynamic(() => import('@/components/quick/quick-dialog').then((m) => m.QuickDialog), { ssr: false });
+const SendDialog = dynamic(() => import('@/components/sending/send-dialog').then((m) => m.SendDialog), { ssr: false });
 const CopySetupDialog = dynamic(() => import('@/components/setup/copy-setup').then((m) => m.CopySetupDialog), {
   ssr: false,
 });
@@ -50,7 +50,7 @@ const MENU_ITEM =
 const MEMBER_EFFECT: Partial<Record<LifecycleAction, string>> = {
   pause:
     'Members already invited: the survey goes off their Surveys page and waiting mails are kept back until you resume.',
-  resume: 'The survey comes back on the Surveys page of members still held for it, and waiting mails go.',
+  resume: 'The survey comes back on the Surveys page of the members who have it, and waiting mails go.',
   close:
     'This can’t be undone. The survey is taken off every member’s Surveys page and waiting mails are dropped. The project and its completes stay on record, and members who finished still get their points once the client approves.',
 };
@@ -67,6 +67,7 @@ export default function ProjectPage() {
   const qc = useQueryClient();
   const [acting, setActing] = useState<LifecycleAction | null>(null);
   const [launching, setLaunching] = useState(false);
+  const launchOf = useRef<ProjectDetail['launch']>(null);
   const [linking, setLinking] = useState<Market | null>(null);
   const [copying, setCopying] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -143,7 +144,11 @@ export default function ProjectPage() {
     <>
       <FlowCard
         d={d}
-        onLaunch={() => setLaunching(true)}
+        onLaunch={() => {
+          // Kept as it was: launching makes it disappear while the window may still be open to send.
+          launchOf.current = d.launch;
+          setLaunching(true);
+        }}
         footer={
           <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
             {d.members && (
@@ -386,20 +391,8 @@ export default function ProjectPage() {
         </details>
       </div>
 
-      {launching && (
-        <QuickDialog
-          projectId={id}
-          projectName={d.name}
-          launch
-          missingLinks={d.launch?.missingLinks}
-          skippable={d.launch?.skippable}
-          onClose={() => setLaunching(false)}
-          onDone={() => {
-            void refresh();
-            void qc.invalidateQueries({ queryKey: ['quotas', id] });
-            void qc.invalidateQueries({ queryKey: ['quick-setup', id] });
-          }}
-        />
+      {launching && launchOf.current && (
+        <SendDialog projectId={id} projectName={d.name} launch={launchOf.current} onClose={() => setLaunching(false)} />
       )}
 
       <Dialog

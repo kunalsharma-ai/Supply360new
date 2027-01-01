@@ -87,7 +87,7 @@ export function AudienceExplorer() {
     <>
       <PageHeader
         title="Find people"
-        description="Describe who you need and see how many people can be reached. This only counts: nobody is held or contacted."
+        description="Describe who you need and see how many people can be reached. This only counts: nobody is contacted."
         actions={
           catalogue.data &&
           (catalogue.data.source.mode === 'fixture' ? (

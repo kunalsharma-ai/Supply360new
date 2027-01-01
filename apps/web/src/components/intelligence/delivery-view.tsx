@@ -87,11 +87,6 @@ export function ProjectForecastView({ id }: { id: string }) {
               hint={need ? `${fmtN(need.low)} to ${fmtN(need.high)}` : 'No target or no rate yet'}
             />
             <Stat
-              label="People held, not invited"
-              value={fmtN(f.heldNotInvited)}
-              hint={f.shortfall ? `${fmtN(f.shortfall)} short: hold more in Audience and quotas` : 'Enough held'}
-            />
-            <Stat
               label="Pace (last 3 days)"
               value={`${f.pace.perDay} a day`}
               hint={
@@ -433,14 +428,6 @@ export function DeliveryView() {
                   sort: (r) => r.invitationsNeeded?.value,
                   cell: (r) =>
                     r.invitationsNeeded ? `${fmtN(r.invitationsNeeded.low)} to ${fmtN(r.invitationsNeeded.high)}` : '—',
-                },
-                {
-                  key: 'held',
-                  head: 'Held',
-                  right: true,
-                  optional: true,
-                  sort: (r) => r.heldNotInvited,
-                  cell: (r) => fmtN(r.heldNotInvited),
                 },
                 {
                   key: 'behind',

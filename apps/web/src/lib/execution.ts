@@ -92,7 +92,7 @@ export const ESCALATION_TEXT: Record<string, string> = {
   delivery_unavailable: 'MADP cannot deliver invitations yet',
   cell_closed: 'A quota cell closed',
   project_closed: 'The project closed',
-  no_people_held: 'Nobody held is left to invite',
+  no_people_held: 'Nobody is left to invite',
   madp_rejected: 'MADP refused a request',
 };
 

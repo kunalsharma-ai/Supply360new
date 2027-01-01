@@ -107,6 +107,91 @@ export interface SendingResult {
   notes: { cell: string; detail: string }[];
 }
 
+export const SendStyle = z.enum(['full', 'soft', 'batches']);
+export type SendStyle = z.infer<typeof SendStyle>;
+/** Most people one press of Send may invite. */
+export const MAX_SEND_TOTAL = 200_000;
+
+/** One press of Send: how many people of each quota get the survey, for how many points, and how fast. */
+export const SendStart = z
+  .object({
+    cells: z
+      .array(z.object({ id: z.uuid(), count: z.number().int().min(1).max(MAX_SEND_TOTAL) }))
+      .min(1)
+      .max(200)
+      .refine((c) => new Set(c.map((x) => x.id)).size === c.length, 'Each quota once'),
+    style: SendStyle,
+    /** Soft launch: how many go first. The rest wait for a person. */
+    first: z.number().int().min(1).max(MAX_SEND_TOTAL).optional(),
+    /** In batches: how many at a time, and how long between two batches. */
+    waveSize: z.number().int().min(1).max(MAX_SEND_TOTAL).optional(),
+    everyMinutes: z.number().int().min(5).max(10_080).optional(),
+    /** Soft and batches as the client ordered them at SampTrek: each part goes when SampTrek releases it. */
+    bySource: z.boolean().default(false),
+    /** Send at night too. Otherwise people get it after 9 in the morning of their country. */
+    anyHour: z.boolean().default(false),
+    memberTitle: SendingPlanStart.shape.memberTitle,
+    memberPoints: SendingPlanStart.shape.memberPoints,
+    timezone: SendingPlanStart.shape.timezone,
+  })
+  .refine((s) => s.cells.reduce((a, c) => a + c.count, 0) <= MAX_SEND_TOTAL, {
+    message: `At most ${MAX_SEND_TOTAL.toLocaleString('en')} people at once`,
+    path: ['cells'],
+  })
+  .refine((s) => s.bySource || s.style !== 'soft' || !!s.first, { message: 'Say how many go first', path: ['first'] })
+  .refine((s) => s.bySource || s.style !== 'batches' || (!!s.waveSize && !!s.everyMinutes), {
+    message: 'Say how many at a time and how often',
+    path: ['waveSize'],
+  });
+export type SendStart = z.infer<typeof SendStart>;
+
+export interface SendView {
+  id: string;
+  style: SendStyle;
+  status: 'running' | 'waiting' | 'done' | 'stopped';
+  total: number;
+  sent: number;
+  /** When the next batch goes. Null unless the send goes in batches and more is to come. */
+  nextAt: string | null;
+  waveSize: number | null;
+  everyMinutes: number | null;
+  memberPoints: number;
+  bySource: boolean;
+  /** Why it is not moving right now, in words. */
+  waiting: string | null;
+  /** Quotas where fewer people could be invited than asked for, and why. */
+  notes: { cell: string; detail: string }[];
+  createdAt: string;
+}
+export interface SendPage {
+  /** Why nothing can be sent now, in words. Null when it can. */
+  stopped: string | null;
+  /** The project sends by itself (Automation), next to what a person sends. */
+  automatic: boolean;
+  memberTitle: string;
+  memberPoints: number | null;
+  loiMinutes: number | null;
+  target: number;
+  completes: number;
+  sent: number;
+  clicked: number;
+  /** How the client wants it launched, from the SampTrek order. Null when the source says nothing about it. */
+  order: { code: string; style: SendStyle; completes: number; released: number } | null;
+  /** Countries where it is night now, so a send waits there until morning. */
+  night: { countryCode: string; opensAt: string }[];
+  sends: SendView[];
+}
+/** How many people of an audience can really get the survey now. */
+export interface ReachView {
+  /** Null when fewer than `minimum` people are left: MADP gives no number then. */
+  canInvite: number | null;
+  minimum: number;
+  /** Already invited for this project. They never get it twice. */
+  invited: number;
+  /** Why MADP leaves the others out, with the number of people. */
+  excluded: { reason: string; text: string; count: number }[];
+}
+
 const hour = z.number().int().min(0).max(23);
 
 export const DeliveryChannel = z.enum(['email', 'sms']);

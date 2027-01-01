@@ -65,9 +65,9 @@ describe('the sending plan after Launch', () => {
     expect((await execution('PRX10005')).policy).toBeNull();
   });
 
-  it('one press saves the mode and limits and sends the first batch; the limit goes up only when agreed', async () => {
+  it('one press saves the mode and limits and sends the first batch; no limit on people stands in the way', async () => {
     const [cell] = (await plan('PRX10005', '?days=1')).cells;
-    expect(cell!.raiseLimitTo).toBe(45); // the launch limit is 12
+    expect(cell!.raiseLimitTo).toBeNull();
     const r = await start('PRX10005', { days: 3 });
     expect(r.status).toBe(200);
     const ex = await execution('PRX10005');
@@ -81,7 +81,6 @@ describe('the sending plan after Launch', () => {
       allowedPanels: ['mho'],
     });
     expect(ex.batches).toHaveLength(1);
-    expect((await quotas(admin, ids.PRX10005!)).cells[0]!.inviteCap).toBe(12);
   });
 
   it('says when the panels have nobody left, and makes no batch that would only be stopped', async () => {
@@ -93,7 +92,7 @@ describe('the sending plan after Launch', () => {
       held: 0,
       sent: 0,
       refused: 0,
-      notes: [{ cell: 'US', detail: 'Everyone eligible is already held for this project' }],
+      notes: [{ cell: 'US', detail: 'Everyone who can be invited has it already' }],
     });
     expect((await execution('PRX10005')).batches).toHaveLength(1);
   });
@@ -181,26 +180,17 @@ describe('launching a project that has a Marketplace order', () => {
     expect(cell).toMatchObject({ chosen: false, needed: 40, basis: 'Marketplace order SR-PRX10002-01' });
     expect((await de())[0]!.criteria).toBeNull(); // looking changes nothing
     const r = await launch('PRX10002');
-    expect(r.body).toMatchObject({ launched: true, problems: [] });
+    expect(r.body).toMatchObject({ launched: true });
     expect((await de())[0]).toMatchObject({ allocation: 40, criteria: cell.criteria });
     expect((await orders())[0]).toMatchObject({ state: 'applied', applied: 1 });
   });
 
-  it('a batch SampTrek releases later holds the extra people when it is applied', async () => {
-    // Nobody is held at the moment, so what is held afterwards came from applying the batch.
-    const { reservations } = (await admin.get(url('PRX10002', 'quotas'))).body;
-    for (const r of reservations.filter((r: { status: string }) => r.status === 'active'))
-      await admin
-        .post(url('PRX10002', `reservations/${r.id}/release`))
-        .set(csrf)
-        .send({ reason: 'Test' });
-    expect((await de())[0]!.held).toBe(0);
+  it('a batch SampTrek releases later raises the target when it is applied', async () => {
     fixtureRelease(sourceId, 'SR-PRX10002-01');
     await admin.post(`/api/v1/sources/${sourceId}/sync`).set(csrf).send({});
     const [o] = await orders();
     expect(o.state).toBe('new_batch');
     expect((await admin.post(`/api/v1/sample-requests/${o.id}/apply`).set(csrf).send({})).status).toBe(200);
-    expect((await de())[0]!.held).toBeGreaterThan(0);
     expect((await plan('PRX10002')).cells[0]).toMatchObject({ target: 120 });
   });
 });

@@ -18,6 +18,7 @@ import { ENV, type Env } from '../config.js';
 import { DB } from '../db/db.module.js';
 import { FieldworkService } from '../fieldwork/fieldwork.service.js';
 import { batchView, ExecutionService, policyView } from './execution.service.js';
+import { SendService } from '../sending/send.service.js';
 import { AutopilotService } from '../autopilot/autopilot.service.js';
 import { FollowUpService } from './follow-up.service.js';
 
@@ -30,6 +31,7 @@ export class ExecutionController {
     private readonly fieldwork: FieldworkService,
     private readonly autopilot: AutopilotService,
     private readonly followUps: FollowUpService,
+    private readonly sends: SendService,
   ) {}
 
   /** Policy, today's count against the daily maximum, cells with people left to invite, batches and totals. */
@@ -156,6 +158,7 @@ export class ExecutionController {
     const [t] = await this.db.select({ id: tenants.id }).from(tenants).where(eq(tenants.id, ctx.tenantId));
     const autopilot = await this.autopilot.tick(t!.id);
     const exec = await this.exec.tick(t!.id);
+    await this.sends.tick(t!.id);
     return { ...exec, autopilot, ...(await this.fieldwork.tick(t!.id)) };
   }
 }

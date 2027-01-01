@@ -14,7 +14,6 @@ import {
   projectMarkets,
   projects,
   quotaCells,
-  reservedRefs,
   sampleRequests,
   settings,
   sourceConnections,
@@ -27,7 +26,7 @@ import { and, asc, desc, eq, gt, isNull } from 'drizzle-orm';
 import { actorOf, AuditService, type Actor } from '../audit/audit.service.js';
 import { AudienceService } from '../audience/audience.service.js';
 import type { MdAttributes } from '../audience/madp/types.js';
-import { allocate, suggestedCap } from '../audience/quotas.js';
+import { allocate } from '../audience/quotas.js';
 import { problem } from '../common/problem.js';
 import type { RequestContext } from '../common/context.js';
 import { QUICK_LAUNCH_PERMISSIONS } from '../ingestion/launch.js';
@@ -96,7 +95,7 @@ const same = (a: unknown, b: unknown) => stableJson(a ?? null) === stableJson(b 
 
 /**
  * SampTrek Marketplace sample requests: read on every SampTrek sync, matched to MADP attributes, and applied to the
- * project's quota cells (audience criteria, Samp360 DIY target per batch, a cap on people held). Every step runs
+ * project's quota cells (audience criteria, Samp360 DIY target per batch). Every step runs
  * automatically or waits for a person, per the tenant's settings. Invitations then go out through the project's own
  * execution mode; nothing here sends anything.
  */
@@ -554,15 +553,13 @@ export class SampleRequestsService {
       if (err) throw problem.conflict('cannot_apply', err);
       return r;
     });
-    await this.holdForLive(ctx, out.projectId!);
     return this.get(tenantId, out.id);
   }
 
   /**
    * Puts the request on the project's open quota cells in its markets: the audience criteria (on a SampTrek quota
    * cell a person mapped, the request's filters are added to the cell's own), and a Samp360 DIY target of the
-   * completes released so far, split across the cells. Raises each cell's cap on people held to at least the
-   * suggested one. Returns a reason when it cannot go ahead. Reads only; applyRow writes it.
+   * completes released so far, split across the cells. Returns a reason when it cannot go ahead. Reads only; applyRow writes it.
    */
   private async workOut(tx: Tx, r: Row, userId: string | null) {
     const matches = await this.matchesOf(tx);
@@ -590,8 +587,8 @@ export class SampleRequestsService {
       id: string;
       criteria: unknown;
       allocationTarget: number;
-      inviteCap: number;
       mappedBy: string | null;
+      changed: boolean;
     }[] = [];
     for (const m of markets) {
       const pm = ms.find((x) => x.countryCode === m.countryCode);
@@ -625,25 +622,13 @@ export class SampleRequestsService {
             ...own,
             attributes: [...(own.attributes ?? []), ...(base.attributes ?? []).filter((a) => !ownKeys.has(a.key))],
           };
-        if (c.criteria && !same(c.criteria, criteria)) {
-          const [held] = await tx
-            .select({ ref: reservedRefs.ref })
-            .from(reservedRefs)
-            .where(and(eq(reservedRefs.cellId, c.id), gt(reservedRefs.expiresAt, new Date())))
-            .limit(1);
-          if (held)
-            return {
-              err: `People are held in ${m.countryCode} ${c.name} under another audience. Release them on the Quotas page first.`,
-            };
-        }
         const allocationTarget = parts.get(c.id) ?? 0;
-        const cap = suggestedCap(allocationTarget, pm?.irPercent ?? m.ir ?? null);
         updates.push({
           id: c.id,
           criteria,
           allocationTarget,
-          inviteCap: Math.max(c.inviteCap ?? 0, cap),
           mappedBy: c.mappedBy ?? userId,
+          changed: !!c.criteria && !same(c.criteria, criteria),
         });
       }
     }
@@ -656,7 +641,9 @@ export class SampleRequestsService {
     if (w.err !== null) return w.err;
     const { updates, target, base } = w;
     const now = new Date();
-    for (const u of updates)
+    for (const u of updates) {
+      // People picked under the old audience and not invited yet make room for the new one.
+      if (u.changed) await this.audience.letGo(tx, actor, r.projectId!, u.id);
       await tx
         .update(quotaCells)
         .set({
@@ -664,10 +651,10 @@ export class SampleRequestsService {
           mappedBy: u.mappedBy,
           mappedAt: now,
           allocationTarget: u.allocationTarget,
-          inviteCap: u.inviteCap,
           updatedAt: now,
         })
         .where(eq(quotaCells.id, u.id));
+    }
     const appliedBy = actor.userId ? (actor.email ?? 'a person') : 'Automatic';
     await tx
       .update(sampleRequests)
@@ -731,7 +718,6 @@ export class SampleRequestsService {
             code: r.code,
             criteria: u.criteria as AudienceCriteria,
             allocation: u.allocationTarget,
-            inviteCap: u.inviteCap,
           });
       }
       return out;
@@ -750,16 +736,6 @@ export class SampleRequestsService {
       }
     });
     return this.quick.run(ctx, projectId, body);
-  }
-
-  /** A batch applied to a project that is already live needs more people held; launching held only the first ones. */
-  private async holdForLive(ctx: RequestContext, projectId: string) {
-    const [p] = await withTenant(this.db, ctx.tenantId, (tx) =>
-      tx.select().from(projects).where(eq(projects.id, projectId)),
-    );
-    if (p?.lifecycle !== 'live') return;
-    const { problems } = await this.quick.holdMore(ctx, projectId);
-    for (const x of problems) this.log.warn(`${p.projectCode} ${x.cell}: ${x.detail}`);
   }
 
   // ─── Automatic steps ───
@@ -783,7 +759,7 @@ export class SampleRequestsService {
 
   /**
    * Launch set to Automatic: every applied request whose project is not launched yet goes through the same one-click
-   * launch a person uses (hold people, ready, live), as "Automatic". It needs SampTrek's own entry link for each
+   * launch a person uses (ready, live), as "Automatic". It needs SampTrek's own entry link for each
    * market; whatever still stands in the way is written on the request instead.
    */
   private async launchAutomatic(tenantId: string) {
@@ -803,8 +779,7 @@ export class SampleRequestsService {
     for (const x of todo) {
       let why: string | null = null;
       try {
-        const r = await this.quick.run(ctx, x.projectId, { launch: true, entryLinks: {}, ignore: [] });
-        if (!r.launched) why = `Automatic launch waits: ${r.problems.map((p) => `${p.cell}: ${p.detail}`).join('; ')}`;
+        await this.quick.run(ctx, x.projectId, { launch: true, entryLinks: {}, ignore: [] });
       } catch (e) {
         const detail = e instanceof HttpException ? (e.getResponse() as { detail?: string }).detail : undefined;
         why = `Automatic launch waits: ${detail ?? (e as Error).message}`;
@@ -818,7 +793,6 @@ export class SampleRequestsService {
   /** Runs the steps set to Automatic: same-name matches, then applying ready requests and released batches. */
   async runAutomatic(tenantId: string) {
     try {
-      const applied: string[] = [];
       await withTenant(this.db, tenantId, async (tx) => {
         const s = await this.settingsOf(tx);
         const rows = await tx.select().from(sampleRequests).where(eq(sampleRequests.sourceStatus, 'OPEN'));
@@ -866,13 +840,8 @@ export class SampleRequestsService {
             err = (e as Error).message;
           }
           if (err) await tx.update(sampleRequests).set({ blocked: err }).where(eq(sampleRequests.id, r.id));
-          else applied.push(r.projectId!);
         }
       });
-      if (applied.length) {
-        const ctx = await this.automatic(tenantId);
-        for (const p of new Set(applied)) await this.holdForLive(ctx, p);
-      }
       await this.launchAutomatic(tenantId);
     } catch (e) {
       this.log.warn(`Automatic sample request steps failed: ${(e as Error).message}`);
