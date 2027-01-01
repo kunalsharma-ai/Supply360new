@@ -151,7 +151,8 @@ function SyncFacts({ c }: { c: Connection }) {
             '—'
           ) : r.ok ? (
             <Badge tone="success">
-              {r.seen} checked, {r.created} new
+              {r.seen} checked, {r.created} new{r.updated ? `, ${r.updated} changed` : ''}
+              {r.unchanged ? `, ${r.unchanged} unchanged` : ''}
             </Badge>
           ) : (
             <Badge tone="danger">{r.errors.length === 1 ? '1 problem' : `${r.errors.length} problems`}</Badge>

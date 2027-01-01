@@ -31,6 +31,8 @@ interface Survey {
   countries: { code: string; target: number | null; completes: number }[];
   quotas: { id: string; label: string; condition: string; target: number; count: number }[];
   responses: Record<string, unknown>[];
+  /** SampCode lists the survey but answers 404 for its links, as when the key's member may not open it. */
+  noLinks?: boolean;
 }
 const make = (id: string, name: string, o: Partial<Survey> = {}): Survey => ({
   id,
@@ -80,7 +82,7 @@ function answer(url: URL): unknown {
     };
   }
   const s = surveys.find((x) => x.id === m[1]);
-  if (!s) return null;
+  if (!s || (s.noLinks && m[2] === 'links')) return null;
   const link = (v: Survey['vendors'][number], cc?: string) => ({
     vendorId: `ven-${v.code}`,
     vendor: v.code,
@@ -217,7 +219,7 @@ describe('which surveys become projects', () => {
     const r = await sync(true);
     expect(r).toMatchObject({ ok: true, seen: 3, created: 2 });
     expect(await codes()).toEqual(['SC-00BOTH03', 'SC-00OURS01']);
-    expect(r.notes.join(' ')).toContain('1 SampCode survey was left out');
+    expect(r.notes.join(' ')).toContain('1 SampCode survey was left out (SC-00TREK02 Sold through SampTrek)');
     // Both are vendors of one survey: a person is told, by the project's code.
     expect(r.notes.join(' ')).toContain('SC-00BOTH03-S360 also has SampTrek as a vendor');
     const list = (await admin.get('/api/v1/projects')).body.items as { id: string; projectCode: string }[];
@@ -426,6 +428,14 @@ describe('following SampCode', () => {
     surveys = all;
     await sync();
     expect((await project()).lifecycle).toBe('paused');
+  });
+  it('names a survey SampCode lists but will not show, instead of skipping it quietly', async () => {
+    const hidden = make('cmsurvey0000000000hide04', 'Hidden from the key', { noLinks: true });
+    surveys = [...surveys, hidden];
+    const r = await sync(true);
+    expect(r.ok).toBe(true);
+    expect(r.notes.join(' ')).toContain('1 SampCode survey could not be read (SC-00HIDE04 Hidden from the key)');
+    surveys = surveys.filter((s) => s !== hidden);
   });
   it('an outage holds nothing and keeps the checkpoint', async () => {
     up = false;
