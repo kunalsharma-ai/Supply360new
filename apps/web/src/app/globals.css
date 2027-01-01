@@ -25,9 +25,9 @@
   --color-info: var(--info);
   --color-ring: var(--ring);
   --color-hot: var(--hot);
-  --font-sans: var(--font-archivo), ui-sans-serif, system-ui, sans-serif;
-  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
-  --font-display: var(--font-archivo), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-app), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-code), ui-monospace, monospace;
+  --font-display: var(--font-app), ui-sans-serif, system-ui, sans-serif;
   --shadow-glow: var(--shadow-sm);
   --shadow-lift: var(--shadow-lg);
   --color-m1: var(--m1);
