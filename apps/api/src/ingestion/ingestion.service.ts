@@ -347,16 +347,20 @@ export class IngestionService {
     let newest = conn.pollCheckpoint;
     const seen = new Set<string>();
     const twice: string[] = [];
-    let notVendor = 0;
+    const notVendor: string[] = [];
+    const unreadable: string[] = [];
     try {
       const src = this.sourceFor(conn);
-      const take = async (id: string, label: string) => {
+      const take = async (id: string, label: string, name = '') => {
         const detail = await src.getProject(id);
-        if (!detail) return false;
+        if (!detail) {
+          unreadable.push(`${label} ${name}`.trim());
+          return false;
+        }
         let quotas: StQuotas | null = null;
         const wanted = await withTenant(this.db, conn.tenantId, (tx) => this.wanted(tx, conn, detail));
         if (!wanted) {
-          notVendor++;
+          notVendor.push(`${detail.projectCode} ${detail.name}`.trim());
           return true;
         }
         try {
@@ -382,7 +386,7 @@ export class IngestionService {
           r.seen++;
           seen.add(item.id);
           try {
-            if (!(await take(item.id, item.projectCode))) continue;
+            if (!(await take(item.id, item.projectCode, item.name))) continue;
             const at = new Date(item.updatedAt);
             if (!newest || at > newest) newest = at;
           } catch (e) {
@@ -410,9 +414,16 @@ export class IngestionService {
     }
     if (conn.kind === 'sampcode') {
       r.notes = [...twice];
-      if (notVendor)
+      // Each note names the surveys, so a person knows which one to look at (Kunal, 2027-01-01).
+      const named = (xs: string[]) =>
+        xs.length > 5 ? `${xs.slice(0, 5).join(', ')} and ${xs.length - 5} more` : xs.join(', ');
+      if (notVendor.length)
         r.notes.push(
-          `${notVendor} SampCode ${notVendor === 1 ? 'survey was' : 'surveys were'} left out: ${conn.vendorCode} is not a vendor there. Add it on the survey's Vendors & redirects tab to bring a survey here.`,
+          `${notVendor.length} SampCode ${notVendor.length === 1 ? 'survey was' : 'surveys were'} left out (${named(notVendor)}): ${conn.vendorCode} is not a vendor there. Add it on the survey's Vendors & redirects tab to bring a survey here.`,
+        );
+      if (unreadable.length)
+        r.notes.push(
+          `${unreadable.length} SampCode ${unreadable.length === 1 ? 'survey' : 'surveys'} could not be read (${named(unreadable)}): SampCode lists ${unreadable.length === 1 ? 'it' : 'them'} but answers "not found" for ${unreadable.length === 1 ? 'its' : 'their'} links or countries. Check that the key's member can open ${unreadable.length === 1 ? 'it' : 'them'} in SampCode.`,
         );
     }
     if (!r.errors.length && this.sampleRequests && conn.kind === 'samptrek')
