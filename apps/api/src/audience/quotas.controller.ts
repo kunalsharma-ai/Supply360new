@@ -130,18 +130,10 @@ export class QuotasController {
       await this.project(tx, id, true);
       const c = await this.cell(tx, id, cellId);
       if (c.removed) throw problem.conflict('cell_removed', 'This cell no longer exists at the source');
-      const [holding] = await tx
-        .select({ ref: reservedRefs.ref })
-        .from(reservedRefs)
-        .where(eq(reservedRefs.cellId, cellId))
-        .limit(1);
-      if (holding)
-        throw problem.conflict(
-          'release_first',
-          'People are held under the current mapping; release them before changing it',
-        );
       const conn = await this.audience.activeOrThrow(tx);
       await this.audience.validateForSave(conn, body.criteria);
+      // People picked under the old audience and not invited yet make room for the new one.
+      await this.audience.letGo(tx, actorOf(ctx), id, cellId);
       await tx
         .update(quotaCells)
         .set({ criteria: body.criteria, mappedBy: ctx.userId, mappedAt: new Date(), updatedAt: new Date() })
@@ -179,6 +171,19 @@ export class QuotasController {
     await this.audience.validate(conn, criteria);
     const n = await this.audience.call(() => this.audience.sourceFor(conn).counts(criteria));
     return { ...n, criteria };
+  }
+
+  /** How many people can really be invited now: the cell's audience, or one being tried before saving. */
+  @Post(':id/quotas/:cellId/reach')
+  @HttpCode(200)
+  @RequirePermissions('audience.read')
+  reach(
+    @Ctx() ctx: RequestContext,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('cellId', ParseUUIDPipe) cellId: string,
+    @Body(new ZodPipe(FeasibilityBody)) body: z.infer<typeof FeasibilityBody>,
+  ) {
+    return this.audience.reach(ctx, id, cellId, body.criteria);
   }
 
   /** Allocation: Samp360 DIY completes per cell and the cap on people held per cell. */

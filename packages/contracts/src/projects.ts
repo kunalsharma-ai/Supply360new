@@ -150,14 +150,7 @@ export const EntryLinkApproval = z.object({
  * Launch checks a person may launch without. The others cannot be left out: a project that is not LIVE at its source,
  * has no country for Samp360 DIY or has no quotas yet has nothing to send people to.
  */
-export const IgnorableCheck = z.enum([
-  'vendor_link_active',
-  'target',
-  'loi_ir',
-  'entry_link',
-  'field_dates',
-  'audience',
-]);
+export const IgnorableCheck = z.enum(['vendor_link_active', 'target', 'loi_ir', 'entry_link', 'field_dates']);
 export type IgnorableCheck = z.infer<typeof IgnorableCheck>;
 /** What launching without a check means, in words. */
 export const IGNORE_EFFECT: Record<IgnorableCheck, string> = {
@@ -166,7 +159,6 @@ export const IGNORE_EFFECT: Record<IgnorableCheck, string> = {
   loi_ir: 'Samp360 DIY works out the numbers without the survey length and qualify rate.',
   entry_link: 'Nobody is invited in that country until the link is there.',
   field_dates: 'Invitations keep going after the end date, until you pause or close the project.',
-  audience: 'Nobody is invited for a quota without people until you add some.',
 };
 
 export interface LaunchCheck {
@@ -188,8 +180,8 @@ export interface LaunchCheck {
 export type EntryLinkSource = SourceKind | 'person';
 
 /**
- * One-click set-up and launch. Fills in what is missing only (audience, limit, held people) and, with `launch`,
- * puts the project live. It never sends an invitation.
+ * One-click set-up and launch. Chooses the audience where nobody did and, with `launch`, puts the project live.
+ * It never sends an invitation: that is SendStart.
  */
 export const QuickSetupRequest = z.object({
   launch: z.boolean().default(false),
@@ -226,9 +218,6 @@ export interface QuickPlanCell {
   notes: string[];
   /** Distinct people MADP counts for the criteria; null when it was not asked. */
   available: number | null;
-  held: number;
-  cap: number;
-  toHold: number;
 }
 export interface QuickPlan {
   source: { name: string; mode: 'fixture' | 'live' };
@@ -241,11 +230,6 @@ export interface QuickPlan {
 export interface QuickResult {
   launched: boolean;
   chosen: number;
-  held: number;
-  /** Cells where people could not be held, with the reason. The project is not launched then. */
-  problems: { cell: string; detail: string }[];
-  /** People are held for at least one quota, so the project can launch without the others. */
-  canSkip?: boolean;
 }
 
 /** Added to SampTrek's project code, so one project has the same number in both tools and nobody mixes them up. */

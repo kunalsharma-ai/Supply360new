@@ -17,21 +17,18 @@ import { homePanels, suggest } from './suggest.js';
 
 /** MADP takes at most this many people in one hold. */
 const MAX_HOLD = 5000;
-const MAX_CAP = 100_000;
 const HOLD_DAYS = 7;
 /** MADP allows a service client about 120 calls a minute: beyond this many different audiences, counts are skipped. */
 const MAX_COUNTS = 24;
 
 const label = (c: CellState) =>
   c.sourceCellId === MARKET_CELL ? `${c.countryCode} · whole market` : `${c.countryCode} · ${c.name}`;
-const capOf = (c: CellState) => c.inviteCap || Math.min(MAX_CAP, Math.max(1, c.suggestedCap));
 
 /** What a Marketplace order puts on a quota cell, worked out before it is applied. */
 export interface OrderCell {
   code: string;
   criteria: AudienceCriteria;
   allocation: number;
-  inviteCap: number;
 }
 export interface OrderPreview {
   codes: string[];
@@ -130,7 +127,7 @@ export class QuickService {
     // The Marketplace order goes on the project first, so what it chooses is what is shown.
     s.open = s.open.map((c) => {
       const o = order?.cells.get(c.id);
-      return o ? { ...c, criteria: o.criteria, allocation: o.allocation, inviteCap: o.inviteCap } : c;
+      return o ? { ...c, criteria: o.criteria, allocation: o.allocation } : c;
     });
     if (!s.conn) throw problem.conflict('no_audience_source', 'Connect MADP first (Integrations, MADP)');
     const all = await this.suggestions(s.conn, s);
@@ -150,9 +147,6 @@ export class QuickService {
         basis: order?.cells.has(c.id) ? `Marketplace order ${order.cells.get(c.id)!.code}` : basis,
         notes,
         available: counts?.uniquePeople ?? null,
-        held: c.held,
-        cap: capOf(c),
-        toHold: c.held ? 0 : Math.min(capOf(c), MAX_HOLD, counts?.uniquePeople ?? MAX_HOLD),
       })),
     };
   }
@@ -191,8 +185,8 @@ export class QuickService {
   }
 
   /**
-   * Fills in what is missing, then launches when asked. Anything a person already set (audience, limit, held
-   * people) stays as it is. Every step is audited under the person who pressed the button. No invitation is sent.
+   * Fills in what is missing, then launches when asked. An audience a person already chose stays as it is.
+   * Every step is audited under the person who pressed the button. No invitation is sent.
    */
   async run(ctx: RequestContext, id: string, body: QuickSetupRequest): Promise<QuickResult> {
     const { before, conn, links } = await this.precheck(ctx, id, body);
@@ -237,58 +231,24 @@ export class QuickService {
           details: { projectId: id, cell: label(x.cell), criteria: x.criteria, basis: x.basis, via: 'quick_setup' },
         });
       }
-      const caps: Record<string, number> = {};
-      for (const c of now.open.filter((c) => !c.inviteCap)) {
-        caps[c.id] = capOf(c);
-        await tx
-          .update(quotaCells)
-          .set({ inviteCap: caps[c.id]!, updatedAt: new Date() })
-          .where(eq(quotaCells.id, c.id));
-      }
-      if (Object.keys(caps).length)
-        await this.audit.write(tx, actor, {
-          action: 'allocation.updated',
-          targetType: 'project',
-          targetId: id,
-          details: { caps, via: 'quick_setup' },
-        });
       return n;
     });
 
-    const problems: QuickResult['problems'] = [];
-    let held = 0;
-    const { open } = await withTenant(this.db, ctx.tenantId, (tx) => this.load(tx, id));
-    for (const c of open.filter((c) => !c.held)) {
-      try {
-        const r = await this.audience.reserve(ctx, id, c.id, {
-          count: Math.min(capOf(c), MAX_HOLD),
-          expiresInDays: HOLD_DAYS,
-        });
-        held += r.held;
-        if (!r.held) problems.push({ cell: label(c), detail: 'MADP would not hold anyone' });
-      } catch (e) {
-        if (!(e instanceof HttpException)) throw e;
-        const res = e.getResponse() as { detail?: string };
-        problems.push({ cell: label(c), detail: res.detail ?? e.message });
-      }
-    }
-    const canSkip = problems.length > 0 && (held > 0 || open.some((c) => c.held > 0));
-    if (!body.launch || (problems.length && !(canSkip && body.ignore.includes('audience'))))
-      return { launched: false, chosen: count, held, problems, canSkip };
+    if (!body.launch) return { launched: false, chosen: count };
     await this.launch(ctx, id, body.ignore);
-    return { launched: true, chosen: count, held, problems };
+    return { launched: true, chosen: count };
   }
 
   /**
-   * Holds more people up to each quota's limit, e.g. after SampTrek released another batch of a live project. Nobody
-   * is contacted. What MADP would not hold is returned, not thrown.
+   * Picks more people for projects that send by themselves. Nobody is contacted here. What MADP would not give is
+   * returned, not thrown.
    */
   async holdMore(ctx: RequestContext, id: string, want?: Map<string, number>) {
     const { open } = await withTenant(this.db, ctx.tenantId, (tx) => this.load(tx, id));
-    const problems: (QuickResult['problems'][number] & { id: string })[] = [];
+    const problems: { id: string; cell: string; detail: string }[] = [];
     let held = 0;
     for (const c of open) {
-      const room = (c.inviteCap ?? 0) - c.held;
+      const room = (c.inviteCap ?? Infinity) - c.held;
       const count = Math.min(MAX_HOLD, room, want ? (want.get(c.id) ?? 0) : room);
       if (!c.criteria || count <= 0) continue;
       try {

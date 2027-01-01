@@ -82,7 +82,7 @@ const LIMITED: Record<string, string> = {
   target_reached: 'target reached',
   need: 'paced to the deadline',
   batch_size: 'policy batch size',
-  people_held: 'people held',
+  people_held: 'people ready',
   daily_max: 'daily maximum',
   wave_cap: 'wave cap',
   nothing_needed_now: 'invitations out should be enough',

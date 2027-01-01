@@ -149,7 +149,7 @@ function Recontact() {
     queryFn: () => api<ProjectQuotas>(`/projects/${target}/quotas`),
     enabled: !!target,
   });
-  const cells = cellsQ.data?.cells.filter((c) => !c.removed && c.isOpen && c.criteria && c.inviteCap) ?? [];
+  const cells = cellsQ.data?.cells.filter((c) => !c.removed && c.isOpen && c.criteria) ?? [];
   const cell = cells.find((c) => c.id === cellId) ?? cells[0];
   const hold = useMutation({
     mutationFn: () =>
@@ -160,7 +160,7 @@ function Recontact() {
     onSuccess: (r) => {
       const skipped = Object.values(r.skipped).reduce((a, b) => a + b, 0);
       toast.success(
-        `Held ${r.held} of ${r.considered} people for recontact${r.refused.length ? `, ${r.refused.length} refused by MADP` : ''}${skipped ? `, ${skipped} skipped` : ''}`,
+        `${r.held} of ${r.considered} people chosen${r.refused.length ? `, ${r.refused.length} refused by MADP` : ''}${skipped ? `, ${skipped} skipped` : ''}`,
       );
       sel.clear();
       void qc.invalidateQueries({ queryKey: ['quotas'] });
@@ -424,26 +424,26 @@ function Recontact() {
                   disabled={!cells.length}
                 >
                   {!cells.length && (
-                    <option value="">{target ? 'No mapped, capped cell' : 'Choose a project first'}</option>
+                    <option value="">{target ? 'No quota with an audience' : 'Choose a project first'}</option>
                   )}
                   {cells.map((c) => (
                     <option key={c.id} value={c.id}>
-                      {c.countryCode} · {c.name} ({fmtN(c.held)} of {fmtN(c.inviteCap)} held)
+                      {c.countryCode} · {c.name}
                     </option>
                   ))}
                 </Select>
               </div>
               <Button type="submit" variant="primary" disabled={!count || !cell || hold.isPending}>
-                Hold for recontact
+                Choose these people
               </Button>
             </form>
             {target && (
               <p className="mt-3 text-xs text-muted">
-                Then send from{' '}
+                They are first in line when you send from{' '}
                 <Link className="underline" href={`/projects/${target}`}>
                   the project&apos;s page
                 </Link>
-                , or let the project&apos;s mode pick them up.
+                .
               </p>
             )}
           </CardBody>

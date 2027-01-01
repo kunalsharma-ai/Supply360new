@@ -12,6 +12,8 @@ import { AlertsService } from '../alerts/alerts.service.js';
 import { IngestionService } from '../ingestion/ingestion.service.js';
 import { ExecutionService } from './execution.service.js';
 import { AutopilotService } from '../autopilot/autopilot.service.js';
+import { SendService } from '../sending/send.service.js';
+import { SendingService } from '../sending/sending.service.js';
 
 const LOCK = 360_004;
 
@@ -37,6 +39,8 @@ export class DispatchScheduler implements OnApplicationBootstrap, OnApplicationS
     private readonly alerts: AlertsService,
     private readonly autopilot: AutopilotService,
     private readonly ingestion: IngestionService,
+    private readonly sends: SendService,
+    private readonly sending: SendingService,
   ) {}
 
   onApplicationBootstrap() {
@@ -66,7 +70,9 @@ export class DispatchScheduler implements OnApplicationBootstrap, OnApplicationS
             await this.ingestion.nameByTopic(t.id);
             // Autopilot first: a quality pause must land before the planner sizes the next wave.
             await this.autopilot.tick(t.id);
+            await this.sending.topUp(t.id);
             await this.exec.tick(t.id);
+            await this.sends.tick(t.id);
             await this.fieldwork.tick(t.id);
             await this.fieldwork.autoReconcile(t.id, this.env.RECONCILE_MINUTES);
             await this.intelligence.tick(t.id);

@@ -9,8 +9,8 @@ import {
   type SendingPlanView,
   type SendingResult,
 } from '@s360/contracts';
-import { invitationBatches, projects, quotaCells, withTenant, type Db, type Tx } from '@s360/db';
-import { and, eq, inArray } from 'drizzle-orm';
+import { executionPolicies, invitationBatches, projects, quotaCells, withTenant, type Db, type Tx } from '@s360/db';
+import { and, eq, inArray, isNull } from 'drizzle-orm';
 import { AudienceService } from '../audience/audience.service.js';
 import { cellStates, MARKET_CELL } from '../audience/quotas.js';
 import { actorOf, AuditService } from '../audit/audit.service.js';
@@ -51,6 +51,9 @@ const where = (c: { countryCode: string; name: string; isMarketCell: boolean }) 
  */
 @Injectable()
 export class SendingService {
+  /** Project id to when people were last picked for it. */
+  private readonly triedAt = new Map<string, number>();
+
   constructor(
     @Inject(DB) private readonly db: Db,
     private readonly exec: ExecutionService,
@@ -103,7 +106,7 @@ export class SendingService {
         rate: fc.get(c.countryCode)!.completesPerInvite.value,
         ready: free.get(c.id) ?? 0,
         held: c.held,
-        cap: c.inviteCap ?? 0,
+        cap: c.inviteCap ?? Infinity,
       });
     }
     const way = o.way ?? (policy?.mode as ExecutionMode | undefined) ?? null;
@@ -229,6 +232,42 @@ export class SendingService {
       );
     this.check(w);
     return this.send(ctx, id, w.plan, await this.hold(ctx, id, w.plan, body.raiseLimits));
+  }
+
+  /**
+   * Projects that send by themselves (Automatic, or batches someone approves) always have people ready for their next
+   * batch. Tried again after half an hour when MADP had nobody more.
+   */
+  async topUp(tenantId: string) {
+    const now = Date.now();
+    const rows = await withTenant(this.db, tenantId, (tx) =>
+      tx
+        .select({ id: projects.id })
+        .from(executionPolicies)
+        .innerJoin(projects, eq(projects.id, executionPolicies.projectId))
+        .where(
+          and(
+            eq(projects.lifecycle, 'live'),
+            inArray(executionPolicies.mode, ['semi_auto', 'auto']),
+            isNull(executionPolicies.escalatedAt),
+          ),
+        ),
+    );
+    for (const { id } of rows) {
+      if ((this.triedAt.get(id) ?? 0) > now - 30 * 60_000) continue;
+      const w = await withTenant(this.db, tenantId, (tx) => this.work(tx, id));
+      const short = w.plan.filter((c) => c.ready < c.next);
+      if (w.stopped || !short.length) continue;
+      this.triedAt.set(id, now);
+      const ctx = {
+        tenantId,
+        userId: null as unknown as string,
+        email: 'system',
+        permissions: ['audience.select', 'allocation.manage'],
+        correlationId: `top-up-${now}`,
+      } as unknown as RequestContext;
+      await this.hold(ctx, id, short, true);
+    }
   }
 
   private policyFor(

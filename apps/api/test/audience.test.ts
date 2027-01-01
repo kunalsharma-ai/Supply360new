@@ -195,7 +195,7 @@ describe('quota cells from SampTrek', () => {
 
 describe('reservations (gate: concurrent reserves never pass the cap)', () => {
   let female: Cell;
-  it('needs a mapping and a cap first', async () => {
+  it('needs a mapping first', async () => {
     female = await cellOf('PRX10001', 'US', 'Female');
     expect((await reserve(ids.PRX10001!, female.id, 10)).body.code).toBe('cell_unmapped');
     const m = await map(ids.PRX10001!, female.id, {
@@ -203,7 +203,6 @@ describe('reservations (gate: concurrent reserves never pass the cap)', () => {
       attributes: [{ key: 'demographics.gender', values: ['female'] }],
     });
     expect(m.status).toBe(200);
-    expect((await reserve(ids.PRX10001!, female.id, 10)).body.code).toBe('no_cap');
   });
 
   it('ten requests of 30 at once against a cap of 100 hold exactly 100', async () => {
@@ -284,11 +283,6 @@ describe('reservations (gate: concurrent reserves never pass the cap)', () => {
     await caps(pid, { [gb.id]: 20 });
   });
 
-  it('a mapping cannot change while people are held under it', async () => {
-    const r = await map(ids.PRX10001!, female.id, { panels: ['t2o'] });
-    expect(r.body.code).toBe('release_first');
-  });
-
   it('release frees the hold here and at MADP, and records a snapshot of every selection', async () => {
     const q = (await admin.get(`/api/v1/projects/${ids.PRX10001}/quotas`)).body;
     const r = q.reservations.find((x: { cellId: string; held: number }) => x.cellId === female.id && x.held === 30);
@@ -315,6 +309,14 @@ describe('reservations (gate: concurrent reserves never pass the cap)', () => {
     await db("update reservations set expires_at = now() - interval '1 second' where cell_id = $1", [female.id]);
     expect((await cellOf('PRX10001', 'US', 'Female')).held).toBe(0);
     expect((await reserve(ids.PRX10001!, female.id, 40)).body.held).toBe(40);
+  });
+
+  it('changing the audience lets go of the people picked for the old one by itself', async () => {
+    expect((await map(ids.PRX10001!, female.id, { panels: ['t2o'] })).status).toBe(200);
+    expect((await cellOf('PRX10001', 'US', 'Female')).held).toBe(0);
+    const { reservations } = (await admin.get(`/api/v1/projects/${ids.PRX10001}/quotas`)).body;
+    const mine = reservations.filter((r: { cellId: string }) => r.cellId === female.id);
+    expect(mine.some((r: { status: string }) => r.status === 'active')).toBe(false);
   });
 
   it('nothing is reserved for a project on hold at the source', async () => {
@@ -366,7 +368,7 @@ describe('permissions and tenants', () => {
 });
 
 describe('launch with audience', () => {
-  it('marks ready without audience, but launching needs every cell mapped and holding people', async () => {
+  it('marks ready without audience, but launching needs an audience for every cell and nobody held', async () => {
     const pid = ids.PRX10001!;
     const d = (await admin.get(`/api/v1/projects/${pid}`)).body;
     for (const m of d.markets)
@@ -377,16 +379,8 @@ describe('launch with audience', () => {
     const act = (action: string) =>
       admin.post(`/api/v1/projects/${pid}/lifecycle`).set(csrf).send({ action, reason: 'test' });
     expect((await act('mark_ready')).body.lifecycle).toBe('ready');
-    const early = await act('launch');
-    expect(early.status).toBe(409);
-    // GB was mapped to another panel above; put it on Turn2Opinion and hold people there too.
-    const gb = await cellOf('PRX10001', 'GB');
-    await map(pid, gb.id, { panels: ['t2o'] });
-    expect((await reserve(pid, gb.id, 10)).body.held).toBe(10);
-    const checks = (await admin.get(`/api/v1/projects/${pid}`)).body.checks;
-    expect(
-      checks.filter((c: { key: string; ok: boolean }) => ['quota_map', 'audience'].includes(c.key) && c.ok),
-    ).toHaveLength(2);
+    const { cells } = (await admin.get(`/api/v1/projects/${pid}/quotas`)).body;
+    for (const c of cells) if (!c.criteria) await map(pid, c.id, { panels: ['t2o'] });
     expect((await act('launch')).body).toMatchObject({ lifecycle: 'live', dispatchAllowed: true });
   });
 });

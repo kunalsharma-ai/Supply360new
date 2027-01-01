@@ -20,8 +20,13 @@ const secret = process.env.E2E_TOTP ?? (await p.locator('code.font-mono').first(
 await p.fill('#code', new TOTP({ secret: Secret.fromBase32(secret), period: 30, digits: 6 }).generate());
 await p.click('button[type=submit]');
 await p.waitForURL((u) => !u.pathname.includes('login'));
-await p.getByRole('button', { name: 'Go to my work' }).click();
-const id = await p.evaluate(async () => (await (await fetch('/api/v1/projects?q=PRX10001')).json()).items[0].id);
+// The greeting shows once a day.
+const greeting = p.getByRole('button', { name: 'Go to my work' });
+await greeting.click({ timeout: 4000 }).catch(() => undefined);
+const id = await p.evaluate(
+  async (q) => (await (await fetch(`/api/v1/projects?q=${q}`)).json()).items[0].id,
+  process.env.HELP_PROJECT ?? 'PRX10001',
+);
 const pages = {
   home: '/',
   project: `/projects/${id}`,

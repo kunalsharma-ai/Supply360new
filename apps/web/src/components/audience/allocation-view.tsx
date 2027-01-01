@@ -5,14 +5,13 @@ import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { useCan } from '@/components/session';
 import { Button } from '@/components/ui/button';
-import { Card, CardBody, CardHeader } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { api, ApiError } from '@/lib/api';
 import { cellLabel, fmtN, type ProjectQuotas } from '@/lib/audience';
 
 const errMsg = (e: unknown) => (e instanceof ApiError ? (e.problem.detail ?? e.message) : 'Request failed');
 
-/** Completes per quota and the most people held for each. */
+/** How many completes each quota brings. Folded away: the usual share fits nearly every project. */
 export function AllocationView({ projectId: id }: { projectId: string }) {
   const canManage = useCan('allocation.manage');
   const qc = useQueryClient();
@@ -23,22 +22,20 @@ export function AllocationView({ projectId: id }: { projectId: string }) {
   });
   const [mode, setMode] = useState<AllocationMode>('proportional');
   const [targets, setTargets] = useState<Record<string, number>>({});
-  const [caps, setCaps] = useState<Record<string, number>>({});
   useEffect(() => {
     if (!q.data) return;
     setMode(q.data.allocationMode);
     const live = q.data.cells.filter((c) => !c.removed);
     setTargets(Object.fromEntries(live.map((c) => [c.id, c.allocation])));
-    setCaps(Object.fromEntries(live.map((c) => [c.id, c.inviteCap ?? c.suggestedCap])));
   }, [q.data]);
   const save = useMutation({
     mutationFn: () =>
       api<{ targets: Record<string, number> }>(`/projects/${id}/allocation`, {
         method: 'PUT',
-        body: { mode, caps, ...(mode === 'manual' ? { targets } : {}) },
+        body: { mode, caps: {}, ...(mode === 'manual' ? { targets } : {}) },
       }),
     onSuccess: () => {
-      toast.success('Limits saved');
+      toast.success('Completes saved');
       void qc.invalidateQueries({ queryKey: ['quotas', id] });
     },
     onError: (e) => toast.error(errMsg(e)),
@@ -49,12 +46,9 @@ export function AllocationView({ projectId: id }: { projectId: string }) {
   if (!cells.length) return null;
 
   return (
-    <Card id="limits">
-      <CardHeader
-        title="Limits per quota"
-        description={`Samp360 DIY's targets: ${q.data.markets.map((m) => `${m.countryCode} ${fmtN(m.vendorTarget)}`).join(' · ')}`}
-      />
-      <CardBody className="space-y-5">
+    <details className="fold min-w-0 rounded-2xl border border-border bg-surface">
+      <summary className="text-sm font-semibold hover:bg-surface-2">Change the completes of each quota</summary>
+      <div className="space-y-5 border-t border-border p-5">
         <fieldset className="flex flex-wrap gap-2">
           <legend className="mb-1.5 text-xs font-medium text-muted">Mode</legend>
           {AllocationMode.options.map((m) => (
@@ -70,10 +64,6 @@ export function AllocationView({ projectId: id }: { projectId: string }) {
             </label>
           ))}
         </fieldset>
-        <p className="text-xs text-muted">
-          Quotas in the same group share their market&apos;s target; different groups overlap by design. Preferred and
-          exclusive allocation across several suppliers are not built yet.
-        </p>
         <div className="dt dt-scroll rounded-xl border border-border" tabIndex={0}>
           <table role="table" className="w-full text-sm">
             <thead role="rowgroup">
@@ -86,12 +76,6 @@ export function AllocationView({ projectId: id }: { projectId: string }) {
                 </th>
                 <th role="columnheader" className="px-3 py-2 text-right font-medium">
                   Samp360 DIY completes
-                </th>
-                <th role="columnheader" className="px-3 py-2 text-right font-medium">
-                  Cap on people held
-                </th>
-                <th role="columnheader" className="py-2 pl-3 text-right font-medium">
-                  Held now
                 </th>
               </tr>
             </thead>
@@ -119,35 +103,17 @@ export function AllocationView({ projectId: id }: { projectId: string }) {
                       <span className="tabular-nums">{fmtN(c.allocation)}</span>
                     )}
                   </td>
-                  <td role="cell" data-head="Cap on people held" className="px-3 py-2 text-right">
-                    <Input
-                      aria-label={`Cap for ${cellLabel(c)}`}
-                      type="number"
-                      min={0}
-                      className="ml-auto w-28 text-right"
-                      value={caps[c.id] ?? 0}
-                      onChange={(e) => setCaps({ ...caps, [c.id]: Number(e.target.value) })}
-                    />
-                    {!c.inviteCap && <p className="mt-1 text-xs text-muted">suggested {fmtN(c.suggestedCap)}</p>}
-                  </td>
-                  <td role="cell" data-head="Held now" className="py-2 pl-3 text-right tabular-nums">
-                    {fmtN(c.held)}
-                  </td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
-        <p className="text-xs text-muted">
-          Suggested caps are three times the completes needed after incidence. They are a starting point, not a
-          forecast.
-        </p>
         <div className="flex justify-end">
           <Button variant="primary" onClick={() => save.mutate()} disabled={save.isPending}>
-            Save limits
+            Save
           </Button>
         </div>
-      </CardBody>
-    </Card>
+      </div>
+    </details>
   );
 }

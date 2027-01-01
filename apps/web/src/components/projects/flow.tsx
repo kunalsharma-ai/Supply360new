@@ -11,7 +11,7 @@ import {
   type SampleRequest,
 } from '@/components/marketplace/sample-requests-view';
 import { errMsg } from '@/components/quick/plan';
-import { SendingPlan } from '@/components/sending/sending-plan';
+import { SendPanel } from '@/components/sending/send-panel';
 import { useCan } from '@/components/session';
 import { Button } from '@/components/ui/button';
 import { Loading } from '@/components/ui/states';
@@ -20,7 +20,7 @@ import { cn } from '@/lib/cn';
 import { countryName, sourceName, stepOf, type ProjectDetail } from '@/lib/ingestion';
 import { Panel } from './parts';
 
-const STEPS = ['People', 'Launch', 'Invitations'] as const;
+const STEPS = ['People', 'Launch', 'Send'] as const;
 
 function Stepper({ at, from }: { at: number; from: string }) {
   return (
@@ -172,7 +172,7 @@ export function FlowCard({
             <Head title={l.possible ? 'Ready to launch' : 'Not ready to launch yet'}>
               {!l.possible
                 ? undefined
-                : `${l.missingLinks.length ? `Paste the survey link for ${l.missingLinks.map(countryName).join(' and ')}, check the audience and launch.` : 'Check the audience and launch.'} Nobody is invited yet: that is the next step.`}
+                : `${l.missingLinks.length ? `Have the survey link for ${l.missingLinks.map(countryName).join(' and ')} ready. ` : ''}Press Launch, choose how many people get it, give the points and send.`}
             </Head>
             {!l.possible && (
               <ul className="mb-4 list-disc space-y-1 pl-5 text-sm">
@@ -195,9 +195,6 @@ export function FlowCard({
               <Button variant="primary" size="lg" disabled={!l.possible} onClick={onLaunch}>
                 <Rocket /> Launch
               </Button>
-              <Button asChild size="lg">
-                <Link href={`/projects/${d.id}/audience`}>Change the audience</Link>
-              </Button>
             </div>
           </>
         )}
@@ -219,7 +216,7 @@ export function FlowCard({
               </Head>
             ) : (
               <>
-                <Head title="Invite people" />
+                <Head title="Send the survey" />
                 {requests
                   .filter((r) => r.state === 'new_batch' || r.state === 'ready')
                   .map((r) => (
@@ -235,7 +232,7 @@ export function FlowCard({
                     </div>
                   </details>
                 )}
-                <SendingPlan projectId={d.id} />
+                <SendPanel projectId={d.id} projectName={d.name} />
               </>
             )}
           </>

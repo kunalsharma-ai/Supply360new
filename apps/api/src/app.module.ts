@@ -55,10 +55,12 @@ import { SampleRequestsController } from './marketplace/sample-requests.controll
 import { SampleRequestsService } from './marketplace/sample-requests.service.js';
 import { QuickController } from './quick/quick.controller.js';
 import { QuickService } from './quick/quick.service.js';
+import { SendController } from './sending/send.controller.js';
 import { SendingController } from './sending/sending.controller.js';
 import { AccountsController } from './accounts/accounts.controller.js';
 import { AccountsService } from './accounts/accounts.service.js';
 import { SupportController } from './support/support.controller.js';
+import { SendService } from './sending/send.service.js';
 import { SendingService } from './sending/sending.service.js';
 import { GreetingsController } from './greetings/greetings.controller.js';
 
@@ -83,6 +85,7 @@ export class AppModule {
         CopilotAiService,
         SetupService,
         QuickService,
+        SendService,
         SendingService,
         AccountsService,
         AlertsService,
@@ -115,6 +118,7 @@ export class AppModule {
         CopilotController,
         SetupController,
         QuickController,
+        SendController,
         SendingController,
         AccountsController,
         SupportController,

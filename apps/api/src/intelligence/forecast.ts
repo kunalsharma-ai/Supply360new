@@ -199,7 +199,7 @@ export function recommendBatch(f: Forecast, limits: { batchSize: number; dailyMa
   const caps = [
     raw > limits.batchSize && `the batch size limit (${limits.batchSize})`,
     raw > limits.dailyMaxLeft && `what is left of today's maximum (${limits.dailyMaxLeft})`,
-    raw > f.heldNotInvited && `the people held (${f.heldNotInvited})`,
+    raw > f.heldNotInvited && `the people ready (${f.heldNotInvited})`,
   ].filter(Boolean);
   return {
     size,

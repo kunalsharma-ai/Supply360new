@@ -122,7 +122,7 @@ export default function SegmentsPage() {
             icon={History}
             tint="bg-indigo-600"
             title="Who was picked, by project"
-            text="Written each time people are held, and never changed later. Only numbers are kept here, no names."
+            text="Written each time people are picked, and never changed later. Only numbers are kept here, no names."
           />
           {selections.isLoading ? (
             <Loading />

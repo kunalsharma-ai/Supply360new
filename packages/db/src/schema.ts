@@ -12,6 +12,7 @@ import {
   timestamp,
   uniqueIndex,
   uuid,
+  type AnyPgColumn,
 } from 'drizzle-orm/pg-core';
 
 /**
@@ -619,14 +620,63 @@ export const invitationBatches = pgTable(
     authorized: integer('authorized').notNull().default(0),
     refused: integer('refused').notNull().default(0),
     sent: integer('sent').notNull().default(0),
+    /** The press of Send it belongs to. Its size was typed by a person, so the policy's batch and daily sizes don't cut it. */
+    sendId: uuid('send_id').references((): AnyPgColumn => surveySends.id, { onDelete: 'set null' }),
+    /** Goes at night too, because the person chose so. */
+    anyHour: boolean('any_hour').notNull().default(false),
     createdBy: uuid('created_by'),
     createdAt: createdAt(),
     finishedAt: timestamp('finished_at', { withTimezone: true }),
   },
   (t) => [
+    index('invitation_batches_send').on(t.sendId),
     index('invitation_batches_project').on(t.tenantId, t.projectId, t.createdAt.desc().nullsFirst()),
     index('invitation_batches_recent').on(t.tenantId, t.createdAt.desc().nullsFirst()),
     index('invitation_batches_due').on(t.status, t.scheduledAt),
+  ],
+);
+
+/**
+ * One press of Send: how many people of each quota, and whether they go at once, a few first, or in waves. The
+ * people are picked at MADP right before each batch, so nobody has to hold or release anyone by hand.
+ */
+export const surveySends = pgTable(
+  'survey_sends',
+  {
+    id: id(),
+    tenantId: tenantId(),
+    projectId: uuid('project_id')
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    /** full | soft | batches */
+    style: text('style').notNull(),
+    /** [{cellId, count, done?}]: `done` says in words why no more people go for that quota. */
+    cells: jsonb('cells').notNull(),
+    total: integer('total').notNull(),
+    /** How many of the total may go by now: all, the soft launch's first part, or the waves so far. */
+    released: integer('released').notNull(),
+    waveSize: integer('wave_size'),
+    everyMinutes: integer('every_minutes'),
+    /** The rest goes as the client releases it at the source (SampTrek's soft launch or batches). */
+    bySource: boolean('by_source').notNull().default(false),
+    /** The person chose to send at night too. */
+    anyHour: boolean('any_hour').notNull().default(false),
+    memberPoints: integer('member_points').notNull(),
+    /** running | waiting (soft launch: a person sends the rest) | done | stopped */
+    status: text('status').notNull(),
+    nextAt: timestamp('next_at', { withTimezone: true }),
+    /** One worker at a time; a crashed one loses its turn when this passes. */
+    leaseUntil: timestamp('lease_until', { withTimezone: true }),
+    error: text('error'),
+    createdBy: uuid('created_by'),
+    createdAt: createdAt(),
+    finishedAt: timestamp('finished_at', { withTimezone: true }),
+  },
+  (t) => [
+    index('survey_sends_project').on(t.tenantId, t.projectId, t.createdAt.desc().nullsFirst()),
+    uniqueIndex('survey_sends_one_open')
+      .on(t.projectId)
+      .where(sql`status in ('running', 'waiting')`),
   ],
 );
 

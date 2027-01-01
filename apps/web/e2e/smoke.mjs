@@ -407,7 +407,7 @@ await axe('audience finder with filters');
 await shot('18-audience-filter');
 
 await page.goto(projectUrl);
-await page.getByRole('link', { name: 'Change the audience' }).click();
+await page.goto(`${projectUrl}/audience`);
 await page.getByText('US · Female', { exact: true }).waitFor();
 await page.getByText('Suggested').first().waitFor();
 await axe('quota suggestions');
@@ -453,38 +453,27 @@ check(
     ),
 );
 
-await page.getByRole('button', { name: 'Save limits' }).click();
-await page.getByText('Limits saved').waitFor();
+await page.getByText('Change the completes of each quota').click();
+await page.getByRole('button', { name: 'Save', exact: true }).click();
+await page.getByText('Completes saved').waitFor();
 // Stacked toasts fade out behind the newest one; let them go before checking contrast.
 await page.mouse.move(5, 5); // a hovered toast never times out
 await page.locator('[data-sonner-toast]').first().waitFor({ state: 'detached', timeout: 15000 });
-await axe('allocation');
+await axe('completes per quota');
 await shot('19-allocation');
-
-for (const cell of ['GB · whole market', 'US · Female', 'US · Male']) {
-  await page
-    .getByRole('row', { name: new RegExp(cell) })
-    .getByRole('button', { name: 'Hold people' })
-    .click();
-  await page.fill('#res-count', '25');
-  await page.getByRole('dialog').getByRole('button', { name: 'Hold people' }).click();
-  await page.getByRole('dialog').waitFor({ state: 'hidden' });
-}
-await page.getByText('People held for every open quota').waitFor();
-// The third row arrives with the refreshed list, after the dialog has closed.
-await page
-  .getByText('25 held for')
-  .nth(2)
-  .waitFor({ timeout: 15000 })
-  .catch(() => {});
-check('reservations hold people in every cell', (await page.getByText('25 held for').count()) === 3);
+check(
+  'nobody has to hold, release or limit people by hand',
+  (await page
+    .getByRole('main')
+    .getByText(/\b(held|hold people|release|limit)\b/i)
+    .count()) === 0,
+);
 await fitsEverywhere('audience and quotas of a project');
 await axe('quota management');
 await shot('20-quotas');
 
 await page.goto(`${BASE}/audience/segments`);
-await page.locator('tbody tr').first().waitFor();
-check('each reservation leaves a selection snapshot', (await page.locator('tbody tr').count()) >= 3);
+await page.getByRole('link', { name: 'Open E2E women' }).waitFor();
 await axe('segments');
 await shot('21-segments');
 const segmentLink = await page.getByRole('link', { name: 'Open E2E women' }).getAttribute('href');
@@ -504,20 +493,25 @@ await shot('22-madp');
 await page.goto(projectUrl);
 await page.getByTestId('flow').waitFor();
 await page.getByRole('button', { name: 'Launch', exact: true }).click();
-await page.getByTestId('plan-cell').first().waitFor();
-check(
-  'Launch waits for the link SampTrek did not send',
-  await page.getByRole('button', { name: 'Launch now' }).isDisabled(),
-);
+const sendCells = page.getByTestId('send-cell');
+await sendCells.first().waitFor();
+const later = page.getByRole('button', { name: 'Launch only, send later' });
+check('Launch waits for the link SampTrek did not send', await later.isDisabled());
 const noLink = page.getByRole('checkbox', { name: /Launch without a missing link/ });
 await noLink.check();
-check('a missing link can be ignored', await page.getByRole('button', { name: 'Launch now' }).isEnabled());
+check('a missing link can be ignored', await later.isEnabled());
 await noLink.uncheck();
 for (const cc of ['GB', 'US']) await page.fill(`#link-${cc}`, `https://samptrek.example/s/FX${cc}?uid=[UID]`);
+await page.getByTestId('reach').nth(2).waitFor();
+await page.fill('#send-all', '300');
+const typed = await sendCells
+  .getByLabel('How many should get it')
+  .evaluateAll((xs) => xs.reduce((a, x) => a + Number(x.value), 0));
+check('one number is shared over the quotas', typed === 300, `got ${typed}`);
 await axe('launch dialog');
 await shot('12a-launch-dialog');
-await page.getByRole('button', { name: 'Launch now' }).click();
-await page.getByRole('heading', { name: 'Invite people' }).waitFor();
+await later.click();
+await page.getByRole('heading', { name: 'Send the survey' }).waitFor();
 check(
   'links pasted and launched in one step',
   await page.getByRole('main').getByText('Live', { exact: true }).first().isVisible(),
@@ -533,39 +527,42 @@ await page.getByText('Ready to launch', { exact: true }).waitFor();
 await axe('project ready to launch');
 await shot('12b-pharmacist-project');
 await page.getByRole('button', { name: 'Launch', exact: true }).click();
-const pharm = page.getByTestId('plan-cell');
-await pharm.first().waitFor();
+const pharm = page.getByTestId('send-cell');
+await pharm.getByTestId('reach').waitFor();
 check(
   'a Pharmacist project selects healthcare professionals by itself',
-  (await pharm.getByText('MHO · Healthcare professional').isVisible()) &&
-    (await pharm.getByText('Target group: Pharmacist').isVisible()),
+  await pharm.getByText('MHO · Healthcare professional').isVisible(),
 );
-await axe('one-press launch');
-await shot('12c-pharmacist-launch');
-await page.getByRole('button', { name: 'Launch now' }).click();
-await page.getByRole('heading', { name: 'Invite people' }).waitFor();
-check('it launches without approvals, mapping or reserving by hand', true);
-const sending = page.getByTestId('sending-plan');
-await sending.getByTestId('plan-need').waitFor();
 check(
-  'after Launch the plan is worked out, with a survey name that hides the health topic',
-  (await page.inputValue('#plan-title')) === 'Share your opinion' && Number(await page.inputValue('#plan-days')) >= 1,
+  'the survey name hides the health topic, and points are never made up',
+  (await page.inputValue('#send-title')) === 'Share your opinion' && (await page.inputValue('#send-points')) === '',
 );
-check('points are never made up', (await page.inputValue('#plan-points')) === '');
-await page.fill('#plan-points', '200');
+const goSend = page.getByRole('button', { name: /^Launch and send/ });
+await pharm.getByRole('button', { name: 'All', exact: true }).click();
+check('it does not send before the points are typed', await goSend.isDisabled());
+await page.fill('#send-points', '200');
+await page.getByText('Soft launch', { exact: true }).click();
+await page.fill('#send-first', '3');
+// So that the result does not depend on the time of day of this run.
+const night = page.getByRole('checkbox', { name: /Send now, even at night/ });
+if (await night.count()) await night.check();
+await axe('launch and send');
+await shot('12c-pharmacist-launch');
+await goSend.click();
+const panel = page.getByTestId('send-panel');
+await panel.getByText(/^Soft launch: 3 of \d+ sent$/).waitFor();
+check('one press launches the project and sends the soft launch', true);
 await page.mouse.move(5, 5);
 await page.locator('[data-sonner-toast]').first().waitFor({ state: 'detached', timeout: 15000 });
-await fitsEverywhere('sending plan');
-await axe('sending plan');
-await shot('12d-sending-plan');
-await sending.getByRole('button', { name: /^Send the first batch to/ }).click();
-// At night in the country the batch waits for the morning, so either way the plan is running.
-await sending.getByText('Members see “Share your opinion”').waitFor();
-check('one press starts the invitations', true);
+await fitsEverywhere('soft launch under way');
+await axe('soft launch under way');
+await shot('12d-soft-launch');
+await panel.getByRole('button', { name: /^Send to the other \d+ now$/ }).click();
+await panel.getByTestId('send-now').waitFor({ state: 'detached' });
+check('a second press sends it to the rest', await panel.getByText('Send to more people').isVisible());
 await page.mouse.move(5, 5);
 await page.locator('[data-sonner-toast]').first().waitFor({ state: 'detached', timeout: 15000 });
-await axe('running sending plan');
-await shot('12e-sending-running');
+await shot('12e-all-sent');
 
 // 7d. Phase 4: execution policy, a batch through MADP (FIXTURE delivery), router, reminders, schedule, kill switch
 const pid = projectUrl.split('/').pop();
@@ -599,22 +596,18 @@ await shot('23-automation');
 await page.goto(`${BASE}/invitations?project=${pid}`);
 await page.waitForURL(projectUrl);
 check('an old invitations link opens the project page', true);
-const more = page.getByText('Earlier batches and other ways to invite');
-await more.click();
-await page.fill('#b-size', '5');
-await page.fill('#b-reason', 'E2E first batch');
-await page.getByRole('button', { name: 'Send', exact: true }).click();
-await page.getByText(/^Sent \d+ invitations/).waitFor();
-await page.getByRole('cell', { name: 'Sent', exact: true }).first().waitFor();
+await page.getByRole('button', { name: 'Send the survey', exact: true }).click();
+await page.getByTestId('reach').first().waitFor();
+await page.getByLabel('How many should get it').first().fill('5');
+check('name and points saved before are filled in', (await page.inputValue('#send-points')) === '150');
+await page.getByRole('button', { name: 'Send to 5 people' }).click();
+await page.getByText('Sent to 5 people').waitFor();
+await page.getByTestId('send-panel').waitFor();
 const invitedPeople = page.getByRole('heading', { name: 'Invited people' });
 await invitedPeople.waitFor();
 check(
   'invited people and reminders are on the project page',
   await page.getByRole('button', { name: /^Remind all/ }).isVisible(),
-);
-check(
-  'a manual batch is sent after its checks',
-  (await page.getByRole('cell', { name: 'Sent', exact: true }).count()) > 0,
 );
 await page.mouse.move(5, 5); // a hovered toast never times out
 await page.locator('[data-sonner-toast]').first().waitFor({ state: 'detached', timeout: 15000 });
@@ -1094,12 +1087,12 @@ await setLook('royal', 'light');
 await page.goto(`${BASE}/help`);
 await page.getByLabel('Search the answers and guides').fill('launch');
 await page.getByText('Does Launch send mails to people?').click();
-check('help finds an answer', await page.getByText('No. Launch chooses the audience').isVisible());
+check('help finds an answer', await page.getByText('Only to as many people as you type').isVisible());
 await page.getByRole('button', { name: 'Clear the search' }).click();
 await axe('help');
 await shot('50-help');
 await page.getByRole('button', { name: /^Launch a project/ }).click();
-check('a guide shows its steps', (await page.getByRole('dialog').getByRole('listitem').count()) === 5);
+check('a guide shows its steps', (await page.getByRole('dialog').getByRole('listitem').count()) === 6);
 await axe('a guide');
 await page.keyboard.press('Escape');
 await fitsEverywhere('help');

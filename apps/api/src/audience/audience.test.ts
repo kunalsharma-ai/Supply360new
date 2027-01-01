@@ -130,16 +130,14 @@ describe('launch checks for audience', () => {
     held: 0,
   } as unknown as CellState;
   const markets = [{ countryCode: 'US', vendorLinkId: 'vl' }];
-  it('fails until every cell is mapped, capped and holding people', () => {
-    let [map, aud] = audienceChecks(markets, [base]);
-    expect(map).toMatchObject({ ok: false, detail: 'Not chosen yet: US', stage: 'launch' });
-    [map, aud] = audienceChecks(markets, [{ ...base, criteria: { panels: ['t2o'] }, inviteCap: 10 } as CellState]);
-    expect(map!.ok).toBe(true);
-    expect(aud).toMatchObject({ ok: false, detail: 'Nobody held for: US' });
-    [, aud] = audienceChecks(markets, [
-      { ...base, criteria: { panels: ['t2o'] }, inviteCap: 10, held: 3 } as CellState,
-    ]);
-    expect(aud!.ok).toBe(true);
+  it('fails until every cell has an audience; nobody has to be held', () => {
+    expect(audienceChecks(markets, [base])[0]).toMatchObject({
+      ok: false,
+      detail: 'Not chosen yet: US',
+      stage: 'launch',
+    });
+    const now = audienceChecks(markets, [{ ...base, criteria: { panels: ['t2o'] } } as CellState]);
+    expect(now).toMatchObject([{ key: 'quota_map', ok: true }]);
   });
   it('says so when no cells were imported for a market', () => {
     expect(audienceChecks(markets, [])[0]).toMatchObject({

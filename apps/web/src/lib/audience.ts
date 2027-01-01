@@ -166,7 +166,7 @@ export function describeConditions(conditions: unknown): string {
 const LEFT_OUT: Record<string, string> = {
   minor_excluded: 'under age',
   no_consent: 'no consent',
-  reserved_elsewhere: 'held for another project',
+  reserved_elsewhere: 'picked for another project',
   same_person: 'same person in another panel',
   opted_out: 'opted out',
   frequency_cap_week: 'already mailed enough this week',
