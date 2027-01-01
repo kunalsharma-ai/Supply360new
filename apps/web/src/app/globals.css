@@ -28,6 +28,7 @@
   --font-sans: var(--font-app), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-code), ui-monospace, monospace;
   --font-display: var(--font-app), ui-sans-serif, system-ui, sans-serif;
+  --font-weight-extrabold: 700;
   --shadow-glow: var(--shadow-sm);
   --shadow-lift: var(--shadow-lg);
   --color-m1: var(--m1);
@@ -73,8 +74,6 @@ h2,
 h3,
 .font-display {
   font-family: var(--font-display);
-  /* The same letters, drawn wide: that is what makes a title a title here. */
-  font-stretch: 116%;
   letter-spacing: -0.025em;
 }
 /* Numbers in headings keep their natural width. */
@@ -456,8 +455,7 @@ main table tbody tr:hover {
   padding-right: 1.15rem;
   border-radius: 0.5rem;
   font-size: 1.22rem;
-  font-weight: 800;
-  font-stretch: 116%;
+  font-weight: 700;
   letter-spacing: -0.03em;
   line-height: 1.1;
   white-space: nowrap;
@@ -527,17 +525,16 @@ main table tbody tr:hover {
 /* ---------- The top of a page ---------- */
 .page-title {
   font-size: clamp(1.75rem, 1.1rem + 2vw, 2.7rem);
-  font-weight: 800;
+  font-weight: 700;
   line-height: 1.04;
-  letter-spacing: -0.04em;
+  letter-spacing: -0.025em;
   text-wrap: balance;
   overflow-wrap: anywhere;
 }
 .page-title[data-big] {
   font-size: clamp(2.3rem, 1.2rem + 3.6vw, 4.6rem);
   line-height: 0.98;
-  font-stretch: 122%;
-  letter-spacing: -0.05em;
+  letter-spacing: -0.03em;
 }
 /* Each word of a title rises from behind its own line. */
 .rise {
@@ -809,7 +806,7 @@ main table tbody tr.row-pop:hover [data-pill] {
   color: #fff;
   background: linear-gradient(100deg, #8b2bea, #3f5bf0 60%, #0b7fb0);
   font-size: 0.7rem;
-  font-weight: 800;
+  font-weight: 700;
   line-height: 1;
   letter-spacing: 0.08em;
 }
@@ -1082,7 +1079,7 @@ label:has(+ :is(input, select, textarea):required)::after {
   border: 1.5px solid currentColor;
   border-radius: 50%;
   font-size: 0.65rem;
-  font-weight: 800;
+  font-weight: 700;
   line-height: 1;
 }
 :is(input[type='checkbox'], input[type='radio']):not(.sr-only) {
