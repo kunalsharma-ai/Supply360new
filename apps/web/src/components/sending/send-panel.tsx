@@ -83,14 +83,23 @@ function Now({ s, projectId }: { s: SendView; projectId: string }) {
   );
 }
 
-/** Batches of a project that sends by itself: what waits for an approval, and what was stopped. */
+/**
+ * Batches of a project that sends by itself: what waits for an approval, and the last one if it was stopped.
+ * A stopped batch never goes again, so older ones, and those a person made before this screen, only confuse.
+ */
 function Automatic({ projectId }: { projectId: string }) {
   const { actions, dialog } = useBatchActions();
   const x = useQuery({
     queryKey: ['execution', 'project', projectId],
     queryFn: () => api<ProjectExecution>(`/projects/${projectId}/execution`),
   });
-  const open = (x.data?.batches ?? []).filter((b) => ['proposed', 'approved', 'blocked'].includes(b.status));
+  const all = x.data?.batches ?? [];
+  const newest = all.reduce<string>((t, b) => (b.createdAt > t ? b.createdAt : t), '');
+  const open = all.filter(
+    (b) =>
+      ['proposed', 'approved'].includes(b.status) ||
+      (b.status === 'blocked' && b.origin === 'system' && b.createdAt === newest),
+  );
   return (
     <div className="space-y-3">
       <p className="text-sm text-muted">
