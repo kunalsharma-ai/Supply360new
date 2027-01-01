@@ -47,5 +47,7 @@ describe('sending plan', () => {
     expect([null, 0, 1, 2, 30].map(suggestedDays)).toEqual([3, 1, 1, 1, 5]);
     expect(daysAt([cell()], 500)).toBe(4);
     expect(daysAt([cell({ completes: 100 })], 500)).toBe(1);
+    // A small confirmed batch never makes a plan longer than the 30 days the form accepts.
+    expect(daysAt([cell()], 10)).toBe(30);
   });
 });

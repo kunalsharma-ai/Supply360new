@@ -144,7 +144,7 @@ function PlanForm({
     auto: useCan('execution.approve'),
   };
   const [way, setWay] = useState<ExecutionMode>(first.way ?? 'manual');
-  const [days, setDays] = useState(first.days);
+  const [days, setDays] = useState(Math.min(30, Math.max(1, first.days)));
   const [title, setTitle] = useState(first.memberTitle);
   const [points, setPoints] = useState(first.memberPoints?.toString() ?? '');
   const [raise, setRaise] = useState(true);
@@ -203,6 +203,7 @@ function PlanForm({
             value={days || ''}
             onChange={(e) => setDays(Number(e.target.value))}
           />
+          {!okDays && <p className="mt-1 text-xs text-danger">1 to 30 days</p>}
         </div>
         <div>
           <Label htmlFor="plan-title">Survey name members see</Label>
