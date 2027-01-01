@@ -29,6 +29,8 @@ export interface PlanInput {
 
 export const DEFAULT_DAYS = 3;
 export const MAX_DAYS = 5;
+/** The longest plan a person may confirm (the contract's `days`, 1 to 30). */
+export const LONGEST_PLAN = 30;
 /** The contract's largest batch. */
 export const MAX_BATCH = 5000;
 
@@ -50,9 +52,12 @@ function needs(cells: PlanInput[]): number[] {
   });
 }
 
-/** Days the plan still takes at a batch size a person already confirmed. */
+/**
+ * Days the plan still takes at a batch size a person already confirmed, at most LONGEST_PLAN: a longer plan filled
+ * the form with a number it refuses, and its Start button stayed off without a word (Kunal, 2027-01-01).
+ */
 export const daysAt = (cells: PlanInput[], batchSize: number) =>
-  Math.max(1, ...needs(cells).map((n) => Math.ceil(n / batchSize)));
+  Math.min(LONGEST_PLAN, Math.max(1, ...needs(cells).map((n) => Math.ceil(n / batchSize))));
 
 export function planCells(cells: PlanInput[], days: number, maxBatch = MAX_BATCH, holdAll = false): SendingPlanCell[] {
   return needs(cells).map((need, i) => {
