@@ -13,7 +13,10 @@ Supply360 only reads from it.
    page. They are the same for every survey: Supply360 finds the project from the respondent.
 4. **SampCode, Settings, Webhooks:** add the webhook address with the four events shown. Paste the secret SampCode
    shows into Supply360. Until then deliveries are refused (401) and only the regular sync brings changes.
-5. Add the vendor to each survey Supply360 should fill, then press **Sync now**.
+5. Add the vendor to each survey Supply360 should fill, then press **Sync now**. Or, since SampCode's
+   Settings > Supply360 (its ADR 0096): choose the vendor there and turn on "Send every survey to Supply360 when it
+   goes live". SampCode then adds the vendor to each survey at go-live and makes the key and webhook of steps 1
+   and 4 on the same page; every survey arrives here the moment it goes live.
 
 ## What arrives
 
@@ -26,7 +29,8 @@ Supply360 only reads from it.
 - **Target:** SampCode's country target. It has no target per vendor, so completes of all vendors count toward it.
 - **Quotas:** for surveys in one country. SampCode counts quotas over the whole survey, so with several countries
   Supply360 uses the country targets only.
-- **Survey length and IR:** SampCode does not have them; they show as a dash.
+- **Language, target group, survey length and IR:** from Supply360's offer on the survey in SampCode (SampCode
+  fills it in when it adds Supply360 at go-live, Settings > Supply360 there). Without an offer they show as a dash.
 
 ## Status
 

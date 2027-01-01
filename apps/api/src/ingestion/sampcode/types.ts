@@ -31,6 +31,22 @@ const ScVendorLink = z.looseObject({
   idParam: z.string().min(1),
   status: z.enum(['ACTIVE', 'HOLD', 'CLOSED']),
   template: z.string(),
+  /**
+   * What SampCode offered this vendor in this country (SampCode ADR 0096, since 2027-01-01): target group,
+   * language, length of interview in minutes, incidence rate in percent, CPI and completes. Older SampCode sends none.
+   */
+  offer: z
+    .looseObject({
+      language: z.string().nullable().optional(),
+      targetGroup: z.string().nullable().optional(),
+      loi: z.number().nullable().optional(),
+      ir: z.number().nullable().optional(),
+      cpi: z.number().nullable().optional(),
+      completes: z.number().nullable().optional(),
+    })
+    .nullable()
+    .optional()
+    .catch(null),
 });
 /** `GET /api/surveys/:id/links`: every vendor's live link, and per country the same link with `cc=`. */
 export const ScLinks = z.looseObject({
@@ -159,9 +175,15 @@ export function toProject(
         // Every vendor of a country works towards the same target there; SampCode has no target per vendor.
         const target = c.target ?? (only ? (s.target ?? 0) : 0);
         const link = links.countries.list.find((x) => x.code === c.code)?.live.find((l) => same(l.code, vendorCode));
+        const offer = link?.offer ?? null;
         return {
           countryCode: c.code,
           status,
+          // Supply360's offer in SampCode: the brief's language, target group, survey length and IR.
+          language: offer?.language ?? null,
+          targetGroup: offer?.targetGroup ?? null,
+          loiMinutes: offer?.loi != null ? Math.round(offer.loi) : null,
+          irPercent: offer?.ir ?? null,
           targetCompletes: target,
           completes: c.completes,
           vendorLinks: link

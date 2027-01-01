@@ -65,6 +65,17 @@ describe('a survey as a project', () => {
     // The survey's own total is not a country's target when there are several countries.
     expect(germany).toMatchObject({ targetCompletes: 0, vendorLinks: [] });
   });
+  it("takes language, target group, LOI and IR from Supply360's offer in SampCode", () => {
+    const offer = { language: 'hi', targetGroup: 'Car owners', loi: 12, ir: 35.5, cpi: 1.5, completes: 300 };
+    const withOffer: ScLinks = {
+      ...links,
+      countries: { list: [{ code: 'IN', live: [{ ...link('s360', S360), offer }] }, links.countries.list[1]!] },
+    };
+    const [india, germany] = toProject(survey, withOffer, countries, 'S360').project.markets;
+    expect(india).toMatchObject({ language: 'hi', targetGroup: 'Car owners', loiMinutes: 12, irPercent: 35.5 });
+    // No offer (older SampCode, or not our country): a dash, as before.
+    expect(germany).toMatchObject({ loiMinutes: null, irPercent: null });
+  });
   it('uses the survey target for its only country', () => {
     const one = { list: [{ code: 'IN', target: null, completes: 1 }] };
     expect(toProject(survey, links, one, 'S360').project.markets[0]!.targetCompletes).toBe(500);
