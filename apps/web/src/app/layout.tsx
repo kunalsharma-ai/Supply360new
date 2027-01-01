@@ -7,16 +7,13 @@ import { Providers } from '@/components/providers';
 import { DEFAULT_LOOK, LOOK_COOKIE, lookVars, MODE_COOKIE, parseLook, type Mode } from '@/lib/look';
 import './globals.css';
 
-/** One family for everything: normal width for reading, wide for titles. */
+/** One family for everything; titles are bold. */
 const app = localFont({
-  src: '../fonts/anek-latin-wdth-normal.woff2',
+  src: '../fonts/jost-latin-wght-normal.woff2',
   variable: '--font-app',
-  weight: '100 800',
-  declarations: [
-    { prop: 'font-stretch', value: '75% 125%' },
-    // Its letters are drawn a little small.
-    { prop: 'size-adjust', value: '104%' },
-  ],
+  weight: '100 900',
+  // Its letters are drawn a little small.
+  declarations: [{ prop: 'size-adjust', value: '104%' }],
   adjustFontFallback: 'Arial',
 });
 /** For codes and keys, where 0 and O must not look the same. */

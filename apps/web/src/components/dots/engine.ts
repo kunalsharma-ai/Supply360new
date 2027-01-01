@@ -117,11 +117,6 @@ function points(s: Shape, W: number, H: number, want: number, font: string): Poi
   return board(W, H, want * 0.8, (c) => {
     let f = H * 0.95;
     const set = () => (c.font = `900 ${f}px ${font}`);
-    try {
-      c.fontStretch = 'expanded';
-    } catch {
-      /* an older browser keeps the normal width */
-    }
     set();
     f *= Math.min(1, (W * 0.94) / c.measureText(s.text).width);
     set();
