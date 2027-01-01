@@ -195,7 +195,7 @@ export const TOPICS: Topic[] = [
       {
         id: 'how-many',
         q: 'Why can fewer people get the survey than the panels have?',
-        a: 'MADP leaves out people who have not accepted the terms of the panel, asked not to get mails, have no working e-mail address, got enough mails lately, or are picked for another survey. The Launch window shows each reason with its number. Nobody gets the same survey twice.',
+        a: 'MADP leaves out people who have not accepted the terms of the panel, asked not to get mails, have no working e-mail address, or got enough mails lately. Somebody who got another survey can get this one too. The Launch window shows each reason with its number. Nobody gets the same survey twice.',
       },
       {
         id: 'quiet',
