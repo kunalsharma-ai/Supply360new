@@ -1,4 +1,3 @@
-import { GeistMono } from 'geist/font/mono';
 import type { Metadata } from 'next';
 import localFont from 'next/font/local';
 import { cookies } from 'next/headers';
@@ -9,12 +8,23 @@ import { DEFAULT_LOOK, LOOK_COOKIE, lookVars, MODE_COOKIE, parseLook, type Mode 
 import './globals.css';
 
 /** One family for everything: normal width for reading, wide for titles. */
-const archivo = localFont({
-  src: '../fonts/archivo-latin-wdth-normal.woff2',
-  variable: '--font-archivo',
-  weight: '100 900',
-  declarations: [{ prop: 'font-stretch', value: '62% 125%' }],
+const app = localFont({
+  src: '../fonts/anek-latin-wdth-normal.woff2',
+  variable: '--font-app',
+  weight: '100 800',
+  declarations: [
+    { prop: 'font-stretch', value: '75% 125%' },
+    // Its letters are drawn a little small.
+    { prop: 'size-adjust', value: '104%' },
+  ],
   adjustFontFallback: 'Arial',
+});
+/** For codes and keys, where 0 and O must not look the same. */
+const code = localFont({
+  src: '../fonts/red-hat-mono-latin-wght-normal.woff2',
+  variable: '--font-code',
+  weight: '300 700',
+  preload: false,
 });
 
 export const metadata: Metadata = {
@@ -39,7 +49,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
       data-cards={look.cards}
       data-background={look.background}
       style={lookVars(look, mode) as CSSProperties}
-      className={`${archivo.variable} ${GeistMono.variable}`}
+      className={`${app.variable} ${code.variable}`}
       suppressHydrationWarning
     >
       <body className="font-sans">
