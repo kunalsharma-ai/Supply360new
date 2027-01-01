@@ -528,7 +528,7 @@ function PanelStrip(p: { panels: ({ panel: string } & Counts)[]; active: string;
             {k ? (
               <PanelLogo panel={k} size={24} />
             ) : (
-              <span className="grid size-6 place-items-center rounded-full bg-accent text-xs font-bold text-white">
+              <span className="grid size-6 place-items-center rounded-full bg-accent text-xs font-bold text-accent-contrast">
                 ALL
               </span>
             )}
