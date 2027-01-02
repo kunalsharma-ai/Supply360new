@@ -12,11 +12,11 @@ import { ModuleIcon } from './icons';
 /** The seven words of the menu: on the panel, as icons when the panel is small, and across a whole phone. */
 export function MenuList({ small, big, onGo }: { small?: boolean; big?: boolean; onGo?: () => void }) {
   const path = usePathname();
-  const { permissions } = useSession();
+  const me = useSession();
   const active = moduleForPath(path);
   return (
     <ul className={cn('words', small && 'space-y-1')}>
-      {MENU.filter((m) => mayOpen(m, permissions)).map((m) => {
+      {MENU.filter((m) => mayOpen(m, me)).map((m) => {
         const on = active?.key === m.key || active?.under === m.key;
         const link = {
           href: m.href,

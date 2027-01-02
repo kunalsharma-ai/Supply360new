@@ -8,6 +8,16 @@ const Env = z.object({
   DATABASE_URL: z.string().url(),
   /** Owner role: migrations and tenant provisioning scripts only, never request handling. */
   DATABASE_ADMIN_URL: z.string().url().optional(),
+  /**
+   * Login role that is a member of s360_console. Setting it switches the Console on (docs/console.md); without it none of
+   * its routes exist.
+   */
+  CONSOLE_DATABASE_URL: z.union([z.literal('').transform(() => undefined), z.string().url()]).optional(),
+  /**
+   * Who may read through the Master Samp Console: `<key id>=<public key>`, comma-separated. Needs the Console. Unset turns
+   * that connection off.
+   */
+  MASTER_CONSOLE_KEYS: z.string().optional(),
   SESSION_SECRET: z.string().min(32, 'SESSION_SECRET must be at least 32 characters'),
   /** 32-byte key, base64, for sealing TOTP secrets. */
   FIELD_ENCRYPTION_KEY: z
@@ -61,7 +71,8 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
   }
   if (parsed.data.NODE_ENV === 'production') {
     const problems = productionProblems(parsed.data);
-    if (problems.length) throw new Error(`Refusing to start in production:\n${problems.map((p) => `  - ${p}`).join('\n')}`);
+    if (problems.length)
+      throw new Error(`Refusing to start in production:\n${problems.map((p) => `  - ${p}`).join('\n')}`);
   }
   return parsed.data;
 }
@@ -73,15 +84,34 @@ export function productionProblems(e: Env): string[] {
   if (!e.COOKIE_SECURE) out.push('COOKIE_SECURE must be true');
   if (!https(e.WEB_ORIGIN)) out.push('WEB_ORIGIN must be https');
   if (e.PUBLIC_BASE_URL && !https(e.PUBLIC_BASE_URL)) out.push('PUBLIC_BASE_URL must be https');
-  for (const k of ['SESSION_SECRET', 'FIELD_ENCRYPTION_KEY', 'DATABASE_URL', 'PARTICIPATION_TOKEN_SECRET', 'METRICS_TOKEN'] as const)
+  for (const k of [
+    'SESSION_SECRET',
+    'FIELD_ENCRYPTION_KEY',
+    'DATABASE_URL',
+    'PARTICIPATION_TOKEN_SECRET',
+    'METRICS_TOKEN',
+  ] as const)
     if (String(e[k] ?? '').includes('CHANGE-ME')) out.push(`${k} still holds the example value`);
   const dbUser = decodeURIComponent(new URL(e.DATABASE_URL).username);
   // The owner role bypasses row-level security; requests must run as the s360_app member role.
-  if (dbUser === 'postgres' || (e.DATABASE_ADMIN_URL && dbUser === decodeURIComponent(new URL(e.DATABASE_ADMIN_URL).username)))
+  if (
+    dbUser === 'postgres' ||
+    (e.DATABASE_ADMIN_URL && dbUser === decodeURIComponent(new URL(e.DATABASE_ADMIN_URL).username))
+  )
     out.push('DATABASE_URL must use the API login role, not the owner role');
+  if (e.CONSOLE_DATABASE_URL) {
+    const consoleUser = decodeURIComponent(new URL(e.CONSOLE_DATABASE_URL).username);
+    const others = [e.DATABASE_URL, e.DATABASE_ADMIN_URL].flatMap((u) =>
+      u ? [decodeURIComponent(new URL(u).username)] : [],
+    );
+    if (consoleUser === 'postgres' || others.includes(consoleUser))
+      out.push('CONSOLE_DATABASE_URL must use its own login role, not the owner role or the API role');
+    if (e.CONSOLE_DATABASE_URL.includes('CHANGE-ME')) out.push('CONSOLE_DATABASE_URL still holds the example value');
+  }
   // Without it, participation links are signed with SESSION_SECRET and rotating that would break every sent link.
   if (!e.PARTICIPATION_TOKEN_SECRET) out.push('PARTICIPATION_TOKEN_SECRET must be set, separate from SESSION_SECRET');
-  if (e.FIELD_ENCRYPTION_KEY_PREVIOUS === e.FIELD_ENCRYPTION_KEY) out.push('FIELD_ENCRYPTION_KEY_PREVIOUS must differ from FIELD_ENCRYPTION_KEY');
+  if (e.FIELD_ENCRYPTION_KEY_PREVIOUS === e.FIELD_ENCRYPTION_KEY)
+    out.push('FIELD_ENCRYPTION_KEY_PREVIOUS must differ from FIELD_ENCRYPTION_KEY');
   if (e.LOGIN_RATE_LIMIT > 30) out.push('LOGIN_RATE_LIMIT above 30 a minute is a load-test setting');
   return out;
 }

@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useState, type FormEvent } from 'react';
 import { AuthFrame } from '@/components/auth/auth-frame';
 import { Field, Notice } from '@/components/auth/fields';
+import { useWays } from '@/components/auth/oidc';
 import { Button } from '@/components/ui/button';
 import { Title } from '@/components/ui/title';
 import { api, ApiError } from '@/lib/api';
@@ -16,7 +17,9 @@ export default function ForgotPage() {
   const [shakes, setShakes] = useState(0);
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(false);
-  const badTenant = /^[a-z0-9-]{2,40}$/i.test(tenant.trim()) ? null : 'Enter your workspace';
+  const ways = useWays();
+  const asksWorkspace = ways.isError || ways.data?.emailOnly === false;
+  const badTenant = !asksWorkspace || /^[a-z0-9-]{2,40}$/i.test(tenant.trim()) ? null : 'Enter your workspace';
   const badEmail = /^\S+@\S+\.\S+$/.test(email.trim()) ? null : 'Enter your full e-mail address';
 
   async function submit(e: FormEvent) {
@@ -26,7 +29,7 @@ export default function ForgotPage() {
     setBusy(true);
     setError(null);
     try {
-      await api('/auth/forgot', { method: 'POST', body: { tenant, email } });
+      await api('/auth/forgot', { method: 'POST', body: asksWorkspace ? { tenant, email } : { email } });
       setSent(true);
     } catch (err) {
       setError(
@@ -68,15 +71,17 @@ export default function ForgotPage() {
             <p className="mt-1.5 text-base text-muted">Say who you are and choose a new one through a link.</p>
           </div>
           {error && <Notice tone="bad">{error}</Notice>}
-          <Field
-            id="tenant"
-            label="Workspace"
-            autoComplete="organization"
-            placeholder="your-workspace"
-            value={tenant}
-            onChange={(e) => setTenant(e.target.value)}
-            error={tried ? badTenant : null}
-          />
+          {asksWorkspace && (
+            <Field
+              id="tenant"
+              label="Workspace"
+              autoComplete="organization"
+              placeholder="your-workspace"
+              value={tenant}
+              onChange={(e) => setTenant(e.target.value)}
+              error={tried ? badTenant : null}
+            />
+          )}
           <Field
             id="email"
             label="Work e-mail"
@@ -86,7 +91,7 @@ export default function ForgotPage() {
             onChange={(e) => setEmail(e.target.value)}
             error={tried ? badEmail : null}
           />
-          <Button type="submit" variant="primary" size="lg" className="w-full" disabled={busy}>
+          <Button type="submit" variant="primary" size="lg" className="w-full" disabled={busy || ways.isLoading}>
             {busy ? <Loader2 className="animate-spin" /> : <Send />} Send me a link
           </Button>
           <p className="text-center text-sm">

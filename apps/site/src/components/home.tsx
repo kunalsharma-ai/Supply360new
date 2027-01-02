@@ -1,6 +1,7 @@
 import type { Hue, Shot as ShotName } from '@/content/types';
 import { FEATURES } from '@/content/features';
 import { SOLUTIONS } from '@/content/solutions';
+import { Plans } from './plans';
 import { FAQ, STEPS } from '@/content/words';
 import { APP_URL, getPage } from '@/lib/site';
 import { sitePage } from '@s360/contracts';
@@ -345,6 +346,8 @@ export async function Home() {
         </div>
       </Section>
 
+      <Plans />
+
       <Section>
         <h2>Three ways in</h2>
         <Doors />
@@ -379,7 +382,7 @@ export const Doors = () => (
     <li className="hue-royal">
       <Icon name="lock" size={34} />
       <h3>I have an account</h3>
-      <p>Sign in with your workspace, your password and the code from your phone.</p>
+      <p>Sign in with your e-mail, your password and the code from your phone.</p>
       <Button href={`${APP_URL}/login`} kind="white">
         Log in
       </Button>

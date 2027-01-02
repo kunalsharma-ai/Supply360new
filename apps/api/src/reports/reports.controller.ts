@@ -2,13 +2,14 @@ import { Body, Controller, Get, HttpCode, Inject, Param, ParseUUIDPipe, Post, Re
 import { ReportRequest } from '@s360/contracts';
 import type { Response } from 'express';
 import type { RequestContext } from '../common/context.js';
-import { Ctx, RequirePermissions } from '../common/decorators.js';
+import { Ctx, RequirePermissions, NeedsFeature } from '../common/decorators.js';
 import { problem } from '../common/problem.js';
 import { ZodPipe } from '../common/zod.pipe.js';
 import { ENV, type Env } from '../config.js';
 import { ReportsService } from './reports.service.js';
 
 @Controller('reports')
+@NeedsFeature('reports')
 export class ReportsController {
   constructor(
     private readonly svc: ReportsService,

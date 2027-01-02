@@ -5,7 +5,7 @@ import { asc, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { actorOf, AuditService } from '../audit/audit.service.js';
 import type { RequestContext } from '../common/context.js';
-import { Ctx, RequirePermissions } from '../common/decorators.js';
+import { Ctx, RequirePermissions, NeedsFeature } from '../common/decorators.js';
 import { problem } from '../common/problem.js';
 import { ZodPipe } from '../common/zod.pipe.js';
 import { ENV, type Env } from '../config.js';
@@ -190,6 +190,7 @@ export class SampIntelService {
 }
 
 @Controller()
+@NeedsFeature('sampintel')
 export class SampIntelController {
   constructor(private readonly svc: SampIntelService) {}
 

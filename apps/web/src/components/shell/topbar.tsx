@@ -6,6 +6,7 @@ import {
   Bot,
   ChevronRight,
   CircleHelp,
+  CircleUserRound,
   Download,
   LifeBuoy,
   LogOut,
@@ -148,12 +149,12 @@ function Trail() {
 
 /** The few things people start most often, from any page. Only what this person may do is listed. */
 function Quick({ onCopilot }: { onCopilot?: () => void }) {
-  const { permissions } = useSession();
+  const me = useSession();
   const addPeople = useCan('users.manage');
   const may = (key: string) =>
     mayOpen(
       MODULES.find((m) => m.key === key)!,
-      permissions,
+      me,
     );
   const items = [
     may('audience-finder') && { href: '/audience/finder', icon: UserRoundSearch, label: 'Count people' },
@@ -283,6 +284,11 @@ function Account({ onLook, onHow, onSignOut }: { onLook: () => void; onHow: () =
             </p>
           </div>
           <div className="mt-1.5">
+            <DropdownMenu.Item className={row} asChild>
+              <Link href="/account">
+                <CircleUserRound /> Your account
+              </Link>
+            </DropdownMenu.Item>
             <DropdownMenu.Item className={row} onSelect={onLook}>
               <Palette /> Colours and style
             </DropdownMenu.Item>

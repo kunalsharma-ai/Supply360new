@@ -36,7 +36,7 @@ describe('database', () => {
       from pg_class k
       join pg_namespace n on n.oid = k.relnamespace and n.nspname = 'public'
       join pg_attribute a on a.attrelid = k.oid and a.attname = 'tenant_id' and not a.attisdropped
-      left join pg_policies p on p.schemaname = 'public' and p.tablename = k.relname
+      left join pg_policies p on p.schemaname = 'public' and p.tablename = k.relname and p.policyname = 'tenant_isolation'
       where k.relkind = 'r'`);
     expect(rows.length).toBeGreaterThan(45);
     for (const r of rows)
@@ -46,5 +46,37 @@ describe('database', () => {
         qual: expect.stringMatching(/^\(tenant_id = \( ?SELECT app_tenant_id\(\)/),
         chk: expect.stringMatching(/^\(tenant_id = \( ?SELECT app_tenant_id\(\)/),
       });
+  });
+
+  it('only the Console reaches past a tenant, and it has no way to projects, audiences or secrets', async () => {
+    const { rows } = await c.query(`
+      select tablename as t, policyname as name, permissive, roles::text from pg_policies
+      where schemaname = 'public' and policyname <> 'tenant_isolation' and roles::text <> '{s360_console}' order by 2`);
+    expect(rows).toEqual([
+      { t: 'console_settings', name: 'app_reads', permissive: 'PERMISSIVE', roles: '{s360_app}' },
+      { t: 'platform_ticket_messages', name: 'no_team_notes', permissive: 'RESTRICTIVE', roles: '{s360_app}' },
+    ]);
+    const con = new pg.Client({ connectionString: h.consoleUrl });
+    await con.connect();
+    for (const q of [
+      'select 1 from projects',
+      'select password_hash from users',
+      'select totp_secret from users',
+      'select token_hash from password_resets',
+      'select 1 from audit_logs',
+      'select 1 from alert_settings',
+      'delete from tenants',
+      'update users set roles = roles',
+      'update console_audit set action = action',
+      'delete from console_audit',
+    ])
+      await expect(con.query(q), q).rejects.toThrow(/permission denied/);
+    await con.end();
+    const app = new pg.Client({ connectionString: h.appUrl });
+    await app.connect();
+    for (const t of ['console_admins', 'console_sessions', 'console_audit', 'console_mails', 'master_commands'])
+      await expect(app.query(`select 1 from ${t}`), t).rejects.toThrow(/permission denied/);
+    await expect(app.query('update subscriptions set user_limit = null')).rejects.toThrow(/permission denied/);
+    await app.end();
   });
 });

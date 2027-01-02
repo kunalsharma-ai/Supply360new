@@ -63,6 +63,21 @@ import { SiteController } from './site/site.controller.js';
 import { SupportController } from './support/support.controller.js';
 import { SendService } from './sending/send.service.js';
 import { SendingService } from './sending/sending.service.js';
+import { ConsoleAdminService } from './console/console.admin.js';
+import { ConsoleAuth } from './console/console.auth.js';
+import { ConsoleAuthController, ConsoleController } from './console/console.controller.js';
+import { ConsoleMail } from './console/console.mail.js';
+import { ConsoleCatalogue } from './console/console.catalogue.js';
+import { ConsolePrices, PricesController } from './console/console.prices.js';
+import { ConsoleTrial } from './console/console.trial.js';
+import { ConsoleTickets, TeamSupportController } from './console/console.tickets.js';
+import { ConsoleWorkspaces } from './console/console.workspaces.js';
+import { OidcController, OidcLinkController, OidcLogoutController } from './oidc/oidc.controller.js';
+import { OidcIdentities } from './oidc/oidc.identities.js';
+import { OidcConnection } from './oidc/oidc.settings.js';
+import { OidcSignIn } from './oidc/oidc.signin.js';
+import { MasterController } from './master/master.controller.js';
+import { MasterService } from './master/master.service.js';
 import { GreetingsController } from './greetings/greetings.controller.js';
 
 @Module({})
@@ -105,6 +120,18 @@ export class AppModule {
         RecontactService,
         DeliveryEventsService,
         AutopilotService,
+        ConsoleAuth,
+        OidcConnection,
+        OidcSignIn,
+        OidcIdentities,
+        ConsoleMail,
+        ConsoleTrial,
+        ConsolePrices,
+        ConsoleCatalogue,
+        ConsoleWorkspaces,
+        ConsoleTickets,
+        ConsoleAdminService,
+        MasterService,
         { provide: APP_GUARD, useClass: ThrottlerGuard },
         { provide: APP_GUARD, useClass: SessionGuard },
         { provide: APP_FILTER, useClass: ProblemFilter },
@@ -123,6 +150,7 @@ export class AppModule {
         SendingController,
         AccountsController,
         SupportController,
+        PricesController,
         SiteController,
         GreetingsController,
         AlertsController,
@@ -147,6 +175,13 @@ export class AppModule {
         S2sController,
         DeliveryEventsController,
         AutopilotController,
+        OidcLinkController,
+        OidcLogoutController,
+        OidcController,
+        ConsoleAuthController,
+        ConsoleController,
+        TeamSupportController,
+        MasterController,
       ],
     };
   }

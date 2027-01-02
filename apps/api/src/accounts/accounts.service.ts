@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import {
   canGrant,
@@ -23,35 +23,24 @@ import {
   type Db,
   type Tx,
 } from '@s360/db';
-import { and, count, desc, eq, gt, isNull } from 'drizzle-orm';
+import { and, count, desc, eq, gt, isNull, sql } from 'drizzle-orm';
 import { AlertsService } from '../alerts/alerts.service.js';
-import { mailFrame } from '../alerts/mail-frame.js';
 import type { Mail } from '../alerts/transport.js';
+import { ConsoleMail } from '../console/console.mail.js';
 import { actorOf, AuditService } from '../audit/audit.service.js';
 import { AuthService } from '../auth/auth.service.js';
 import type { RequestContext } from '../common/context.js';
 import { problem } from '../common/problem.js';
 import { ENV, type Env } from '../config.js';
-import { DB } from '../db/db.module.js';
+import { CONSOLE_DB, DB } from '../db/db.module.js';
+import { roomForOneMore } from '../users/user-limit.js';
+import { accountMail, newToken, sha, tenantOf } from './links.js';
 
 /** Open requests one workspace keeps, so the public page cannot fill the database. */
 const MAX_PENDING = 200;
 const MAX_LINKS_PER_HOUR = 3;
 const MAIL_LINK_MINUTES = 30;
 const ADMIN_LINK_MINUTES = 60;
-
-const sha = (s: string) => createHash('sha256').update(s).digest('hex');
-const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-
-/** A token that also says which workspace it belongs to, because row-level security needs to know before looking. */
-const newToken = (tenantId: string) => {
-  const token = `${Buffer.from(tenantId.replaceAll('-', ''), 'hex').toString('base64url')}.${randomBytes(32).toString('base64url')}`;
-  return { token, hash: sha(token) };
-};
-const tenantOf = (token: string) => {
-  const hex = Buffer.from(token.split('.')[0] ?? '', 'base64url').toString('hex');
-  return hex.length === 32 ? hex.replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, '$1-$2-$3-$4-$5') : null;
-};
 
 /** Everybody in the workspace whose roles include a permission gets a personal notification. */
 export async function notifyHolders(
@@ -82,6 +71,8 @@ export class AccountsService {
     @Inject(ENV) env: Env,
     private readonly audit: AuditService,
     private readonly alerts: AlertsService,
+    @Inject(CONSOLE_DB) private readonly consoleDb: Db | null,
+    private readonly platformMail: ConsoleMail,
   ) {
     this.baseUrl = env.WEB_ORIGIN.replace(/\/+$/, '');
   }
@@ -92,17 +83,7 @@ export class AccountsService {
   }
 
   private mail(subject: string, text: string, link?: { href: string; label: string }): Mail {
-    return {
-      subject: `[Samp360 DIY] ${subject}`,
-      text: `${text}${link ? `\n\n${link.label}: ${link.href}` : ''}`,
-      html: mailFrame(
-        this.baseUrl,
-        `<p>${esc(text)}</p>` +
-          (link
-            ? `<p><a href="${esc(link.href)}" style="background:#1d4ed8;color:#fff;padding:10px 18px;border-radius:10px;text-decoration:none">${esc(link.label)}</a></p>`
-            : ''),
-      ),
-    };
+    return accountMail(this.baseUrl, subject, text, link);
   }
 
   private async tenantBySlug(slug: string) {
@@ -115,9 +96,27 @@ export class AccountsService {
   async signup(b: SignupRequest, correlationId: string): Promise<void> {
     // Hashed first in every case, so the time taken says nothing either.
     const passwordHash = await AuthService.hashPassword(b.password);
+    await this.request(b, correlationId, { passwordHash });
+  }
+
+  /** The same request from somebody the OIDC server has confirmed: no password, and the address is known to be theirs. */
+  askWithIdentity(
+    b: Omit<SignupRequest, 'email' | 'password'>,
+    who: { issuer: string; sub: string; email: string },
+    correlationId: string,
+  ): Promise<boolean> {
+    return this.request({ ...b, email: who.email }, correlationId, { who });
+  }
+
+  /** True when there is a new request. Only the log and the Console may know that, never the person who asks. */
+  private async request(
+    b: Omit<SignupRequest, 'password'>,
+    correlationId: string,
+    by: { passwordHash: string; who?: undefined } | { who: { issuer: string; sub: string }; passwordHash?: undefined },
+  ): Promise<boolean> {
     const tenant = await this.tenantBySlug(b.tenant);
-    if (!tenant) return;
-    const canMail = await this.alerts.canMail(tenant.id);
+    if (!tenant) return false;
+    const canMail = !by.who && (await this.alerts.canMail(tenant.id));
     const { token, hash } = newToken(tenant.id);
     const created = await withTenant(this.db, tenant.id, async (tx) => {
       const actor = { tenantId: tenant.id, userId: null, email: b.email, correlationId };
@@ -150,8 +149,9 @@ export class AccountsService {
           designation: b.designation ?? null,
           country: b.country ?? null,
           note: b.note ?? null,
-          passwordHash,
+          passwordHash: by.passwordHash ?? null,
           verifyHash: canMail ? hash : null,
+          ...(by.who ? { emailVerifiedAt: new Date(), oidcIssuer: by.who.issuer, oidcSub: by.who.sub } : {}),
         })
         .onConflictDoNothing()
         .returning({ id: accessRequests.id });
@@ -180,6 +180,7 @@ export class AccountsService {
           ),
         ),
       );
+    return created;
   }
 
   async verify(token: string): Promise<void> {
@@ -227,15 +228,18 @@ export class AccountsService {
       const bad = d.roles.filter((r) => !canGrant(ctx.permissions, r));
       if (bad.length) throw problem.forbidden('role_not_grantable', `You cannot grant ${bad.join(', ')}`);
     }
-    const email = await withTenant(this.db, ctx.tenantId, async (tx) => {
+    // For an account without a password. "Forgot password" can set one later.
+    const unusable = await AuthService.hashPassword(randomBytes(32).toString('base64url'));
+    const { email, viaOidc } = await withTenant(this.db, ctx.tenantId, async (tx) => {
       const [r] = await tx.select().from(accessRequests).where(eq(accessRequests.id, id)).for('update').limit(1);
       if (!r) throw problem.notFound('Request not found');
-      if (r.status !== 'pending' || !r.passwordHash)
+      if (r.status !== 'pending' || !(r.passwordHash || r.oidcSub))
         throw problem.conflict('already_decided', 'Someone has already decided this request');
       let userId: string | null = null;
       if (d.decision === 'approve') {
         const [taken] = await tx.select({ id: users.id }).from(users).where(eq(users.email, r.email)).limit(1);
         if (taken) throw problem.conflict('email_taken', 'Someone in this workspace already uses that e-mail');
+        await roomForOneMore(tx, ctx.tenantId);
         const [u] = await tx
           .insert(users)
           .values({
@@ -243,10 +247,17 @@ export class AccountsService {
             email: r.email,
             name: r.name,
             roles: d.roles,
-            passwordHash: r.passwordHash,
+            passwordHash: r.passwordHash ?? unusable,
+            ownPassword: r.passwordHash !== null,
+            emailConfirmedAt: r.emailVerifiedAt,
           })
           .returning({ id: users.id });
         userId = u!.id;
+        if (r.oidcIssuer && r.oidcSub)
+          // Written out, because the app's role may fill in only these columns.
+          await tx.execute(
+            sql`insert into user_identities (tenant_id, user_id, issuer, sub) values (${ctx.tenantId}, ${userId}, ${r.oidcIssuer}, ${r.oidcSub}) on conflict do nothing`,
+          );
       }
       await tx
         .update(accessRequests)
@@ -269,7 +280,7 @@ export class AccountsService {
           ...(d.decision === 'approve' ? { roles: d.roles, emailVerified: !!r.emailVerifiedAt } : {}),
         },
       });
-      return r.email;
+      return { email: r.email, viaOidc: !r.passwordHash };
     });
     if (await this.alerts.canMail(ctx.tenantId))
       this.later(
@@ -279,7 +290,7 @@ export class AccountsService {
           d.decision === 'approve'
             ? this.mail(
                 'Your account is ready',
-                `An admin approved your account in the workspace ${ctx.tenantSlug}. Sign in with the password you chose.`,
+                `An admin approved your account in the workspace ${ctx.tenantSlug}. ${viaOidc ? 'Sign in the same way as when you asked for it.' : 'Sign in with the password you chose.'}`,
                 { href: `${this.baseUrl}/login`, label: 'Sign in' },
               )
             : this.mail(
@@ -302,20 +313,44 @@ export class AccountsService {
   }
 
   async forgot(b: ForgotPassword, correlationId: string): Promise<void> {
-    const tenant = await this.tenantBySlug(b.tenant);
-    if (!tenant) return;
-    // Everything else happens after the answer, so its time does not tell whether the account exists.
-    this.later(this.forgotWork(tenant.id, b.email, correlationId));
+    // Everything happens after the answer, so its time does not tell whether the account exists.
+    this.later(
+      this.workspacesFor(b).then(async (ids) => {
+        for (const id of ids) await this.forgotWork(id, b.email, correlationId);
+      }),
+    );
+  }
+
+  /** Without the workspace, every one that has an account with this address. */
+  private async workspacesFor(b: ForgotPassword): Promise<string[]> {
+    if (b.tenant) {
+      const t = await this.tenantBySlug(b.tenant);
+      return t ? [t.id] : [];
+    }
+    if (!this.consoleDb) return [];
+    const rows = await this.consoleDb
+      .select({ id: tenants.id })
+      .from(users)
+      .innerJoin(tenants, eq(tenants.id, users.tenantId))
+      .where(and(eq(users.email, b.email), eq(users.status, 'active'), eq(tenants.status, 'active')))
+      .limit(20);
+    return rows.map((r) => r.id);
   }
 
   private async forgotWork(tenantId: string, email: string, correlationId: string) {
     const canMail = await this.alerts.canMail(tenantId);
+    const platform = !canMail && this.consoleDb !== null && (await this.platformMail.ready());
     const url = await withTenant(this.db, tenantId, async (tx) => {
       const [u] = await tx.select().from(users).where(eq(users.email, email)).for('update').limit(1);
       if (!u || u.status !== 'active') return null;
       const hourAgo = new Date(Date.now() - 3_600_000);
       const actor = { tenantId, userId: u.id, email: u.email, correlationId };
-      if (canMail) {
+      // Nobody else in the workspace could make the link, so it goes through the mail server of the platform.
+      const alone = async () => {
+        const all = await tx.select({ id: users.id, roles: users.roles }).from(users).where(eq(users.status, 'active'));
+        return !all.some((x) => x.id !== u.id && permissionsFor(x.roles as Role[]).includes('users.manage'));
+      };
+      if (canMail || (platform && (await alone()))) {
         const recent = await tx
           .select({ id: passwordResets.id })
           .from(passwordResets)
@@ -363,19 +398,12 @@ export class AccountsService {
       });
       return null;
     });
-    if (url)
-      await this.alerts.mailTo(
-        tenantId,
-        email,
-        this.mail(
-          'Choose a new password',
-          `Someone asked for a new Samp360 DIY password for this address. The link works once, for ${MAIL_LINK_MINUTES} minutes. If it was not you, ignore this mail: nothing has changed.`,
-          {
-            href: url,
-            label: 'Choose a new password',
-          },
-        ),
-      );
+    if (!url) return;
+    const subject = 'Choose a new password';
+    const text = `Someone asked for a new Samp360 DIY password for this address. The link works once, for ${MAIL_LINK_MINUTES} minutes. If it was not you, ignore this mail: nothing has changed.`;
+    const link = { href: url, label: subject };
+    if (canMail) await this.alerts.mailTo(tenantId, email, this.mail(subject, text, link));
+    else await this.platformMail.sendLink(email, subject, text, link);
   }
 
   /** An admin makes the link and hands it over. The person's authenticator app still protects the account. */
@@ -416,7 +444,7 @@ export class AccountsService {
         if (!r) return false;
         const [u] = await tx
           .update(users)
-          .set({ passwordHash, failedSignIns: 0, lockedUntil: null })
+          .set({ passwordHash, ownPassword: true, failedSignIns: 0, lockedUntil: null })
           .where(and(eq(users.id, r.userId), eq(users.status, 'active')))
           .returning({ id: users.id, email: users.email });
         if (!u) return false;

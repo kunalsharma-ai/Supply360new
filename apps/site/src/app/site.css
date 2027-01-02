@@ -1217,6 +1217,52 @@ h2 + .doors:not(.sr + .doors) {
   margin-top: auto;
 }
 
+/* Plans, only while the team sells them */
+.plans {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+  gap: 14px;
+  margin: 40px 0 32px;
+}
+.plans > li {
+  padding: 32px 30px;
+  border: 2px solid var(--line);
+  border-radius: 22px;
+}
+.plans > .plan-best {
+  border-color: var(--royal);
+}
+.plans h3 {
+  margin-bottom: 8px;
+  font-size: 1.7rem;
+}
+.plan-tag {
+  margin-bottom: 8px;
+  color: var(--royal);
+  font-weight: 700;
+}
+.plan-price {
+  margin-top: 18px;
+  font-size: 2.2rem;
+  font-weight: 800;
+  line-height: 1.15;
+}
+.plan-price small {
+  font-size: 1rem;
+  font-weight: 500;
+}
+.plans ul {
+  display: grid;
+  gap: 8px;
+  margin-top: 22px;
+}
+.plans ul svg {
+  vertical-align: -2px;
+}
+.plan-not {
+  color: var(--soft);
+}
+
 /* Questions */
 .faq {
   border-top: 2px solid currentColor;

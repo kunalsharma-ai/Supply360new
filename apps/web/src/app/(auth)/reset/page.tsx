@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useEffect, useState, type FormEvent } from 'react';
 import { AuthFrame } from '@/components/auth/auth-frame';
 import { Field, Notice, Strength } from '@/components/auth/fields';
+import { keepLink, useWays } from '@/components/auth/oidc';
 import { Button } from '@/components/ui/button';
 import { Title } from '@/components/ui/title';
 import { api, ApiError } from '@/lib/api';
@@ -19,6 +20,7 @@ export default function ResetPage() {
   const [shakes, setShakes] = useState(0);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
+  const ways = useWays();
   useEffect(() => {
     setToken(window.location.hash.slice(1));
     window.history.replaceState(null, '', '/reset');
@@ -119,6 +121,14 @@ export default function ResetPage() {
         <Button type="submit" variant="primary" size="lg" className="w-full" disabled={busy}>
           {busy ? <Loader2 className="animate-spin" /> : <KeyRound />} Save the new password
         </Button>
+        {ways.data?.buttons.map((b) => (
+          <Button key={b.id} asChild size="lg" className="w-full">
+            {/* The same link shows that the account is theirs, so no password has to be chosen. */}
+            <a href={`/api/v1/auth/oidc/start?button=${encodeURIComponent(b.id)}`} onClick={() => keepLink(token)}>
+              Or continue with {b.name}
+            </a>
+          </Button>
+        ))}
       </form>
     </AuthFrame>
   );

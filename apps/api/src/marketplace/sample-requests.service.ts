@@ -752,6 +752,7 @@ export class SampleRequestsService {
       name: 'Automatic',
       roles: [],
       permissions: [...QUICK_LAUNCH_PERMISSIONS],
+      featuresOff: [],
       sessionId: 'automatic',
       correlationId: `marketplace-${Date.now()}`,
     };

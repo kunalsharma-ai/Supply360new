@@ -1,6 +1,6 @@
 import { Body, Controller, Get, HttpCode, Post, Put, Req, Res } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
-import { LoginRequest, Look, TotpCode, type Me } from '@s360/contracts';
+import { Look, SignInRequest, TotpCode, type Me } from '@s360/contracts';
 import type { Request, Response } from 'express';
 import { Inject } from '@nestjs/common';
 import { ENV, limits, type Env } from '../config.js';
@@ -8,12 +8,14 @@ import type { RequestContext } from '../common/context.js';
 import { Ctx, MfaPendingOk, Public } from '../common/decorators.js';
 import { ZodPipe } from '../common/zod.pipe.js';
 import { AuthService, type Issued } from './auth.service.js';
+import { OidcConnection } from '../oidc/oidc.settings.js';
 import { SESSION_COOKIE } from './session-token.js';
 
 @Controller('auth')
 export class AuthController {
   constructor(
     private readonly auth: AuthService,
+    private readonly oidc: OidcConnection,
     @Inject(ENV) private readonly env: Env,
   ) {}
 
@@ -37,12 +39,12 @@ export class AuthController {
   @Post('login')
   @HttpCode(200)
   async login(
-    @Body(new ZodPipe(LoginRequest)) body: LoginRequest,
+    @Body(new ZodPipe(SignInRequest)) body: SignInRequest,
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ) {
     const { response, issued } = await this.auth.login(body, this.client(req));
-    this.setCookie(res, issued);
+    if (issued) this.setCookie(res, issued);
     return response;
   }
 
@@ -62,10 +64,13 @@ export class AuthController {
 
   @MfaPendingOk()
   @Post('logout')
-  @HttpCode(204)
   async logout(@Ctx() ctx: RequestContext, @Res({ passthrough: true }) res: Response) {
-    await this.auth.logout(ctx);
+    const idToken = await this.auth.logout(ctx);
     res.clearCookie(SESSION_COOKIE, { path: '/' });
+    // Otherwise the next click on a shared computer would sign them straight in again.
+    const to = idToken && (await this.oidc.endAddress(idToken));
+    res.status(to ? 200 : 204);
+    return to ? { to } : undefined;
   }
 
   @Get('me')
@@ -75,6 +80,7 @@ export class AuthController {
       tenant: { id: ctx.tenantId, slug: ctx.tenantSlug, name: ctx.tenantName },
       roles: ctx.roles,
       permissions: ctx.permissions,
+      featuresOff: ctx.featuresOff,
       ...(await this.auth.lookOf(ctx)),
     };
   }

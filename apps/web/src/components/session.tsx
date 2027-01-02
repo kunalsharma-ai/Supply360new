@@ -1,5 +1,5 @@
 'use client';
-import type { Me, Permission } from '@s360/contracts';
+import type { FeatureKey, Me, Permission } from '@s360/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { usePathname, useRouter } from 'next/navigation';
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
@@ -16,6 +16,11 @@ export function useSession(): Me {
 }
 export function useCan(p: Permission): boolean {
   return useSession().permissions.includes(p);
+}
+
+/** Whether a feature is on for the workspace. */
+export function useHas(f: FeatureKey): boolean {
+  return !useSession().featuresOff.includes(f);
 }
 
 /** True once this tab has opened the app. */

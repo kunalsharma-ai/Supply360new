@@ -52,11 +52,11 @@ const SETUP = [
 
 /** The setup pages, which nobody needs every day. */
 function SetupLinks() {
-  const { permissions } = useSession();
+  const me = useSession();
   return (
     <div className="mb-6 grid items-start gap-6 lg:grid-cols-3">
       {SETUP.map((g) => {
-        const mods = g.keys.map((k) => MODULES.find((m) => m.key === k)!).filter((m) => mayOpen(m, permissions));
+        const mods = g.keys.map((k) => MODULES.find((m) => m.key === k)!).filter((m) => mayOpen(m, me));
         if (!mods.length) return null;
         return (
           <Card key={g.title}>

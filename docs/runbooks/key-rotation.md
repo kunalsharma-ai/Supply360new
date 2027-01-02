@@ -5,7 +5,7 @@ Rotate on schedule (yearly), when someone with access leaves, or at once when a 
 ## Field encryption key (`FIELD_ENCRYPTION_KEY`)
 
 It seals TOTP secrets, SampTrek API keys and webhook and callback secrets, MADP client secrets and SampIntel service
-tokens (AES-256-GCM with a per-value context). The API opens values with the current key and then
+tokens, and the authenticators and mail password of the Console (AES-256-GCM with a per-value context). The API opens values with the current key and then
 `FIELD_ENCRYPTION_KEY_PREVIOUS`, so rotation needs no downtime:
 
 1. Generate a key: `openssl rand -base64 32`. Store it in the secret manager.

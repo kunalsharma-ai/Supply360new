@@ -6,7 +6,7 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { PageHeader } from '@/components/page-header';
-import { useCan } from '@/components/session';
+import { useCan, useHas } from '@/components/session';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardBody, CardHeader } from '@/components/ui/card';
@@ -465,7 +465,7 @@ export const useSampleRequests = (enabled: boolean, projectId?: string) =>
   useQuery({
     queryKey: ['sample-requests', 'list', projectId ?? ''],
     queryFn: () => api<Listing>(`/sample-requests${projectId ? `?project=${projectId}` : ''}`),
-    enabled,
+    enabled: useHas('sample_requests') && enabled,
     refetchInterval: 30_000,
   });
 export const useMatching = (enabled: boolean) =>

@@ -3,7 +3,7 @@ import { AttributeMatchPut, MarketplaceSettings } from '@s360/contracts';
 import { z } from 'zod';
 import { actorOf } from '../audit/audit.service.js';
 import type { RequestContext } from '../common/context.js';
-import { Ctx, RequirePermissions } from '../common/decorators.js';
+import { Ctx, RequirePermissions, NeedsFeature } from '../common/decorators.js';
 import { ZodPipe } from '../common/zod.pipe.js';
 import { SampleRequestsService } from './sample-requests.service.js';
 
@@ -13,6 +13,7 @@ const Key = z.string().min(1).max(200);
 
 /** SampTrek Marketplace sample requests: list, match attributes with MADP, apply to the project, Automatic or Manual. */
 @Controller('sample-requests')
+@NeedsFeature('sample_requests')
 export class SampleRequestsController {
   constructor(private readonly svc: SampleRequestsService) {}
 

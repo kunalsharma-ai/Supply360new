@@ -2,7 +2,8 @@ import type { CSSProperties, ReactNode } from 'react';
 import { ICONS, type IconName } from '@s360/brand/icons';
 import SHOTS from '@/content/shots.json';
 import type { Hue, Shot as ShotName } from '@/content/types';
-import { altOf, getSite } from '@/lib/site';
+import { COST, COST_WITH_PLANS } from '@/content/words';
+import { altOf, getPlans, getSite } from '@/lib/site';
 
 /** Text with links written as [words](/path). */
 export function Rich({ children }: { children: string }) {
@@ -150,21 +151,25 @@ export const Button = ({
   </a>
 );
 
-export const Questions = ({ items, open }: { items: { q: string; a: string }[]; open?: boolean }) => (
-  <div className="faq">
-    {items.map((f, i) => (
-      <details key={f.q} name={open ? undefined : 'faq'} open={open && i === 0}>
-        <summary>
-          <h3>{f.q}</h3>
-          <span className="plus" aria-hidden />
-        </summary>
-        <p>
-          <Rich>{f.a}</Rich>
-        </p>
-      </details>
-    ))}
-  </div>
-);
+export async function Questions({ items, open }: { items: { q: string; a: string }[]; open?: boolean }) {
+  // The one answer that depends on what the Samp360 DIY team set.
+  const plans = items.some((f) => f.a === COST) && (await getPlans()).subscriptions;
+  return (
+    <div className="faq">
+      {items.map((f, i) => (
+        <details key={f.q} name={open ? undefined : 'faq'} open={open && i === 0}>
+          <summary>
+            <h3>{f.q}</h3>
+            <span className="plus" aria-hidden />
+          </summary>
+          <p>
+            <Rich>{plans && f.a === COST ? COST_WITH_PLANS : f.a}</Rich>
+          </p>
+        </details>
+      ))}
+    </div>
+  );
+}
 
 export const Section = ({
   hue,

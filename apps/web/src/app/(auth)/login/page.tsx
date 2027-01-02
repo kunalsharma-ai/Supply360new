@@ -1,11 +1,12 @@
 'use client';
-import type { LoginResponse } from '@s360/contracts';
+import { OIDC_PROBLEMS, type LoginResponse, type OidcProblem } from '@s360/contracts';
 import { ArrowRight, Check, Loader2, LockKeyhole, ShieldCheck } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useRef, useState, type FormEvent } from 'react';
 import { AuthFrame, type Mood } from '@/components/auth/auth-frame';
 import { Field, Notice } from '@/components/auth/fields';
+import { FreeAccount, OidcArrival, OidcButtons, useWays } from '@/components/auth/oidc';
 import { useLook } from '@/components/providers';
 import { Button } from '@/components/ui/button';
 import { Title } from '@/components/ui/title';
@@ -45,12 +46,23 @@ function LoginInner() {
   const [remember, setRemember] = useState(true);
   const [uri, setUri] = useState<string | null>(null);
   const [qr, setQr] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  // Back from the OIDC server: with a person, or with the reason why not.
+  const [arrived, setArrived] = useState(params.get('via') === 'oidc');
+  const problem = params.get('problem');
+  const [error, setError] = useState<string | null>(
+    problem && Object.hasOwn(OIDC_PROBLEMS, problem) ? OIDC_PROBLEMS[problem as OidcProblem] : null,
+  );
   const [missing, setMissing] = useState<Missing>({});
   const [mood, setMood] = useState<Mood>('calm');
   const [shakes, setShakes] = useState(0);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
+  const ways = useWays();
+  const next = safeNext(params.get('next'));
+  /** The workspace is asked for only where the server cannot find it from the address. */
+  const asksWorkspace = ways.isError || ways.data?.emailOnly === false;
+  /** The address and password fit several workspaces. */
+  const [choice, setChoice] = useState<{ slug: string; name: string }[] | null>(null);
   const form = useRef<HTMLFormElement>(null);
 
   useEffect(() => {
@@ -87,30 +99,43 @@ function LoginInner() {
         : (err.problem.detail ?? err.message)
       : 'Samp360 DIY cannot be reached right now. Check your connection and try again.';
 
+  const secondStep = (r: LoginResponse) => {
+    if (r.stage === 'mfa_setup') setUri(r.otpauthUri);
+    if (r.stage === 'mfa_setup' || r.stage === 'mfa_challenge') setStage(r.stage);
+    setChoice(null);
+    setF((x) => ({ ...x, password: '', code: '' }));
+    setMood('good');
+  };
+
   async function submitPassword(e: FormEvent) {
     e.preventDefault();
     const gaps: Missing = {
-      ...(f.tenant.trim() ? {} : { tenant: 'Enter your workspace' }),
+      ...(!asksWorkspace || f.tenant.trim() ? {} : { tenant: 'Enter your workspace' }),
       ...(f.email.trim() ? {} : { email: 'Enter your e-mail' }),
       ...(f.password ? {} : { password: 'Enter your password' }),
     };
     if (Object.keys(gaps).length) return bad(null, gaps);
     if (!/^\S+@\S+\.\S+$/.test(f.email.trim())) return bad(null, { email: 'That is not a full e-mail address' });
+    await signIn(asksWorkspace ? f.tenant : undefined);
+  }
+  const wrongWords = asksWorkspace ? 'Workspace, e-mail or password is wrong' : 'E-mail or password is wrong';
+  async function signIn(tenant: string | undefined) {
     setBusy(true);
     setError(null);
     setMood('calm');
     try {
       const r = await api<LoginResponse>('/auth/login', {
         method: 'POST',
-        body: { tenant: f.tenant, email: f.email, password: f.password },
+        body: { ...(tenant === undefined ? {} : { tenant }), email: f.email, password: f.password },
       });
-      if (r.stage === 'mfa_setup') setUri(r.otpauthUri);
-      if (r.stage !== 'session') setStage(r.stage);
-      setF((x) => ({ ...x, password: '', code: '' }));
-      setMood('good');
+      if (r.stage === 'workspace') return setChoice(r.workspaces);
+      if (tenant !== undefined) setF((x) => ({ ...x, tenant }));
+      secondStep(r);
     } catch (err) {
+      setChoice(null);
       // A malformed workspace or address gets the same answer as a wrong one.
-      if (err instanceof ApiError && err.status === 400) bad('Workspace, e-mail or password is wrong');
+      const refused = err instanceof ApiError && (err.status === 400 || err.problem.code === 'invalid_credentials');
+      if (refused) bad(wrongWords);
       else bad(said(err));
     } finally {
       setBusy(false);
@@ -129,7 +154,7 @@ function LoginInner() {
       setDone(true);
       setMood('good');
       if (look.welcome) greetSignIn();
-      router.replace(safeNext(params.get('next')));
+      router.replace(next);
     } catch (err) {
       setBusy(false);
       bad(said(err));
@@ -160,31 +185,82 @@ function LoginInner() {
           : { p: { id: 'lock', icon: <LockKeyhole /> }, say: 'A code from your phone keeps others out.' }
       }
     >
-      {stage === 'password' && (
+      {stage === 'password' && arrived && (
+        <OidcArrival
+          onEnter={(w) => {
+            setF((x) => ({ ...x, tenant: w.tenant, email: w.email }));
+            setError(null);
+            secondStep(w.response);
+          }}
+          onLeave={() => {
+            setArrived(false);
+            router.replace('/login');
+          }}
+        />
+      )}
+      {stage === 'password' && choice && (
+        <div className="mx-auto w-full max-w-lg space-y-5">
+          <div>
+            <Title>Which workspace?</Title>
+            <p className="mt-1.5 text-base text-muted">You have an account in each of these.</p>
+          </div>
+          <ul className="space-y-3">
+            {choice.map((w) => (
+              <li key={w.slug}>
+                <Button
+                  size="lg"
+                  className="w-full justify-between"
+                  disabled={busy}
+                  onClick={() => void signIn(w.slug)}
+                >
+                  {w.name} <ArrowRight />
+                </Button>
+              </li>
+            ))}
+          </ul>
+          <button
+            type="button"
+            onClick={() => setChoice(null)}
+            className="block w-full text-center text-sm font-semibold text-accent hover:underline"
+          >
+            Use another account
+          </button>
+        </div>
+      )}
+      {stage === 'password' && !arrived && !choice && (
         <form
           ref={form}
           onSubmit={submitPassword}
-          className="grid items-start gap-x-4 gap-y-4 md:grid-cols-3 xl:grid-cols-[auto_1fr_1.25fr_1fr_auto]"
+          className={cn(
+            'grid items-start gap-x-4 gap-y-4',
+            asksWorkspace
+              ? 'md:grid-cols-3 xl:grid-cols-[auto_1fr_1.25fr_1fr_auto]'
+              : 'md:grid-cols-2 xl:grid-cols-[auto_1.25fr_1fr_auto]',
+          )}
           noValidate
         >
-          <div className="md:col-span-3 xl:col-span-1 xl:row-span-2 xl:pr-10">
+          <div
+            className={cn(asksWorkspace ? 'md:col-span-3' : 'md:col-span-2', 'xl:col-span-1 xl:row-span-2 xl:pr-10')}
+          >
             <Title big>Sign in</Title>
           </div>
           {error && (
-            <div className="md:col-span-3 xl:order-last xl:col-span-3 xl:col-start-2">
+            <div className={cn('xl:order-last xl:col-start-2', asksWorkspace ? 'md:col-span-3' : 'md:col-span-2')}>
               <Notice tone="bad">{error}</Notice>
             </div>
           )}
-          <Field
-            id="tenant"
-            label="Workspace"
-            autoComplete="organization"
-            placeholder="your-workspace"
-            value={f.tenant}
-            onChange={type('tenant')}
-            error={missing.tenant}
-            refused={refused}
-          />
+          {asksWorkspace && (
+            <Field
+              id="tenant"
+              label="Workspace"
+              autoComplete="organization"
+              placeholder="your-workspace"
+              value={f.tenant}
+              onChange={type('tenant')}
+              error={missing.tenant}
+              refused={refused}
+            />
+          )}
           <Field
             id="email"
             label="Work e-mail"
@@ -205,7 +281,12 @@ function LoginInner() {
             error={missing.password}
             refused={refused}
           />
-          <div className="flex flex-wrap items-center gap-x-7 gap-y-2 text-sm md:col-span-3 xl:order-3 xl:col-start-2">
+          <div
+            className={cn(
+              'flex flex-wrap items-center gap-x-7 gap-y-2 text-sm xl:order-3 xl:col-start-2',
+              asksWorkspace ? 'md:col-span-3' : 'md:col-span-2',
+            )}
+          >
             <label className="flex min-h-8 cursor-pointer items-center gap-2.5 font-medium">
               <input
                 type="checkbox"
@@ -220,8 +301,13 @@ function LoginInner() {
             </Link>
             <p className="text-muted">
               No account yet?{' '}
+              {ways.data?.registerUrl && (
+                <>
+                  <FreeAccount url={ways.data.registerUrl} /> or{' '}
+                </>
+              )}
               <Link href="/signup" className="font-semibold text-accent hover:underline">
-                Ask for one
+                {ways.data?.registerUrl ? 'join a workspace' : 'Ask for one'}
               </Link>
             </p>
           </div>
@@ -229,8 +315,11 @@ function LoginInner() {
             type="submit"
             variant="primary"
             size="lg"
-            className="w-full md:col-span-3 xl:order-2 xl:col-span-1 xl:mt-[1.7rem] xl:h-12 xl:w-auto"
-            disabled={busy}
+            className={cn(
+              'w-full xl:order-2 xl:col-span-1 xl:mt-[1.7rem] xl:h-12 xl:w-auto',
+              asksWorkspace ? 'md:col-span-3' : 'md:col-span-2',
+            )}
+            disabled={busy || ways.isLoading}
           >
             {busy ? (
               <>
@@ -242,6 +331,13 @@ function LoginInner() {
               </>
             )}
           </Button>
+          <OidcButtons
+            next={params.get('next') ? next : null}
+            className={cn(
+              'xl:order-last xl:col-start-2',
+              asksWorkspace ? 'md:col-span-3 xl:col-span-4' : 'md:col-span-2 xl:col-span-3',
+            )}
+          />
         </form>
       )}
       {stage !== 'password' && (
@@ -255,7 +351,9 @@ function LoginInner() {
             {error ? (
               <Notice tone="bad">{error}</Notice>
             ) : (
-              mood === 'good' && <Notice tone="good">Password is right. One more step.</Notice>
+              mood === 'good' && (
+                <Notice tone="good">{arrived ? 'That is you.' : 'Password is right.'} One more step.</Notice>
+              )
             )}
             <Title>{stage === 'mfa_setup' ? 'Set up two-step sign-in' : 'Enter your code'}</Title>
             <p className="mt-1.5 text-base text-muted">
@@ -296,6 +394,7 @@ function LoginInner() {
               className="block w-full text-center text-sm font-semibold text-accent hover:underline"
               onClick={() => {
                 setStage('password');
+                setArrived(false);
                 setMood('calm');
                 setError(null);
               }}

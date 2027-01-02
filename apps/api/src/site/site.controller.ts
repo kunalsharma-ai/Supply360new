@@ -1,4 +1,17 @@
-import { Body, Controller, Delete, Get, HttpCode, Inject, Param, ParseUUIDPipe, Post, Put, Req } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Header,
+  HttpCode,
+  Inject,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Put,
+  Req,
+} from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import {
   checkSite,
@@ -8,6 +21,7 @@ import {
   EnquiryStatus,
   SiteSettings,
   type Enquiry,
+  type PublicPlans,
   type SiteAdmin,
   type SiteCheck,
 } from '@s360/contracts';
@@ -21,6 +35,7 @@ import { Ctx, Public, RequirePermissions } from '../common/decorators.js';
 import { problem } from '../common/problem.js';
 import { ZodPipe } from '../common/zod.pipe.js';
 import { ENV, type Env } from '../config.js';
+import { ConsoleCatalogue } from '../console/console.catalogue.js';
 import { DB } from '../db/db.module.js';
 
 const KEY = 'site';
@@ -37,6 +52,7 @@ export class SiteController {
     @Inject(DB) private readonly db: Db,
     @Inject(ENV) private readonly env: Env,
     private readonly audit: AuditService,
+    private readonly catalogue: ConsoleCatalogue,
   ) {}
 
   private get address() {
@@ -62,6 +78,14 @@ export class SiteController {
   async public(): Promise<SiteSettings> {
     const t = await this.owner();
     return t ? withTenant(this.db, t.id, (tx) => this.read(tx)) : DEFAULT_SITE;
+  }
+
+  /** The plans as set in the Console or the Master Console. Empty while Samp360 DIY is free. */
+  @Public()
+  @Get('plans')
+  @Header('cache-control', 'public, max-age=30')
+  plans(): Promise<PublicPlans> {
+    return this.catalogue.forWebsite();
   }
 
   @Public()

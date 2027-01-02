@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { LoginRequest, PasswordPolicy } from './auth.js';
+import { LoginRequest, PasswordPolicy, SignInRequest } from './auth.js';
 import { Role } from './roles.js';
 
 const Email = z.string().trim().toLowerCase().pipe(z.email('Enter a full e-mail address').max(254));
@@ -32,7 +32,7 @@ export const SignupRequest = z.object({
 });
 export type SignupRequest = z.infer<typeof SignupRequest>;
 
-export const ForgotPassword = z.object({ tenant: LoginRequest.shape.tenant, email: Email });
+export const ForgotPassword = z.object({ tenant: SignInRequest.shape.tenant, email: Email });
 export type ForgotPassword = z.infer<typeof ForgotPassword>;
 /** `token` comes from a one-time link. */
 export const ResetPassword = z.object({ token: z.string().min(40).max(200), password: PasswordPolicy });

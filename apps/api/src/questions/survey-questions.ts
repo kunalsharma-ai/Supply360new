@@ -21,7 +21,7 @@ import { AudienceService } from '../audience/audience.service.js';
 import type { LiveMadp } from '../audience/madp/live.js';
 import { AudienceError } from '../audience/madp/source.js';
 import type { RequestContext } from '../common/context.js';
-import { Ctx, RequirePermissions } from '../common/decorators.js';
+import { Ctx, RequirePermissions, NeedsFeature } from '../common/decorators.js';
 import { problem } from '../common/problem.js';
 import { ZodPipe } from '../common/zod.pipe.js';
 import { DB } from '../db/db.module.js';
@@ -151,6 +151,7 @@ export class SurveyQuestionsService {
 }
 
 @Controller('survey-questions')
+@NeedsFeature('member_questions')
 export class SurveyQuestionsController {
   constructor(private readonly svc: SurveyQuestionsService) {}
 

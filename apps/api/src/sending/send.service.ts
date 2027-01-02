@@ -439,6 +439,7 @@ export class SendService {
       name: 'Samp360 DIY',
       roles: [],
       permissions: ['audience.select', 'invitations.dispatch'],
+      featuresOff: [],
       sessionId: 'system',
       correlationId: `send-${Date.now()}`,
     };

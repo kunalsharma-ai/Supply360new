@@ -8,13 +8,14 @@ import { Dialog as D } from 'radix-ui';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import { api } from '@/lib/api';
-import { startsSection } from '@/lib/modules';
+import { inPlan, moduleForPath, startsSection } from '@/lib/modules';
 import { forgetPlaces } from '@/lib/nav-memory';
 import { Greeter } from '../greetings/greeter';
 import { Scene } from '../dots/scene';
 import { useLook } from '../providers';
 import { useSectionStyle, usePlace } from '../section';
-import { useCan } from '../session';
+import { useCan, useHas, useSession } from '../session';
+import { NotInPlan } from './not-in-plan';
 import { TooltipProvider } from '../ui/tooltip';
 import { Logo } from './logo';
 import { MenuList, Pins } from './menu-list';
@@ -57,7 +58,10 @@ export function AppShell({ children }: { children: ReactNode }) {
   const path = usePathname();
   const qc = useQueryClient();
   const { look } = useLook();
-  const canCopilot = useCan('copilot.use');
+  const hasCopilot = useHas('copilot');
+  const canCopilot = useCan('copilot.use') && hasCopilot;
+  const { featuresOff } = useSession();
+  const mod = moduleForPath(path);
   const style = useSectionStyle(usePlace().section);
   // Windows and menus open outside the frame, on the body: they take the colours of the section from there.
   useEffect(() => {
@@ -111,13 +115,16 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   const noExample = useCallback(() => setExample(null), []);
   const signOut = async () => {
+    let to: string | undefined;
     try {
-      await api('/auth/logout', { method: 'POST' });
+      to = (await api<{ to?: string } | undefined>('/auth/logout', { method: 'POST' }))?.to;
     } catch {
       /* already signed out */
     }
     qc.clear();
     forgetPlaces();
+    // Whoever came with a Sampledge account is signed out there as well, and comes back to the sign-in page.
+    if (to) return window.location.assign(to);
     toast.success('Signed out');
     router.replace('/login');
   };
@@ -165,7 +172,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 key={path.startsWith('/projects/') ? path.split('/').slice(0, 3).join('/') : path}
                 className="page-in"
               >
-                {children}
+                {inPlan(mod, featuresOff) ? children : <NotInPlan name={mod!.name} />}
               </div>
             </main>
           </div>
