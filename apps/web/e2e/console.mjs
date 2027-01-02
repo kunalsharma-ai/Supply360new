@@ -334,7 +334,7 @@ check('the mail server is saved, and a test says how it went', true);
 // Settings
 await page.goto(`${BASE}/console/settings`);
 await page.getByLabel('Support address').fill('support@example.com');
-await page.getByLabel('When you answer').fill('Monday to Friday, 9 to 18 IST');
+await page.getByLabel('When you answer').fill(`Monday to Friday, 9 to 18 IST (${RUN})`);
 await page.locator('form').nth(1).locator('button[type=submit]').click();
 await toast(/Saved/);
 await page.reload();
