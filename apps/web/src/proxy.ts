@@ -27,7 +27,8 @@ export async function proxy(req: NextRequest) {
   if (isSitePath(pathname)) {
     if (await siteUp()) return NextResponse.rewrite(new URL(pathname + search, SITE));
     // Without the website the way in must still be found.
-    if (pathname === '/') return new NextResponse(null, { status: 307, headers: { location: '/login' } });
+    // A full address, because Next reads it. It sends the browser only the path, so no internal host gets out.
+    if (pathname === '/') return NextResponse.redirect(new URL('/login', req.nextUrl));
   }
   const nonce = Buffer.from(crypto.randomUUID()).toString('base64');
   const dev = process.env.NODE_ENV !== 'production';
