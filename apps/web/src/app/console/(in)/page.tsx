@@ -57,7 +57,7 @@ export default function Overview() {
           <Num
             label="On trial"
             value={w.trial}
-            hint={w.endingSoon ? `${w.endingSoon} subscriptions end soon` : 'Nothing ends soon'}
+            hint={w.endingSoon ? `${w.endingSoon} ending soon` : 'Nothing ends soon'}
             href="/console/workspaces?show=trial"
           />
         )}
