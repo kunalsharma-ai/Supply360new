@@ -33,6 +33,7 @@ import type { RequestContext } from '../common/context.js';
 import { problem } from '../common/problem.js';
 import { ENV, type Env } from '../config.js';
 import { DB } from '../db/db.module.js';
+import { roomForOneMore } from '../users/user-limit.js';
 
 /** Open requests one workspace keeps, so the public page cannot fill the database. */
 const MAX_PENDING = 200;
@@ -44,7 +45,7 @@ const sha = (s: string) => createHash('sha256').update(s).digest('hex');
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 /** A token that also says which workspace it belongs to, because row-level security needs to know before looking. */
-const newToken = (tenantId: string) => {
+export const newToken = (tenantId: string) => {
   const token = `${Buffer.from(tenantId.replaceAll('-', ''), 'hex').toString('base64url')}.${randomBytes(32).toString('base64url')}`;
   return { token, hash: sha(token) };
 };
@@ -52,6 +53,24 @@ const tenantOf = (token: string) => {
   const hex = Buffer.from(token.split('.')[0] ?? '', 'base64url').toString('hex');
   return hex.length === 32 ? hex.replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, '$1-$2-$3-$4-$5') : null;
 };
+
+/** A mail about an account, with one button. */
+export const accountMail = (
+  baseUrl: string,
+  subject: string,
+  text: string,
+  link?: { href: string; label: string },
+): Mail => ({
+  subject: `[Samp360 DIY] ${subject}`,
+  text: `${text}${link ? `\n\n${link.label}: ${link.href}` : ''}`,
+  html: mailFrame(
+    baseUrl,
+    `<p>${esc(text)}</p>` +
+      (link
+        ? `<p><a href="${esc(link.href)}" style="background:#1d4ed8;color:#fff;padding:10px 18px;border-radius:10px;text-decoration:none">${esc(link.label)}</a></p>`
+        : ''),
+  ),
+});
 
 /** Everybody in the workspace whose roles include a permission gets a personal notification. */
 export async function notifyHolders(
@@ -92,17 +111,7 @@ export class AccountsService {
   }
 
   private mail(subject: string, text: string, link?: { href: string; label: string }): Mail {
-    return {
-      subject: `[Samp360 DIY] ${subject}`,
-      text: `${text}${link ? `\n\n${link.label}: ${link.href}` : ''}`,
-      html: mailFrame(
-        this.baseUrl,
-        `<p>${esc(text)}</p>` +
-          (link
-            ? `<p><a href="${esc(link.href)}" style="background:#1d4ed8;color:#fff;padding:10px 18px;border-radius:10px;text-decoration:none">${esc(link.label)}</a></p>`
-            : ''),
-      ),
-    };
+    return accountMail(this.baseUrl, subject, text, link);
   }
 
   private async tenantBySlug(slug: string) {
@@ -236,6 +245,7 @@ export class AccountsService {
       if (d.decision === 'approve') {
         const [taken] = await tx.select({ id: users.id }).from(users).where(eq(users.email, r.email)).limit(1);
         if (taken) throw problem.conflict('email_taken', 'Someone in this workspace already uses that e-mail');
+        await roomForOneMore(tx, ctx.tenantId);
         const [u] = await tx
           .insert(users)
           .values({

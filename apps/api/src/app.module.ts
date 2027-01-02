@@ -63,6 +63,14 @@ import { SiteController } from './site/site.controller.js';
 import { SupportController } from './support/support.controller.js';
 import { SendService } from './sending/send.service.js';
 import { SendingService } from './sending/sending.service.js';
+import { ConsoleAdminService } from './console/console.admin.js';
+import { ConsoleAuth } from './console/console.auth.js';
+import { ConsoleAuthController, ConsoleController } from './console/console.controller.js';
+import { ConsoleMail } from './console/console.mail.js';
+import { ConsoleTickets, TeamSupportController } from './console/console.tickets.js';
+import { ConsoleWorkspaces } from './console/console.workspaces.js';
+import { MasterController } from './master/master.controller.js';
+import { MasterService } from './master/master.service.js';
 import { GreetingsController } from './greetings/greetings.controller.js';
 
 @Module({})
@@ -105,6 +113,12 @@ export class AppModule {
         RecontactService,
         DeliveryEventsService,
         AutopilotService,
+        ConsoleAuth,
+        ConsoleMail,
+        ConsoleWorkspaces,
+        ConsoleTickets,
+        ConsoleAdminService,
+        MasterService,
         { provide: APP_GUARD, useClass: ThrottlerGuard },
         { provide: APP_GUARD, useClass: SessionGuard },
         { provide: APP_FILTER, useClass: ProblemFilter },
@@ -147,6 +161,10 @@ export class AppModule {
         S2sController,
         DeliveryEventsController,
         AutopilotController,
+        ConsoleAuthController,
+        ConsoleController,
+        TeamSupportController,
+        MasterController,
       ],
     };
   }

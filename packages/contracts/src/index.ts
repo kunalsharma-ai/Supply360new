@@ -16,3 +16,5 @@ export * from './look.js';
 export * from './accounts.js';
 export * from './greetings.js';
 export * from './site.js';
+export * from './features.js';
+export * from './console.js';

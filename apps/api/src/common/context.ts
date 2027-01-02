@@ -1,4 +1,4 @@
-import type { Permission, Role } from '@s360/contracts';
+import type { FeatureKey, Permission, Role } from '@s360/contracts';
 
 /** Who is calling, resolved by the session guard. Every service takes its tenant from here, never from input. */
 export interface RequestContext {
@@ -10,6 +10,8 @@ export interface RequestContext {
   name: string;
   roles: Role[];
   permissions: Permission[];
+  /** Features the workspace's plan leaves out (contracts featuresOffFor). */
+  featuresOff: FeatureKey[];
   sessionId: string;
   correlationId: string;
 }

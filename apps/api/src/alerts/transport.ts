@@ -16,6 +16,7 @@ export interface SmtpConfig {
   user: string | null;
   password: string | null;
   from: string;
+  replyTo?: string | null;
   to: string[];
 }
 
@@ -25,7 +26,10 @@ export interface AlertTransport {
   webhook(url: string, text: string): Promise<void>;
 }
 
-export class AlertSendError extends Error {}
+export class AlertSendError extends Error {
+  /** What nodemailer calls the trouble, such as EAUTH. None for refusals of our own. */
+  code?: string;
+}
 
 const clean = (e: unknown, secrets: (string | null)[]) => {
   let s = e instanceof Error ? e.message : String(e);
@@ -55,9 +59,18 @@ export const liveTransport: AlertTransport = {
       socketTimeout: 20_000,
     });
     try {
-      await t.sendMail({ from: cfg.from, to: cfg.to, subject: mail.subject, text: mail.text, html: mail.html });
+      await t.sendMail({
+        from: cfg.from,
+        ...(cfg.replyTo ? { replyTo: cfg.replyTo } : {}),
+        to: cfg.to,
+        subject: mail.subject,
+        text: mail.text,
+        html: mail.html,
+      });
     } catch (e) {
-      throw new AlertSendError(clean(e, [cfg.password, cfg.user]));
+      const err = new AlertSendError(clean(e, [cfg.password, cfg.user]));
+      err.code = (e as { code?: string }).code ?? 'OTHER';
+      throw err;
     } finally {
       t.close();
     }

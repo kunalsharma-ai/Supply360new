@@ -75,6 +75,7 @@ export class AuthController {
       tenant: { id: ctx.tenantId, slug: ctx.tenantSlug, name: ctx.tenantName },
       roles: ctx.roles,
       permissions: ctx.permissions,
+      featuresOff: ctx.featuresOff,
       ...(await this.auth.lookOf(ctx)),
     };
   }

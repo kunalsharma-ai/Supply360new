@@ -28,6 +28,8 @@ const COLUMNS: { table: string; column: string; id: string; context: (id: string
   { table: 'copilot_ai', column: 'sealed_key', id: 'tenant_id', context: (id) => `copilot-ai:${id}` },
   { table: 'alert_settings', column: 'smtp_password_sealed', id: 'tenant_id', context: (id) => `alerts-smtp:${id}` },
   { table: 'alert_settings', column: 'webhook_url_sealed', id: 'tenant_id', context: (id) => `alerts-webhook:${id}` },
+  { table: 'console_admins', column: 'totp_secret', id: 'id', context: (id) => `console-totp:${id}` },
+  { table: 'console_settings', column: 'secret_sealed', id: 'key', context: (key) => `console-settings:${key}` },
 ];
 
 const client = new pg.Client({ connectionString: url });

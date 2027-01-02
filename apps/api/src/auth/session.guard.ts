@@ -1,8 +1,8 @@
 import { Injectable, type CanActivate, type ExecutionContext } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import type { Permission } from '@s360/contracts';
+import { FEATURES, type FeatureKey, type Permission } from '@s360/contracts';
 import type { Request } from 'express';
-import { MFA_PENDING_OK, PERMISSIONS, PUBLIC, SIGNED_INBOUND } from '../common/decorators.js';
+import { FEATURE, MFA_PENDING_OK, PERMISSIONS, PUBLIC, SIGNED_INBOUND } from '../common/decorators.js';
 import { problem } from '../common/problem.js';
 import { AuthService } from './auth.service.js';
 import { SESSION_COOKIE } from './session-token.js';
@@ -43,6 +43,12 @@ export class SessionGuard implements CanActivate {
     const have = new Set(rest.permissions);
     const missing = needed.filter((p) => !have.has(p));
     if (missing.length) throw problem.forbidden('permission_denied', `Needs ${missing.join(', ')}`);
+    const feature = this.reflector.getAllAndOverride<FeatureKey>(FEATURE, targets);
+    if (feature && rest.featuresOff.includes(feature))
+      throw problem.forbidden(
+        'feature_off',
+        `${FEATURES.find((f) => f.key === feature)!.name} is not part of your plan. Ask the Samp360 DIY team.`,
+      );
     return true;
   }
 }

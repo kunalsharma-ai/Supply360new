@@ -13,6 +13,7 @@ import { provisionTenant } from '../src/scripts/provision.js';
 /** Each run gets a throwaway database; the API connects as a non-owner role so row-level security is real. */
 const ADMIN = process.env.TEST_PG_ADMIN_URL ?? 'postgres://postgres:postgres@localhost:5432/postgres';
 const APP_ROLE = 's360_api_test';
+const CONSOLE_ROLE = 's360_console_api_test';
 const APP_PASSWORD = 's360-api-test-password';
 
 export interface Harness {
@@ -20,6 +21,7 @@ export interface Harness {
   http: ReturnType<typeof request>;
   adminUrl: string;
   appUrl: string;
+  consoleUrl: string;
   close(): Promise<void>;
 }
 
@@ -29,7 +31,7 @@ function withDb(url: string, db: string) {
   return u.toString();
 }
 
-export async function startHarness(): Promise<Harness> {
+export async function startHarness(more: Record<string, string> = {}, withConsole = false): Promise<Harness> {
   const name = `s360_test_${randomBytes(4).toString('hex')}`;
   const root = new pg.Client({ connectionString: ADMIN });
   await root.connect();
@@ -37,6 +39,9 @@ export async function startHarness(): Promise<Harness> {
   await root.query(`do $$ begin
     if not exists (select 1 from pg_roles where rolname = '${APP_ROLE}') then
       create role ${APP_ROLE} login password '${APP_PASSWORD}';
+    end if;
+    if not exists (select 1 from pg_roles where rolname = '${CONSOLE_ROLE}') then
+      create role ${CONSOLE_ROLE} login password '${APP_PASSWORD}';
     end if; end $$`);
   await root.end();
 
@@ -46,12 +51,15 @@ export async function startHarness(): Promise<Harness> {
     migrationsFolder: fileURLToPath(new URL('../../../packages/db/migrations', import.meta.url)),
   });
   await pool.query(`grant s360_app to ${APP_ROLE}`);
+  await pool.query(`grant s360_console to ${CONSOLE_ROLE}`);
   await pool.end();
 
   const u = new URL(adminUrl);
   u.username = APP_ROLE;
   u.password = APP_PASSWORD;
   const appUrl = u.toString();
+  u.username = CONSOLE_ROLE;
+  const consoleUrl = u.toString();
   const env = loadEnv({
     NODE_ENV: 'test',
     LOGIN_RATE_LIMIT: '1000',
@@ -62,6 +70,8 @@ export async function startHarness(): Promise<Harness> {
     DATABASE_ADMIN_URL: adminUrl,
     SESSION_SECRET: randomBytes(32).toString('hex'),
     FIELD_ENCRYPTION_KEY: randomBytes(32).toString('base64'),
+    ...(withConsole ? { CONSOLE_DATABASE_URL: consoleUrl } : {}),
+    ...more,
   });
   const app = await createApp(env);
   await app.init();
@@ -70,6 +80,7 @@ export async function startHarness(): Promise<Harness> {
     http: request(app.getHttpServer()),
     adminUrl,
     appUrl,
+    consoleUrl,
     async close() {
       await app.close();
       const c = new pg.Client({ connectionString: ADMIN });

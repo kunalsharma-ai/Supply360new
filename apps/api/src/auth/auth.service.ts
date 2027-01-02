@@ -1,6 +1,25 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { DEFAULT_LOOK, Look, LookTheme, permissionsFor, type LoginRequest, type LoginResponse, type Role } from '@s360/contracts';
-import { sessions, settings, tenants, users, withTenant, type Db } from '@s360/db';
+import {
+  DEFAULT_LOOK,
+  featuresOffFor,
+  Look,
+  LookTheme,
+  permissionsFor,
+  type LoginRequest,
+  type LoginResponse,
+  type Role,
+} from '@s360/contracts';
+import {
+  plans,
+  platformFeaturesOff,
+  sessions,
+  settings,
+  subscriptions,
+  tenants,
+  users,
+  withTenant,
+  type Db,
+} from '@s360/db';
 import * as argon2 from 'argon2';
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import { AuditService } from '../audit/audit.service.js';
@@ -220,10 +239,20 @@ export class AuthService {
     if (!claims) return null;
     return withTenant(this.db, claims.tid, async (tx) => {
       const [row] = await tx
-        .select({ s: sessions, u: users, t: tenants })
+        .select({
+          s: sessions,
+          u: users,
+          t: tenants,
+          planFeatures: plans.features,
+          featuresOn: subscriptions.featuresOn,
+          featuresOff: subscriptions.featuresOff,
+          platformOff: sql<string[]>`array(select ${platformFeaturesOff.feature} from ${platformFeaturesOff})`,
+        })
         .from(sessions)
         .innerJoin(users, eq(users.id, sessions.userId))
         .innerJoin(tenants, eq(tenants.id, sessions.tenantId))
+        .leftJoin(subscriptions, eq(subscriptions.tenantId, sessions.tenantId))
+        .leftJoin(plans, eq(plans.id, subscriptions.planId))
         .where(and(eq(sessions.id, claims.sid), isNull(sessions.revokedAt), sql`${sessions.expiresAt} > now()`))
         .limit(1);
       if (!row || row.u.status !== 'active' || row.t.status !== 'active') return null;
@@ -237,6 +266,12 @@ export class AuthService {
         name: row.u.name,
         roles,
         permissions: permissionsFor(roles),
+        featuresOff: featuresOffFor({
+          planFeatures: row.planFeatures,
+          featuresOn: row.featuresOn ?? [],
+          featuresOff: row.featuresOff ?? [],
+          platformOff: row.platformOff,
+        }),
         sessionId: row.s.id,
         correlationId,
         stage: row.s.stage,

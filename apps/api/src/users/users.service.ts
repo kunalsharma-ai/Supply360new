@@ -7,6 +7,7 @@ import { AuthService } from '../auth/auth.service.js';
 import type { RequestContext } from '../common/context.js';
 import { problem } from '../common/problem.js';
 import { DB } from '../db/db.module.js';
+import { roomForOneMore } from './user-limit.js';
 
 type Row = typeof users.$inferSelect;
 const summary = (u: Row): UserSummary => ({
@@ -59,6 +60,7 @@ export class UsersService {
     return withTenant(this.db, ctx.tenantId, async (tx) => {
       const [exists] = await tx.select({ id: users.id }).from(users).where(eq(users.email, body.email)).limit(1);
       if (exists) throw problem.conflict('email_taken', 'Someone in this workspace already uses that e-mail');
+      await roomForOneMore(tx, ctx.tenantId);
       const [u] = await tx
         .insert(users)
         .values({ tenantId: ctx.tenantId, email: body.email, name: body.name, roles: body.roles, passwordHash: hash })
@@ -97,6 +99,7 @@ export class UsersService {
       if (!before) throw problem.notFound('User not found');
       if (id === ctx.userId) throw problem.forbidden('self_change', 'You cannot disable your own account');
       this.assertGrantable(ctx, before.roles as Role[]);
+      if (status === 'active' && before.status !== 'active') await roomForOneMore(tx, ctx.tenantId);
       const [u] = await tx
         .update(users)
         .set({ status, lockedUntil: null, failedSignIns: 0 })

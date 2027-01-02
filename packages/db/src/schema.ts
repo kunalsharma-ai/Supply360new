@@ -2,10 +2,12 @@ import { sql } from 'drizzle-orm';
 import {
   boolean,
   customType,
+  date,
   index,
   integer,
   bigint,
   jsonb,
+  numeric,
   pgEnum,
   pgTable,
   text,
@@ -1510,3 +1512,209 @@ export const greetingPrefs = pgTable(
   },
   (t) => [index('greeting_prefs_tenant').on(t.tenantId)],
 );
+
+/*
+ * The Samp360 DIY Console (docs/console.md). Its own tables have no tenant: only the role s360_console may read them,
+ * and the app's role gets no more than it needs to keep to a plan (0047_console_access.sql).
+ */
+export const plans = pgTable('plans', {
+  id: id(),
+  name: text('name').notNull().unique(),
+  description: text('description').notNull().default(''),
+  /** active | archived. An archived plan stays with the workspaces that have it. */
+  status: text('status').notNull().default('active'),
+  currency: text('currency').notNull(),
+  monthlyPrice: numeric('monthly_price', { precision: 12, scale: 2, mode: 'number' }),
+  yearlyPrice: numeric('yearly_price', { precision: 12, scale: 2, mode: 'number' }),
+  trialDays: integer('trial_days').notNull().default(0),
+  userLimit: integer('user_limit'),
+  /** contracts FEATURES */
+  features: text('features').array().notNull(),
+  createdAt: createdAt(),
+});
+
+/** What a workspace may use. No row, or no plan, means everything and no limit, as before there were plans. */
+export const subscriptions = pgTable(
+  'subscriptions',
+  {
+    id: id(),
+    tenantId: tenantId(),
+    planId: uuid('plan_id').references(() => plans.id, { onDelete: 'restrict' }),
+    startsOn: date('starts_on', { mode: 'string' }),
+    trialEndsOn: date('trial_ends_on', { mode: 'string' }),
+    endsOn: date('ends_on', { mode: 'string' }),
+    cancelled: boolean('cancelled').notNull().default(false),
+    userLimit: integer('user_limit'),
+    featuresOn: text('features_on').array().notNull().default([]),
+    featuresOff: text('features_off').array().notNull().default([]),
+    note: text('note').notNull().default(''),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('subscriptions_tenant').on(t.tenantId), index('subscriptions_plan').on(t.planId)],
+);
+
+/** Features switched off for every workspace. */
+export const platformFeaturesOff = pgTable('platform_features_off', {
+  feature: text('feature').primaryKey(),
+  since: timestamp('since', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const consoleAdmins = pgTable('console_admins', {
+  id: id(),
+  email: text('email').notNull().unique(),
+  name: text('name').notNull(),
+  role: text('role').notNull(),
+  status: text('status').notNull().default('active'),
+  /** Argon2id. Null until the person has chosen one with their link. */
+  passwordHash: text('password_hash'),
+  totpSecret: text('totp_secret'),
+  mfaEnabled: boolean('mfa_enabled').notNull().default(false),
+  totpLastStep: bigint('totp_last_step', { mode: 'number' }),
+  failedSignIns: integer('failed_sign_ins').notNull().default(0),
+  lockedUntil: timestamp('locked_until', { withTimezone: true }),
+  lastSignInAt: timestamp('last_sign_in_at', { withTimezone: true }),
+  /** SHA-256 of the one-time link to choose a password. */
+  linkHash: text('link_hash').unique(),
+  linkExpiresAt: timestamp('link_expires_at', { withTimezone: true }),
+  createdAt: createdAt(),
+});
+
+export const consoleSessions = pgTable(
+  'console_sessions',
+  {
+    id: id(),
+    adminId: uuid('admin_id')
+      .notNull()
+      .references(() => consoleAdmins.id, { onDelete: 'cascade' }),
+    /** password: the code is still owed; full: signed in. */
+    stage: text('stage').notNull(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    revokedAt: timestamp('revoked_at', { withTimezone: true }),
+    ip: text('ip'),
+    createdAt: createdAt(),
+  },
+  (t) => [index('console_sessions_admin').on(t.adminId)],
+);
+
+/** Append-only. Also the history of every subscription. */
+export const consoleAudit = pgTable(
+  'console_audit',
+  {
+    id: id(),
+    at: timestamp('at', { withTimezone: true }).notNull().defaultNow(),
+    adminId: uuid('admin_id'),
+    actor: text('actor').notNull(),
+    action: text('action').notNull(),
+    /** Not called tenant_id: these rows belong to the Console, not to the workspace. */
+    workspaceId: uuid('workspace_id').references(() => tenants.id, { onDelete: 'restrict' }),
+    target: text('target'),
+    reason: text('reason'),
+    before: jsonb('before'),
+    after: jsonb('after'),
+    ip: text('ip'),
+    correlationId: text('correlation_id'),
+  },
+  (t) => [
+    index('console_audit_at').on(t.at.desc().nullsFirst(), t.id.desc().nullsFirst()),
+    index('console_audit_workspace').on(t.workspaceId, t.at.desc().nullsFirst()),
+  ],
+);
+
+export const consoleSettings = pgTable('console_settings', {
+  key: text('key').primaryKey(),
+  value: jsonb('value').notNull(),
+  /** Only for mail: the password of the mail server. */
+  secretSealed: text('secret_sealed'),
+  version: integer('version').notNull().default(1),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** From a workspace's admins to the Samp360 DIY team. Questions from staff to their own admins are support_requests. */
+export const platformTickets = pgTable(
+  'platform_tickets',
+  {
+    id: id(),
+    tenantId: tenantId(),
+    number: integer('number').generatedAlwaysAsIdentity({ startWith: 1001 }).unique(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'restrict' }),
+    category: text('category').notNull(),
+    subject: text('subject').notNull(),
+    status: text('status').notNull().default('new'),
+    priority: text('priority').notNull().default('normal'),
+    assignedTo: uuid('assigned_to').references(() => consoleAdmins.id, { onDelete: 'set null' }),
+    resolvedAt: timestamp('resolved_at', { withTimezone: true }),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+    createdAt: createdAt(),
+  },
+  (t) => [index('platform_tickets_updated').on(t.tenantId, t.updatedAt.desc().nullsFirst())],
+);
+export const platformTicketMessages = pgTable(
+  'platform_ticket_messages',
+  {
+    id: id(),
+    tenantId: tenantId(),
+    ticketId: uuid('ticket_id')
+      .notNull()
+      .references(() => platformTickets.id, { onDelete: 'cascade' }),
+    /** One of the two: a person of the workspace, or a Console admin. */
+    userId: uuid('user_id').references(() => users.id, { onDelete: 'set null' }),
+    adminId: uuid('admin_id').references(() => consoleAdmins.id, { onDelete: 'set null' }),
+    author: text('author').notNull(),
+    fromTeam: boolean('from_team').notNull(),
+    /** A note between Console admins. The database hides it from the app's role. */
+    internal: boolean('internal').notNull().default(false),
+    body: text('body').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index('platform_ticket_messages_ticket').on(t.tenantId, t.ticketId, t.createdAt)],
+);
+
+/** Mail of the platform itself, sent by the Console's mail server. Without links or secrets: those are made when it goes. */
+export const consoleMails = pgTable(
+  'console_mails',
+  {
+    id: id(),
+    /** contracts AUTOMATIC_MAILS */
+    kind: text('kind').notNull(),
+    /** The workspace whose one invitation this is. Unique, so it can never go twice. */
+    invitationFor: uuid('invitation_for')
+      .unique()
+      .references(() => tenants.id, { onDelete: 'restrict' }),
+    workspaceId: uuid('workspace_id').references(() => tenants.id, { onDelete: 'restrict' }),
+    userId: uuid('user_id').references(() => users.id, { onDelete: 'set null' }),
+    toAddress: text('to_address').notNull(),
+    subject: text('subject'),
+    body: text('body'),
+    /** A page of the app, for the button. */
+    path: text('path'),
+    /** queued | sent | failed | skipped */
+    status: text('status').notNull().default('queued'),
+    attempts: integer('attempts').notNull().default(0),
+    nextAt: timestamp('next_at', { withTimezone: true }).notNull().defaultNow(),
+    detail: text('detail'),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index('console_mails_waiting')
+      .on(t.nextAt)
+      .where(sql`status = 'queued'`),
+    index('console_mails_recent').on(t.createdAt.desc().nullsFirst()),
+  ],
+);
+
+/** Results of changes asked for by the Master Samp Console, by its command id, so that asking again changes nothing. */
+export const masterCommands = pgTable('master_commands', {
+  id: text('id').primaryKey(),
+  type: text('type').notNull(),
+  result: jsonb('result').notNull(),
+  createdAt: createdAt(),
+});
+
+/** Requests of the Master Samp Console that were used already, so none counts twice. */
+export const masterRequestIds = pgTable('master_request_ids', {
+  jti: text('jti').primaryKey(),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+});

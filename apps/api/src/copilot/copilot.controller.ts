@@ -2,12 +2,13 @@ import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Put } from
 import { CopilotAiUpdate, CopilotAsk, CopilotDecision, CopilotModelList } from '@s360/contracts';
 import type { z } from 'zod';
 import type { RequestContext } from '../common/context.js';
-import { Ctx, RequirePermissions } from '../common/decorators.js';
+import { Ctx, RequirePermissions, NeedsFeature } from '../common/decorators.js';
 import { ZodPipe } from '../common/zod.pipe.js';
 import { CopilotAiService } from './ai/copilot-ai.service.js';
 import { CopilotService } from './copilot.service.js';
 
 @Controller('copilot')
+@NeedsFeature('copilot')
 export class CopilotController {
   constructor(
     private readonly svc: CopilotService,

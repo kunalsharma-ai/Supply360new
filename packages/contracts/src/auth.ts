@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { Look, LookTheme } from './look.js';
+import { Feature } from './features.js';
 import { Permission, Role } from './roles.js';
 
 export const LoginRequest = z.object({
@@ -33,6 +34,8 @@ export const Me = z.object({
   tenant: z.object({ id: z.string().uuid(), slug: z.string(), name: z.string() }),
   roles: z.array(Role),
   permissions: z.array(Permission),
+  /** Features that are not part of the workspace's plan. */
+  featuresOff: z.array(Feature),
   /** Null until the person has chosen a look; the workspace's theme applies until then. */
   look: Look.nullable(),
   defaultTheme: LookTheme,
