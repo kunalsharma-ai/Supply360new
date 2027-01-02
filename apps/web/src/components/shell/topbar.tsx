@@ -130,7 +130,7 @@ function Trail() {
           )}
         </ol>
       </nav>
-      {here?.href === path && path !== '/' && (
+      {here?.href === path && path !== '/dashboard' && (
         <Tooltip label={pinned ? 'Take out of the menu' : 'Pin to the menu'}>
           <button
             onClick={() => togglePin(here)}
@@ -320,7 +320,7 @@ export function Topbar({
       <button className={cn(round, 'lg:hidden')} onClick={onOpenMobileNav} aria-label="Open navigation">
         <Menu />
       </button>
-      <Link href="/" aria-label="Samp360 DIY, go to Home" className="shrink-0 rounded-lg lg:hidden">
+      <Link href="/dashboard" aria-label="Samp360 DIY, go to Home" className="shrink-0 rounded-lg lg:hidden">
         <Logo compact className="sm:hidden" onDark={look.menu !== 'light' || !!look.menuColour} />
         <Logo className="hidden sm:flex" onDark={look.menu !== 'light' || !!look.menuColour} />
       </Link>

@@ -43,7 +43,7 @@ export function Greeter({ example, onExampleDone }: { example: Greeting | null; 
       };
     }
     const project = path.match(PROJECT)?.[1];
-    if (path !== '/' && !project) return;
+    if (path !== '/dashboard' && !project) return;
     const moment: Pick<GreetingMoment, 'at' | 'projectId'> = project
       ? { at: 'project', projectId: project }
       : { at: 'open' };

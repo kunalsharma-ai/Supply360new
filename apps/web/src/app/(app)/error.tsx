@@ -19,7 +19,7 @@ export default function PageError({ error, reset }: { error: Error & { digest?: 
           <RotateCcw /> Try again
         </Button>
         <Button asChild>
-          <a href="/">
+          <a href="/dashboard">
             <House /> Go to Home
           </a>
         </Button>

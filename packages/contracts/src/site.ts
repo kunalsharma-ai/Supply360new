@@ -532,6 +532,16 @@ export interface Enquiry {
   createdAt: string;
 }
 
+const SITE_PATHS = new Set<string>(['/home', '/robots.txt', '/sitemap.xml', '/icon-192.png', '/icon-512.png']);
+/**
+ * The website and the app share one address. True for the pages and files of the website; everything else belongs to the
+ * app. Whole branches count as the website's, so that old addresses in them can lead on.
+ */
+export const isSitePath = (path: string) =>
+  SITE_PAGES.some((p) => p.path === path) ||
+  SITE_PATHS.has(path) ||
+  /^\/(platform|solutions|guides|tools|film|media|social|brands|site-assets)\//.test(path);
+
 /** The Website page of the app. `runs` is false for a workspace that does not run the website. */
 export interface SiteAdmin {
   runs: boolean;

@@ -42,7 +42,7 @@ const others = (list: Place[], p: Place) => list.filter((x) => x.href !== p.href
 /** Called by every page header. Home is always one press away, so it is not worth a line. */
 export function visit(p: Place) {
   const m = read();
-  write({ ...m, here: p, recent: p.href === '/' ? m.recent : [p, ...others(m.recent, p)].slice(0, 6) });
+  write({ ...m, here: p, recent: p.href === '/dashboard' ? m.recent : [p, ...others(m.recent, p)].slice(0, 6) });
 }
 export function togglePin(p: Place) {
   const m = read();
