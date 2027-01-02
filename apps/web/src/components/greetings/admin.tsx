@@ -129,7 +129,7 @@ function Rules({ data }: { data: GreetingAdmin }) {
                 <div
                   className="sky grid h-20 w-28 shrink-0 place-items-center overflow-hidden rounded-xl"
                   data-sky={g.sky}
-                  // The picture stands still here: thirteen that move would be too much.
+                  // The picture stands still here: fourteen that move would be too much.
                   data-motion="off"
                 >
                   <Scene scene={g.scene} sky={g.sky} className="h-14 w-24" />
@@ -144,7 +144,8 @@ function Rules({ data }: { data: GreetingAdmin }) {
                   <p className="mt-1 text-sm text-muted">{when}</p>
                 </div>
               </div>
-              <div className="grid grid-cols-2 gap-3 px-4 pb-4">
+              {/* The film looks as it was made. */}
+              <div className="grid grid-cols-2 gap-3 px-4 pb-4" hidden={k === 'story'}>
                 <label className="text-xs font-semibold">
                   Animation
                   <Select

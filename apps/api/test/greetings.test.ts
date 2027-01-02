@@ -63,6 +63,21 @@ describe('greetings', () => {
     expect(await next('signin')).toBeNull();
   });
 
+  it('shows the film once for each person, or as often as an admin decides', async () => {
+    await forget();
+    await only('story', 'login');
+    expect(await next('signin')).toMatchObject({ kind: 'story', key: 'story', film: true });
+    expect(await next('signin')).toMatchObject({ kind: 'login' });
+    expect(await next('open')).toBeNull();
+    await setup({ story: { ...DEFAULT_SETUP.rules.story, every: 'month' } });
+    expect(await next('signin')).toMatchObject({ kind: 'story', key: `story:${today.slice(0, 7)}` });
+    expect((await next('signin'))?.kind).not.toBe('story');
+    await put('/mine', { ...(await agent.get('/api/v1/greetings/mine')).body, off: ['story'] });
+    await forget();
+    expect((await next('signin'))?.kind).not.toBe('story');
+    await put('/mine', { ...(await agent.get('/api/v1/greetings/mine')).body, off: [] });
+  });
+
   it('says welcome back after three days, not sooner', async () => {
     await forget();
     await only('back', 'login');

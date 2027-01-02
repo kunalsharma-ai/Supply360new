@@ -6,6 +6,7 @@ import { Role } from './roles.js';
  * it has. A new kind, scene or sky is one more line here, and no page has to change.
  */
 export const GREETING_KINDS = [
+  'story',
   'first',
   'login',
   'back',
@@ -74,6 +75,7 @@ const rule = (scene: GreetingScene, sky: GreetingSky, every: GreetingEvery): Gre
   roles: [],
 });
 export const DEFAULT_RULES: Record<GreetingKind, GreetingRule> = {
+  story: rule('reveal', 'royal', 'event'),
   first: rule('reveal', 'royal', 'event'),
   login: rule('reveal', 'auto', 'signin'),
   back: rule('path', 'royal', 'event'),
@@ -90,6 +92,7 @@ export const DEFAULT_RULES: Record<GreetingKind, GreetingRule> = {
 };
 
 export const KIND_TEXT: Record<GreetingKind, { name: string; when: string }> = {
+  story: { name: 'The Samp360 film', when: 'After signing in, once for each person unless you choose more often' },
   first: { name: 'First visit', when: 'The very first time someone signs in' },
   login: { name: 'Signing in', when: 'After signing in' },
   back: { name: 'Welcome back', when: 'After three days or more away' },
@@ -106,6 +109,7 @@ export const KIND_TEXT: Record<GreetingKind, { name: string; when: string }> = {
 };
 /** Those that may fill the screen after signing in. The others are a small card that covers no work. */
 export const FILM_KINDS: readonly GreetingKind[] = [
+  'story',
   'first',
   'login',
   'back',
@@ -180,6 +184,7 @@ const day = (id: string, date: string, title: string, line: string) => ({
  * Eid moves every year, so an admin adds those with the right day.
  */
 export const BUILT_IN_GREETINGS: (GreetingInput & { id: string })[] = [
+  ...m('story', [['Welcome, {name}. This is Samp360 DIY.', 'Who we are and how we help, in one minute.']]),
   ...m('first', [
     ['Welcome to Samp360 DIY, {name}', 'Projects arrive by themselves. You choose the people and press Launch.'],
     ['Good to have you here, {name}', 'Home always tells you what to do next. Start there.'],
@@ -302,6 +307,7 @@ export type GreetingSetup = z.infer<typeof GreetingSetup>;
 export const DEFAULT_SETUP: GreetingSetup = { on: true, perDay: 5, rules: DEFAULT_RULES };
 /** Kinds that can come again have a choice of how often; the rest come once for each thing they are about. */
 export const KIND_EVERY: Partial<Record<GreetingKind, readonly GreetingEvery[]>> = {
+  story: ['event', 'month', 'week', 'day', 'signin'],
   login: ['signin', 'day', 'week', 'month'],
   daily: ['day', 'week', 'month'],
 };

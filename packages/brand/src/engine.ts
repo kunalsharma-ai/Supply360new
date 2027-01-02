@@ -1,4 +1,4 @@
-import { WORLD } from './world';
+import { WORLD } from './world.ts';
 
 /** What the dots can turn into. */
 export type Shape =
@@ -28,7 +28,7 @@ interface Dot {
   next: boolean;
   wait: number;
 }
-type Point = [x: number, y: number, r: number, hot: boolean];
+export type Point = [x: number, y: number, r: number, hot: boolean];
 
 const TAU = Math.PI * 2;
 const STEP = 1000 / 60;
@@ -101,7 +101,7 @@ function board(W: number, H: number, want: number, draw: (c: CanvasRenderingCont
   return out;
 }
 
-function points(s: Shape, W: number, H: number, want: number, font: string): Point[] {
+export function points(s: Shape, W: number, H: number, want: number, font: string): Point[] {
   if (s.kind === 'map') return world(W, H);
   if (s.kind === 'bars') return bars(W, H, s.bars);
   if (s.kind === 'rings') return rings(W, H);

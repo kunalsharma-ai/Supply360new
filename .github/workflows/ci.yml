@@ -28,6 +28,8 @@ jobs:
       - run: npm i -g pnpm@12.23.0
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
+        env:
+          SITE_URL: http://localhost:3100
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm test:integration
@@ -37,6 +39,8 @@ jobs:
           DATABASE_URL: postgres://s360_api:ci-api-password@localhost:5432/supply360
           S360_DEMO_PASSWORD: ci-demo-password-2026
           NODE_ENV: development
+          S360_SITE_TENANT: demo
+          SITE_URL: http://localhost:3100
         run: |
           psql postgres://postgres:postgres@localhost:5432/postgres -c "create database supply360" -c "create role s360_api login password 'ci-api-password'"
           pnpm db:migrate
@@ -47,8 +51,13 @@ jobs:
           cp -r apps/web/.next/static apps/web/.next/standalone/apps/web/.next/static
           cp -r apps/web/public apps/web/.next/standalone/apps/web/
           (cd apps/web && S360_API_URL=http://localhost:4000 node .next/standalone/apps/web/server.js &)
-          npx -y wait-on@9.5.1 --timeout 120000 http://localhost:4000/api/v1/health http://localhost:3000/login
+          cp -r apps/site/.next/static apps/site/.next/standalone/apps/site/.next/static
+          cp -r apps/site/public apps/site/.next/standalone/apps/site/
+          (cd apps/site && PORT=3100 S360_API_URL=http://localhost:4000 node .next/standalone/apps/site/server.js &)
+          npx -y wait-on@9.5.1 --timeout 120000 http://localhost:4000/api/v1/health http://localhost:3000/login http://localhost:3100/about
           pnpm --filter @s360/web exec playwright install --with-deps chromium
+          SITE=http://localhost:3100 pnpm --filter @s360/site seo
+          SITE=http://localhost:3100 WITH_API=1 pnpm --filter @s360/site e2e
           E2E_PASSWORD=$S360_DEMO_PASSWORD pnpm --filter @s360/web e2e
 
   audit:
@@ -66,11 +75,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - name: Build API and web images
+      - name: Build API, web and website images
         env:
           POSTGRES_PASSWORD: ci
           S360_API_DB_PASSWORD: ci
-        run: docker compose --profile app build api web
+        run: docker compose --profile app build api web site
       - name: Production stack config (issue 13) and NGINX config are valid
         env:
           POSTGRES_PASSWORD: ci

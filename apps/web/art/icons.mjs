@@ -1,7 +1,7 @@
 /** Draws src/app/icon.svg and the PNG icons from the shapes of the logo. Run it after a change: node art/icons.mjs */
 import { writeFileSync } from 'node:fs';
 import { chromium } from 'playwright';
-import { BALL, linesPath, sPath } from '../src/components/shell/logo-shapes.ts';
+import { BALL, linesPath, sPath } from '@s360/brand/logo-shapes';
 
 const web = new URL('..', import.meta.url).pathname;
 /** The globe on the white tile of the Samp family. `corner` rounds the tile, `r` is the size of the globe. */

@@ -280,6 +280,20 @@ export const TOPICS: Topic[] = [
         a: 'Press the palette at the top. Choose one of ten themes, light, dark or the same as your computer, and your own colours if you like. You see it at once and it is kept when you press Apply. Only you see your choice, on every device.',
       },
       {
+        id: 'story',
+        q: 'Where is the Samp360 film?',
+        a: 'It welcomes everybody once after signing in, and can be skipped at any moment. To see it again, press "Watch the film" at the top of Help or on the sign-in page. Under Settings, Greetings you switch it off for yourself, and an admin decides how often it comes, or that it never does.',
+        href: '/settings/greetings',
+        go: 'Greetings',
+      },
+      {
+        id: 'website',
+        q: 'How do I change the website?',
+        a: 'An admin of the workspace that runs the website opens Settings, Website: titles, descriptions and keywords of every page, words for the pictures, old addresses, company details, statistics, an SEO check, and the messages people sent through the contact form.',
+        href: '/settings/website',
+        go: 'Website',
+      },
+      {
         id: 'film',
         q: 'Can I turn the greetings off?',
         a: 'Yes. "Go to my work" or Escape ends one at once. Under Settings, Greetings you choose which ones you want, add your birthday or first day at work, and switch a short sound on. An admin decides there what the whole workspace gets.',
@@ -460,6 +474,10 @@ export const GUIDES: Guide[] = [
 
 /** What changed lately, newest first. */
 export const NEWS: { title: string; text: string }[] = [
+  {
+    title: 'The Samp360 film',
+    text: 'One minute about what we do. It welcomes you once, and is always here under "Watch the film".',
+  },
   {
     title: 'A completely new design',
     text: 'Thousands of dots draw the map, your numbers and a picture for every section. Colours and dark mode are under the palette at the top.',

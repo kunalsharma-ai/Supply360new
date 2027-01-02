@@ -5,7 +5,7 @@ import { moduleForPath } from '@/lib/modules';
 import type { Section } from '@/lib/look';
 import { usePlace } from '../section';
 import { ModuleIcon } from '../shell/icons';
-import type { Travel } from './engine';
+import type { Travel } from '@s360/brand/engine';
 import { Dots, type Picture } from './dots';
 
 /** One picture of the scene and the words below it. `module` is the icon of a page. */

@@ -1,15 +1,20 @@
 'use client';
-import { CircleHelp, Mail, Network, Palette, Pause, Play, Rocket, Users } from 'lucide-react';
+import { CircleHelp, Clapperboard, Globe, Mail, Network, Palette, Pause, Play, Rocket, Users } from 'lucide-react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { cn } from '@/lib/cn';
 import { sectionVars } from '@/lib/look';
-import type { Travel } from '../dots/engine';
+import type { Travel } from '@s360/brand/engine';
 import { Dots, type Picture } from '../dots/dots';
 import { useFunMotion } from '../fun/use-fun-motion';
 import { LookPanel } from '../look/look-panel';
 import { useLook } from '../providers';
 import { Logo } from '../shell/logo';
+
+const Story = dynamic(() => import('../greetings/story'), { ssr: false });
+/** The public website, when this installation has one. */
+const SITE = process.env.SITE_URL;
 
 type Shot = { p: Picture; say: string };
 /** A greeting, and then what Samp360 DIY does, in the order it happens. */
@@ -89,16 +94,25 @@ export function AuthFrame({
 }) {
   const { look, mode } = useLook();
   const [open, setOpen] = useState(false);
+  const [film, setFilm] = useState(false);
   const top =
     'inline-flex h-11 items-center gap-2 rounded-full border-2 border-current px-3 sm:px-4 text-sm font-bold transition-opacity hover:opacity-75 [&_svg]:size-4.5';
   const card = cn('auth-card', shakes > 0 && (shakes % 2 ? 'shake' : 'shake-again'));
   const dark = !!room || tone === 'blue';
   const head = (
-    <header className="flex shrink-0 items-center justify-between gap-3">
+    <header className="flex shrink-0 flex-wrap items-center justify-between gap-3">
       <Link href="/login" aria-label="Samp360 DIY, sign in" className="rounded-lg">
         <Logo onDark={dark} />
       </Link>
-      <div className="flex gap-2">
+      <div className="flex gap-1.5 sm:gap-2">
+        {SITE && (
+          <a href={SITE} className={top} aria-label="Website">
+            <Globe /> <span className="hidden md:inline">Website</span>
+          </a>
+        )}
+        <button type="button" onClick={() => setFilm(true)} className={top} aria-label="Watch the film">
+          <Clapperboard /> <span className="hidden md:inline">Watch the film</span>
+        </button>
         <button type="button" onClick={() => setOpen(true)} className={top} aria-label="Colours and style">
           <Palette /> <span className="hidden sm:inline">Colours</span>
         </button>
@@ -144,6 +158,15 @@ export function AuthFrame({
             </div>
           </main>
         </div>
+      )}
+      {film && (
+        <Story
+          title="This is Samp360 DIY"
+          line="Who we are and how we help, in one minute."
+          sound
+          leaveText="Back"
+          onDone={() => setFilm(false)}
+        />
       )}
       <LookPanel open={open} onOpenChange={setOpen} />
     </div>

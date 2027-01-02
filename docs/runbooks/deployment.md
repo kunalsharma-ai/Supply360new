@@ -1,12 +1,12 @@
 # Deployment
 
 CI (`.github/workflows/ci.yml`) tests every pull request. Pushing a `vX.Y.Z` tag runs `release.yml`, which builds the
-API and web images, pushes them to GHCR with an SBOM and provenance, and prints their digests. **No workflow deploys.**
+API, web and website images, pushes them to GHCR with an SBOM and provenance, and prints their digests. **No workflow deploys.**
 A person runs the steps below with an approved change record.
 
 ## 1. Change record (before anything else)
 
-- Version tag and the two image digests from the release job summary.
+- Version tag and the three image digests from the release job summary.
 - What changes for users, which migrations run (`packages/db/migrations/`), and whether any are not backward compatible.
 - Approver: for production, Kunal (or the person he names). Record the approval in the change before step 3.
 - Rollback plan: the previous digests, and whether the migrations allow running the previous image (see step 5).
@@ -37,6 +37,10 @@ web app, and no container publishes a port. Containers talk over the private `su
 
 ## Notes per release
 
+- **Website and film** (migrations `0044`, `0045`, both only add): a new container `site` and a second port on
+  `supply-360`. Settings and steps are in [../website.md](../website.md). Without `SITE_URL` and `S360_SITE_TENANT` the
+  app works as before. Everybody sees the film once at the next sign-in; to prevent that, switch "The Samp360 film" off
+  under Settings, Greetings, When and how.
 - **Redesign, accounts and help** (migrations `0035`, `0036`, both only add): `WEB_ORIGIN` must be the public address of
   the web app, because password and confirmation links are built from it. Links are mailed only when the workspace has
   turned on e-mail under Notifications; otherwise an admin hands them over. People can ask for an account from the

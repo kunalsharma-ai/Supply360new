@@ -1,0 +1,22 @@
+{
+  "name": "@s360/brand",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "What the app and the website share: the logo, the moving dots and the film",
+  "sideEffects": false,
+  "exports": {
+    "./*": "./src/*.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "film": "node film/render.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.10",
+    "playwright": "1.65.1",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2"
+  }
+}

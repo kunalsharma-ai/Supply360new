@@ -129,9 +129,19 @@ check('MFA completes and returns to the page asked for', page.url().endsWith('/u
 const greeting = page.getByTestId('greeting');
 await greeting.waitFor();
 check(
-  'a first sign-in is greeted by name',
-  (await greeting.getAttribute('data-kind')) === 'first' && /DEMO/i.test(await greeting.innerText()),
+  'the film welcomes a first sign-in by name',
+  (await greeting.getAttribute('data-kind')) === 'story' && /DEMO/i.test(await greeting.innerText()),
 );
+const filmed = await page
+  .waitForFunction(() => document.querySelector('video')?.currentTime > 0.5, null, { timeout: 15000 })
+  .then(
+    () => page.locator('video').evaluate((v) => v.muted),
+    () => null,
+  );
+check('it plays by itself, without sound', filmed === true);
+await page.getByRole('button', { name: 'Pause' }).click();
+check('it can be paused', await page.locator('video').evaluate((v) => v.paused));
+await axe('the film');
 check(
   'the page behind the greeting is already loaded',
   (await page.locator('tbody tr').first().waitFor({ state: 'attached' }), true),
@@ -139,7 +149,7 @@ check(
 await shot('02b-welcome');
 await page.getByRole('button', { name: 'Go to my work' }).click();
 await greeting.waitFor({ state: 'detached' });
-check('one press ends the greeting', true);
+check('one press ends the film', true);
 await page.getByRole('heading', { name: 'People and roles' }).waitFor();
 await page.locator('tbody tr').first().waitFor();
 check('users page lists the DEMO accounts', (await page.locator('tbody tr').count()) >= 11);
@@ -216,7 +226,7 @@ const menuItems = page.getByRole('complementary', { name: 'Main navigation' }).g
 check('the menu has seven entries', (await menuItems.count()) === 7, (await menuItems.allInnerTexts()).join(', '));
 check(
   'Settings leads to every setup page, SampCode included',
-  (await page.getByRole('main').getByRole('listitem').getByRole('link').count()) === 11 &&
+  (await page.getByRole('main').getByRole('listitem').getByRole('link').count()) === 12 &&
     (await page
       .getByRole('main')
       .getByRole('link', { name: /SampCode/ })
@@ -265,11 +275,12 @@ for (let i = 0; i < (await shows.count()); i++) {
   await greeting.waitFor();
   scenes.add(await greeting.getAttribute('data-scene'));
   if (i < 9) await axe(`greeting ${await greeting.getAttribute('data-kind')}`);
+  if (i === 0) await fitsEverywhere('the film');
   const close = page.getByRole('button', { name: /^(Go to my work|Close the greeting)$/ });
   await close.click();
   await greeting.waitFor({ state: 'detached' });
 }
-check('thirteen kinds of greetings use eight scenes', (await shows.count()) === 13 && scenes.size === 8);
+check('fourteen kinds of greetings use eight scenes', (await shows.count()) === 14 && scenes.size === 8);
 await page.getByRole('link', { name: 'Messages', exact: true }).click();
 await page.getByRole('button', { name: 'New message' }).click();
 const words = page.getByRole('dialog', { name: 'New message' });
@@ -294,6 +305,51 @@ await page.getByTestId('rule-daily').waitFor();
 await axe('greeting rules');
 await fitsEverywhere('greeting rules');
 await shot('06b-greetings');
+await page.goto(`${BASE}/settings/website`);
+if (
+  await page
+    .getByTestId('site-page')
+    .first()
+    .waitFor({ timeout: 8000 })
+    .then(
+      () => true,
+      () => false,
+    )
+) {
+  await axe('website pages');
+  await fitsEverywhere('website pages');
+  await page.getByLabel('Search pages and keywords').fill('/about');
+  await page
+    .getByRole('button', { name: /^Change: / })
+    .first()
+    .click();
+  const seo = page.getByRole('dialog');
+  await seo.getByRole('textbox', { name: /^Title in search/ }).fill('About the team');
+  check(
+    'the search result is shown while typing',
+    (await seo.getByTestId('snippet').innerText()).includes('About the team'),
+  );
+  await axe('website page texts');
+  await shot('06c-website');
+  await seo.getByRole('button', { name: 'Save' }).click();
+  await seo.waitFor({ state: 'detached' });
+  await page.getByText('Changed here').waitFor();
+  const told = await page.evaluate(async () => (await (await fetch('/api/v1/site')).json()).pages['/about']?.title);
+  check('a new title reaches the website', told === 'About the team');
+  await page
+    .getByRole('button', { name: /^Change: / })
+    .first()
+    .click();
+  await seo.getByRole('button', { name: 'Back to the built-in text' }).click();
+  await seo.waitFor({ state: 'detached' });
+  for (const tab of ['Pictures', 'Redirects', 'Company and tracking', 'SEO check', 'Enquiries']) {
+    await page.getByRole('link', { name: tab, exact: true }).click();
+    await page.waitForTimeout(600);
+    await axe(`website: ${tab}`);
+    await fitsEverywhere(`website: ${tab}`);
+    await shot(`06d-website-${tab.split(' ')[0].toLowerCase()}`);
+  }
+} else check('the website page opens', false, 'the API needs S360_SITE_TENANT=demo');
 await page.goto(`${BASE}/security`);
 await page.getByRole('heading', { name: 'What protects this workspace' }).waitFor();
 await axe('security');
@@ -1277,7 +1333,9 @@ const nextSecret = (await page.locator('code.font-mono').first().textContent()).
 await page.fill('#code', new TOTP({ secret: Secret.fromBase32(nextSecret), period: 30, digits: 6 }).generate());
 await page.click('button[type=submit]');
 await greeting.waitFor();
+check('the film comes once for each person', (await greeting.getAttribute('data-kind')) === 'story');
 check('the greeting is not for the last person', !(await greeting.innerText()).includes('Tenant Admin'));
+await page.keyboard.press('Escape');
 await greeting.waitFor({ state: 'detached' });
 await page.getByRole('button', { name: 'Account menu' }).click();
 check(

@@ -2,7 +2,7 @@
 import { useEffect, useRef, type CSSProperties, type ReactNode } from 'react';
 import { cn } from '@/lib/cn';
 import { useFunMotion } from '../fun/use-fun-motion';
-import { createBoard, type Board, type Shape, type Travel } from './engine';
+import { createBoard, type Board, type Shape, type Travel } from '@s360/brand/engine';
 
 /** What a page asks for: a word or number, the world, bars, rings, or an icon. */
 export type Picture =

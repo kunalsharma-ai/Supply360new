@@ -2,7 +2,7 @@
 import { useEffect, useId, useRef } from 'react';
 import { cn } from '@/lib/cn';
 import { useFunMotion } from '../fun/use-fun-motion';
-import { BALL, LETTERS, linesPath, sPath } from './logo-shapes';
+import { BALL, LETTERS, linesPath, sPath } from '@s360/brand/logo-shapes';
 
 const TURN = Math.PI * 2;
 const slowDown = (x: number) => 1 - (1 - x) ** 3;

@@ -56,5 +56,14 @@ services:
     depends_on: { api: { condition: service_healthy } }
     profiles: ['app']
 
+  site:
+    build:
+      context: .
+      dockerfile: apps/site/Dockerfile
+      args: { S360_API_URL: 'http://api:4000', APP_URL: 'http://localhost:3000' }
+    ports: ['3100:3100']
+    depends_on: { api: { condition: service_healthy } }
+    profiles: ['app']
+
 volumes:
   pgdata:

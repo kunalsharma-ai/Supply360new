@@ -1,6 +1,8 @@
 'use client';
-import { Sparkles } from 'lucide-react';
+import { Clapperboard, Sparkles } from 'lucide-react';
+import dynamic from 'next/dynamic';
 import { useSearchParams } from 'next/navigation';
+import { useState } from 'react';
 import { HelpCentre } from '@/components/help/help-centre';
 import { Support } from '@/components/help/support';
 import { PageHeader } from '@/components/page-header';
@@ -8,9 +10,12 @@ import { LinkTabs } from '@/components/shell/page-tabs';
 import { useShell } from '@/components/shell/shell-context';
 import { Button } from '@/components/ui/button';
 
+const Story = dynamic(() => import('@/components/greetings/story'), { ssr: false });
+
 export default function HelpPage() {
   const asking = useSearchParams().get('view') === 'requests';
   const { openHow } = useShell();
+  const [film, setFilm] = useState(false);
   return (
     <>
       <PageHeader
@@ -21,9 +26,14 @@ export default function HelpPage() {
             : 'Answers, step-by-step guides, and people to ask.'
         }
         actions={
-          <Button onClick={openHow}>
-            <Sparkles /> How Samp360 DIY works
-          </Button>
+          <>
+            <Button onClick={() => setFilm(true)}>
+              <Clapperboard /> Watch the film
+            </Button>
+            <Button onClick={openHow}>
+              <Sparkles /> How Samp360 DIY works
+            </Button>
+          </>
         }
       />
       <LinkTabs
@@ -37,6 +47,15 @@ export default function HelpPage() {
       <div className="page-in" key={String(asking)}>
         {asking ? <Support /> : <HelpCentre inside />}
       </div>
+      {film && (
+        <Story
+          title="This is Samp360 DIY"
+          line="Who we are and how we help, in one minute."
+          sound
+          leaveText="Back to Help"
+          onDone={() => setFilm(false)}
+        />
+      )}
     </>
   );
 }

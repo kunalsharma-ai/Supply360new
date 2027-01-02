@@ -32,6 +32,10 @@ const Env = z.object({
   RECONCILE_MINUTES: z.coerce.number().int().min(0).max(1440).default(30),
   /** Key for participation link tokens. Defaults to a key derived from SESSION_SECRET. */
   PARTICIPATION_TOKEN_SECRET: z.string().min(32).optional(),
+  /** The workspace (its short name) that runs the public website: its admins change the pages and read the enquiries. */
+  S360_SITE_TENANT: z.string().trim().min(1).optional(),
+  /** Public address of the website, for links to it and for the SEO check. */
+  SITE_URL: z.string().url().optional(),
   SESSION_TTL_HOURS: z.coerce.number().int().min(1).max(24).default(12),
   COOKIE_SECURE: z
     .enum(['true', 'false'])

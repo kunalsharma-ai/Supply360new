@@ -59,6 +59,7 @@ import { SendController } from './sending/send.controller.js';
 import { SendingController } from './sending/sending.controller.js';
 import { AccountsController } from './accounts/accounts.controller.js';
 import { AccountsService } from './accounts/accounts.service.js';
+import { SiteController } from './site/site.controller.js';
 import { SupportController } from './support/support.controller.js';
 import { SendService } from './sending/send.service.js';
 import { SendingService } from './sending/sending.service.js';
@@ -122,6 +123,7 @@ export class AppModule {
         SendingController,
         AccountsController,
         SupportController,
+        SiteController,
         GreetingsController,
         AlertsController,
         HealthController,
