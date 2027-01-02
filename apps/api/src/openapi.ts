@@ -42,6 +42,8 @@ import {
   ResetPassword,
   SignupRequest,
   SupportCreate,
+  TicketCreate,
+  TicketMessage,
   SiteSettings,
   EnquiryCreate,
   EnquiryStatus,
@@ -111,6 +113,13 @@ export function buildOpenApi() {
       },
       '/support/{id}/messages': { post: op('Write on a support request', 'session', SupportReply) },
       '/support/{id}/status': { post: op('Close or reopen a support request', 'session', SupportStatus) },
+      // For workspaces. The Console's own routes are left out: this document is public.
+      '/team-support': {
+        get: op('Tickets to the Samp360 DIY team, with the support contact', 'settings.manage'),
+        post: op('Write to the Samp360 DIY team', 'settings.manage', TicketCreate),
+      },
+      '/team-support/{id}/messages': { post: op('Write on a ticket to the team', 'settings.manage', TicketMessage) },
+      '/team-support/{id}/close': { post: op('Close a ticket to the team', 'settings.manage') },
       '/fieldwork/trend': { get: op('Invited, started and completed per day, two weeks', 'projects.read') },
       '/users': {
         get: op('List users (keyset paging with ?after)', 'users.read'),

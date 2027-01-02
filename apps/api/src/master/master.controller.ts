@@ -5,6 +5,7 @@ import { SignedInbound } from '../common/decorators.js';
 import { problem } from '../common/problem.js';
 import { ZodPipe } from '../common/zod.pipe.js';
 import { ENV, type Env } from '../config.js';
+import { ConsoleAuth } from '../console/console.auth.js';
 import { Admin, type ConsoleContext } from '../console/console.common.js';
 import { ConsoleMail } from '../console/console.mail.js';
 import { COMMAND_SCOPE, CommandRequest, CONNECTION_SCOPE, LISTS, manifest } from './manifest.js';
@@ -17,6 +18,8 @@ const ListQuery = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(25),
 });
 
+const LaunchRequest = z.object({ admin: z.string().min(1).max(200) });
+
 /** The connection to the Master Samp Console (docs/console.md). Off unless MASTER_CONSOLE_KEYS is set. */
 @Controller('master/v1')
 @SignedInbound()
@@ -25,6 +28,7 @@ export class MasterController {
   constructor(
     private readonly master: MasterService,
     private readonly mail: ConsoleMail,
+    private readonly auth: ConsoleAuth,
     @Inject(ENV) private readonly env: Env,
   ) {}
 
@@ -65,6 +69,17 @@ export class MasterController {
   @NeedsScope('email.write')
   emailTest(@Admin() a: ConsoleContext, @Body(new ZodPipe(MailTest)) b: { to: string }) {
     return this.mail.test(a, b.to);
+  }
+
+  /** One sign-in: an address that opens the Console as the admin a Master Owner linked. The code stands after the #. */
+  @Post('launch')
+  @HttpCode(200)
+  @NeedsScope('console.open')
+  async launch(@Admin() a: ConsoleContext, @Body(new ZodPipe(LaunchRequest)) b: { admin: string }) {
+    const r = await this.auth.launch(a, b.admin);
+    return 'code' in r
+      ? { outcome: 'ready', url: `${new URL(this.env.WEB_ORIGIN).origin}/console/open#${r.code}` }
+      : { outcome: 'refused', message: r.refused };
   }
 
   @Post('commands')

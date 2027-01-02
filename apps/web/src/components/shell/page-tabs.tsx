@@ -45,12 +45,12 @@ export function LinkTabs({
 /** The other pages of the section that is open, in one line: the few of a group, or everything under Settings. */
 export function PageTabs() {
   const path = usePathname();
-  const { permissions } = useSession();
+  const me = useSession();
   const box = useRef<HTMLDivElement>(null);
   const mod = moduleForPath(path);
   const pages =
     mod && mod.href === path && path !== '/settings' && mod.under !== 'topbar' ? pagesUnder(mod.under ?? mod.key) : [];
-  const open = pages.filter((m) => mayOpen(m, permissions));
+  const open = pages.filter((m) => mayOpen(m, me));
   // Settings has more pages than fit beside each other: the open one is brought into view.
   useEffect(() => {
     const el = box.current;

@@ -25,6 +25,12 @@ export const SCOPES = [
   { key: 'stats.read', label: 'See counts', area: 'stats', access: 'read' },
   { key: 'email.read', label: 'See mail settings', area: 'settings', access: 'read' },
   { key: 'email.write', label: 'Change mail settings and send tests', area: 'settings', access: 'write' },
+  {
+    key: 'console.open',
+    label: 'Open the Samp360 DIY Console as a linked admin',
+    area: 'admins',
+    access: 'write',
+  },
   { key: 'clients.write', label: 'Create workspaces and send invitations', area: 'clients', access: 'write' },
 ] as const;
 export type MasterScope = (typeof SCOPES)[number]['key'] | typeof CONNECTION_SCOPE;
@@ -158,6 +164,7 @@ export const manifest = (env: string, version: string, plans: { id: string; name
   scopes: SCOPES,
   resources: LISTS,
   email: { readScope: 'email.read', writeScope: 'email.write' },
+  launch: { scope: 'console.open' },
   commands: [
     {
       type: 'organisation.create',

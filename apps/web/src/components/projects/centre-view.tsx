@@ -6,7 +6,7 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 import { PageHeader } from '@/components/page-header';
-import { useCan } from '@/components/session';
+import { useCan, useHas } from '@/components/session';
 import { Button } from '@/components/ui/button';
 import { Select } from '@/components/ui/input';
 import { Empty, ErrorState, Loading, NoPermission } from '@/components/ui/states';
@@ -30,6 +30,7 @@ const PAGE = 25;
 /** Every project on one page. The status is in the URL, so Back returns to it. */
 export function CentreView() {
   const canRead = useCan('projects.read');
+  const hasRequests = useHas('sample_requests');
   const router = useRouter();
   const group = parseGroup(useSearchParams().get('state'));
   const [q, setQ] = useState('');
@@ -61,9 +62,11 @@ export function CentreView() {
         title="Projects"
         description={`Projects arrive from ${Object.values(SOURCE_NAMES).join(' and ')} by themselves. Open one to see its next step.`}
         actions={
-          <Button asChild>
-            <Link href="/sample-requests">Sample requests</Link>
-          </Button>
+          hasRequests && (
+            <Button asChild>
+              <Link href="/sample-requests">Sample requests</Link>
+            </Button>
+          )
         }
       />
       <div className="space-y-5">

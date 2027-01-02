@@ -491,6 +491,43 @@ describe('console', () => {
     ).toBe(0);
   });
 
+  it('the Master Console opens the Console already signed in, as a linked admin and no more', async () => {
+    const admins = (await master('get', '/admins', 'admins.read')).body.items;
+    const mine = admins.find((a: { fields: { email: string } }) => a.fields.email === OWNER).id;
+    const ask = async (admin: string) => (await master('post', '/launch', 'console.open', { admin })).body;
+    const use = (code: string) => h.http.post('/api/v1/console/auth/open').set('x-s360-csrf', '1').send({ code });
+    expect((await master('post', '/launch', 'admins.read', { admin: mine })).status).toBe(403);
+    expect(await ask('nobody')).toMatchObject({ outcome: 'refused' });
+
+    const r = await ask(mine);
+    const url = new URL(r.url);
+    const code = url.hash.slice(1);
+    expect([r.outcome, url.pathname, url.search, code.length]).toEqual(['ready', '/console/open', '', 43]);
+    const kept = await db.query('select * from console_sessions where launch_hash is not null');
+    expect(JSON.stringify(kept.rows)).not.toContain(code);
+    const both = await Promise.all([use(code), use(code)]);
+    expect(both.map((x) => x.status).sort()).toEqual([204, 401]);
+    const cookie = String(both.find((x) => x.status === 204)!.headers['set-cookie']).split(';')[0]!;
+    const me = await h.http.get('/api/v1/console/auth/me').set('cookie', cookie);
+    expect(me.body).toMatchObject({ email: OWNER, role: 'owner' });
+
+    const late = new URL((await ask(mine)).url).hash.slice(1);
+    await db.query("update console_sessions set expires_at = now() - interval '1 second' where stage = 'launch'");
+    const answers = [await use(late), await use(code), await use('x')];
+    expect(answers.map((x) => [x.status, x.body.code])).toEqual(Array(3).fill([401, 'launch_invalid']));
+
+    // Disabled between asking and using, and then disabled from the start.
+    await admin('leaver@console.example.invalid', 'viewer');
+    const leaver = (await db.query("select id from console_admins where email = 'leaver@console.example.invalid'"))
+      .rows[0].id;
+    const early = new URL((await ask(leaver)).url).hash.slice(1);
+    await db.query("update console_admins set status = 'disabled' where id = $1", [leaver]);
+    expect((await use(early)).status).toBe(401);
+    expect(await ask(leaver)).toMatchObject({ outcome: 'refused', message: expect.stringContaining('disabled') });
+    const log = await db.query("select actor, target from console_audit where action = 'console.opened_from_master'");
+    expect(log.rows).toEqual([{ actor: 'Master Console: Mia Master', target: OWNER }]);
+  });
+
   it('the first page counts what is there', async () => {
     const o = (await call(owner, 'get', '/overview')).body;
     const n = await db.query(

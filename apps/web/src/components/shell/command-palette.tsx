@@ -34,7 +34,7 @@ export function CommandPalette({
   onLook: () => void;
 }) {
   const router = useRouter();
-  const { permissions } = useSession();
+  const me = useSession();
   const { look, mode, setLook } = useLook();
   const { recent } = usePlaces();
   const go = (href: string) => {
@@ -84,7 +84,7 @@ export function CommandPalette({
                 heading="Pages"
                 className="text-xs text-muted [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1.5"
               >
-                {MODULES.filter((m) => !m.onProject && mayOpen(m, permissions)).map((m) => (
+                {MODULES.filter((m) => !m.onProject && mayOpen(m, me)).map((m) => (
                   <Command.Item
                     key={m.key}
                     value={`${m.name} ${m.also ?? ''} ${m.key} ${m.summary}${m.key === 'execution' ? ` ${ON_PROJECT}` : ''}`}

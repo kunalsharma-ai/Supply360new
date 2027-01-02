@@ -37,6 +37,8 @@ web app, and no container publishes a port. Containers talk over the private `su
 
 ## Notes per release
 
+- **Console Admin** (migrations `0046` to `0048`, they only add): nothing changes for workspaces, and the Console stays
+  off until it is switched on as [../console.md](../console.md) says. Without a plan a workspace has everything and no limit.
 - **Website and film** (migrations `0044`, `0045`, both only add): a new container `site`, and visitors
   without a session see the website at `/` in place of the sign-in page. Settings and steps are in [../website.md](../website.md). Until `site` runs, the app answers as before. Everybody sees the film once at the next sign-in; to prevent that, switch "The Samp360 film" off
   under Settings, Greetings, When and how.

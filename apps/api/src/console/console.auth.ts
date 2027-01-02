@@ -12,6 +12,7 @@ import { consoleAdmins, consoleSessions, type Db } from '@s360/db';
 import * as argon2 from 'argon2';
 import { and, eq, gt, isNull } from 'drizzle-orm';
 import type { Request } from 'express';
+import { randomBytes } from 'node:crypto';
 import { jwtVerify, SignJWT } from 'jose';
 import { AuthService } from '../auth/auth.service.js';
 import { newTotpSecret, otpauthUri, verifyTotp } from '../auth/totp.js';
@@ -33,6 +34,7 @@ export const CONSOLE_COOKIE = 's360_console';
 /** The cookie is only ever sent to the Console's own routes. */
 export const CONSOLE_COOKIE_PATH = '/api/v1/console';
 const CODE_SECONDS = 10 * 60;
+const LAUNCH_SECONDS = 60;
 const AUDIENCE = 's360-console';
 const DUMMY_HASH = await argon2.hash('not-a-real-password-placeholder', { type: argon2.argon2id });
 type Client = { ip: string | null; correlationId: string };
@@ -157,6 +159,76 @@ export class ConsoleAuth {
     });
     if (!issued)
       throw problem.unauthorized('invalid_code', 'That code is not valid. Use the current code from your app.');
+    return issued;
+  }
+
+  /** A code that opens the Console as this admin, once and within a minute. Asked for by the Master Console only. */
+  async launch(master: ConsoleContext, adminId: string): Promise<{ code: string } | { refused: string }> {
+    const [a] = /^[0-9a-f-]{36}$/.test(adminId)
+      ? await on(this.maybe).select().from(consoleAdmins).where(eq(consoleAdmins.id, adminId))
+      : [];
+    if (!a) return { refused: 'This admin does not exist in the Samp360 DIY Console' };
+    if (a.status !== 'active') return { refused: `${a.name} is disabled in the Samp360 DIY Console` };
+    const code = randomBytes(32).toString('base64url');
+    await on(this.maybe).transaction(async (tx) => {
+      await tx.insert(consoleSessions).values({
+        adminId: a.id,
+        stage: 'launch',
+        launchHash: sha(code),
+        launchedBy: master.name,
+        expiresAt: new Date(Date.now() + LAUNCH_SECONDS * 1000),
+      });
+      await record(tx, master, { action: 'console.open_asked', target: a.email });
+    });
+    return { code };
+  }
+
+  /** Trades that code for the admin's normal session. The two steps of signing in were done in the Master Console. */
+  async open(code: string, c: Client): Promise<Issued> {
+    const issued = await on(this.maybe).transaction(async (tx) => {
+      const now = new Date();
+      const [l] = await tx
+        .update(consoleSessions)
+        .set({ revokedAt: now })
+        .where(
+          and(
+            eq(consoleSessions.launchHash, sha(code)),
+            eq(consoleSessions.stage, 'launch'),
+            isNull(consoleSessions.revokedAt),
+            gt(consoleSessions.expiresAt, now),
+          ),
+        )
+        .returning();
+      if (!l) return null;
+      const [a] = await tx
+        .update(consoleAdmins)
+        .set({ lastSignInAt: now })
+        .where(and(eq(consoleAdmins.id, l.adminId), eq(consoleAdmins.status, 'active')))
+        .returning();
+      if (!a) return null;
+      const ttl = (await readSetting(tx, 'security')).sessionHours * 3600;
+      const [s] = await tx
+        .insert(consoleSessions)
+        .values({
+          adminId: a.id,
+          stage: 'full',
+          launchedBy: l.launchedBy,
+          expiresAt: new Date(Date.now() + ttl * 1000),
+          ip: c.ip,
+        })
+        .returning({ id: consoleSessions.id });
+      const who = l.launchedBy ?? 'Master Console';
+      await record(
+        tx,
+        { ...this.who(a, c), email: who, name: who, master: true },
+        {
+          action: 'console.opened_from_master',
+          target: a.email,
+        },
+      );
+      return { token: await this.sign(s!.id, ttl), maxAgeSeconds: ttl };
+    });
+    if (!issued) throw problem.unauthorized('launch_invalid', 'This way in has been used already or has run out');
     return issued;
   }
 

@@ -3,6 +3,7 @@ import { QA_MODE_LABELS, type QaMode, type SyntheticQaSummary } from '@s360/cont
 import { useQuery } from '@tanstack/react-query';
 import { FlaskConical } from 'lucide-react';
 import Link from 'next/link';
+import { useHas } from '@/components/session';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardBody, CardHeader } from '@/components/ui/card';
 import { fmtTime } from '@/lib/ingestion';
@@ -25,6 +26,7 @@ export function SyntheticQaCard({
   show: 'used' | 'unused';
 }) {
   const q = useQuery({
+    enabled: useHas('sampintel'),
     queryKey: ['synthetic-qa', projectId],
     queryFn: () => api<SyntheticQaView>(`/projects/${projectId}/synthetic-qa`),
   });

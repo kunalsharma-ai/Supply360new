@@ -148,12 +148,12 @@ function Trail() {
 
 /** The few things people start most often, from any page. Only what this person may do is listed. */
 function Quick({ onCopilot }: { onCopilot?: () => void }) {
-  const { permissions } = useSession();
+  const me = useSession();
   const addPeople = useCan('users.manage');
   const may = (key: string) =>
     mayOpen(
       MODULES.find((m) => m.key === key)!,
-      permissions,
+      me,
     );
   const items = [
     may('audience-finder') && { href: '/audience/finder', icon: UserRoundSearch, label: 'Count people' },

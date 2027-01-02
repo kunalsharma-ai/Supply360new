@@ -66,6 +66,8 @@ const LogQuery = z.object({
   limit: z.coerce.number().int().min(1).max(200).default(50),
 });
 const ResetCode = z.object({ resetCode: z.boolean().default(false) });
+/** Any text is taken, so that every bad code gets the same answer. */
+const LaunchCode = z.object({ code: z.string().max(200) });
 const OnOff = z.object({ on: z.boolean() });
 const CodeOwed = () => SetMetadata(CONSOLE_CODE_OWED, true);
 const signIn = () => Throttle({ default: { limit: () => limits.login, ttl: 60_000 } });
@@ -120,6 +122,18 @@ export class ConsoleAuthController {
   @UseGuards(ConsoleOn)
   setPassword(@Body(new ZodPipe(ConsoleSetPassword)) b: ConsoleSetPassword, @Req() req: Request) {
     return this.auth.setPassword(b, clientOf(req));
+  }
+  /** From the Master Console, already signed in there. */
+  @Post('open')
+  @HttpCode(204)
+  @signIn()
+  @UseGuards(ConsoleOn)
+  async open(
+    @Body(new ZodPipe(LaunchCode)) b: { code: string },
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    this.cookie(res, await this.auth.open(b.code, clientOf(req)));
   }
   @Post('logout')
   @HttpCode(204)

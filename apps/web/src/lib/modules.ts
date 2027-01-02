@@ -1,4 +1,4 @@
-import type { Permission } from '@s360/contracts';
+import type { FeatureKey, Permission } from '@s360/contracts';
 
 /**
  * The Samp360 DIY modules (spec §3, which numbers 35; 7 and 8 share one screen; 36 is SampTrek Marketplace sample requests, 37 members' survey questions). `phase` is when it is built; a module whose phase has not arrived opens an
@@ -22,6 +22,8 @@ export interface ModuleDef {
   phase: number;
   /** Left out where everybody who is signed in may come. */
   permission?: Permission;
+  /** Left out where every plan has it. */
+  feature?: FeatureKey;
   ready?: boolean;
   /** Not in the menu: the module it is reached from. It still opens from links and the command palette. */
   under?: 'execution' | 'audience-finder' | 'reports' | 'settings' | 'topbar';
@@ -332,6 +334,7 @@ export const MODULES: ModuleDef[] = [
     href: '/copilot',
     phase: 7,
     ready: true,
+    feature: 'copilot',
     permission: 'copilot.use',
     summary: 'Ask about your projects in plain words.',
     also: 'AI Supply Copilot',
@@ -357,6 +360,7 @@ export const MODULES: ModuleDef[] = [
     href: '/integrations/sampintel',
     phase: 6,
     ready: true,
+    feature: 'sampintel',
     permission: 'sampintel.manage',
     summary: 'Test runs with made-up people, kept apart from real answers.',
     also: 'SampIntel AI Integration',
@@ -396,6 +400,7 @@ export const MODULES: ModuleDef[] = [
     href: '/reports',
     phase: 7,
     ready: true,
+    feature: 'reports',
     permission: 'reports.read',
     summary: 'Download results as Excel, CSV or JSON.',
     also: 'Reports and Analytics',
@@ -509,6 +514,7 @@ export const MODULES: ModuleDef[] = [
     group: 'Projects',
     href: '/sample-requests',
     phase: 7,
+    feature: 'sample_requests',
     permission: 'projects.read',
     ready: true,
     summary: "Orders from SampTrek's Marketplace.",
@@ -521,6 +527,7 @@ export const MODULES: ModuleDef[] = [
     group: 'Dispatch',
     href: '/survey-questions',
     phase: 7,
+    feature: 'member_questions',
     permission: 'projects.read',
     ready: true,
     summary: 'Questions members ask about a survey: tell the client, then answer.',
@@ -587,8 +594,11 @@ export const pagesUnder = (key: string): ModuleDef[] => {
   if (tabs) return tabs.tabs.map((t) => MODULES.find((m) => m.href === t.href)!);
   return key === 'settings' ? MODULES.filter((m) => m.under === 'settings') : [];
 };
-export const mayOpen = (m: ModuleDef, permissions: readonly Permission[]) =>
-  !m.permission || permissions.includes(m.permission);
+/** Who is asking: what the role allows, and what the workspace's plan leaves out. */
+type Asker = { permissions: readonly Permission[]; featuresOff: readonly FeatureKey[] };
+export const inPlan = (m: ModuleDef | undefined, off: readonly FeatureKey[]) => !m?.feature || !off.includes(m.feature);
+export const mayOpen = (m: ModuleDef, me: Asker) =>
+  (!m.permission || me.permissions.includes(m.permission)) && inPlan(m, me.featuresOff);
 
 /** The page a menu entry opens, or Help: the start of a section. */
 export const startsSection = (path: string) => path === '/help' || MENU.some((m) => m.href === path);

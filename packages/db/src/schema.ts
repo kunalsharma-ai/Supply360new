@@ -1586,8 +1586,12 @@ export const consoleSessions = pgTable(
     adminId: uuid('admin_id')
       .notNull()
       .references(() => consoleAdmins.id, { onDelete: 'cascade' }),
-    /** password: the code is still owed; full: signed in. */
+    /** password: the code is still owed; full: signed in; launch: only a code of the Master Console, not yet used. */
     stage: text('stage').notNull(),
+    /** SHA-256 of the code that opens the Console from the Master Console, once. */
+    launchHash: text('launch_hash').unique(),
+    /** Who opened it there, for the log. */
+    launchedBy: text('launched_by'),
     expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
     revokedAt: timestamp('revoked_at', { withTimezone: true }),
     ip: text('ip'),
