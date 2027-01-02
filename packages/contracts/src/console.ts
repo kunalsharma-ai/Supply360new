@@ -488,3 +488,54 @@ export interface ConsoleOverview {
   newWorkspaces: { month: string; n: number }[];
   attention: { text: string; href: string }[];
 }
+
+// ───────────────────────────── free trials ─────────────────────────────
+// The same shape as docs/trial-contract.md of the Master Samp Console. A visitor of the Sampledge website gets a workspace
+// of their own by themselves; what it includes is set here or in the Master Console, in one record.
+
+const trialKey = z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,99}$/);
+export const TrialSettings = z.object({
+  days: z.number().int('Enter whole days').min(1, 'Enter at least 1 day').max(365, 'Enter 365 days at most'),
+  plan: z.string().min(1).max(200).nullable(),
+  /** Only the ones that change. Ones left out stay as they are. */
+  features: z.record(trialKey, z.boolean()),
+  limits: z.record(trialKey, z.number().nullable()),
+});
+export const TrialSave = z.object({ baseVersion: z.string().min(1).max(200), settings: TrialSettings });
+export type TrialSave = z.infer<typeof TrialSave>;
+export interface TrialStatus {
+  version: string;
+  /** Why no trial can start now, or null. */
+  blocked: string | null;
+  /** A change reaches later trials only. A running one is changed on the workspace's own page. */
+  appliesTo: 'new';
+  days: number;
+  plan: string | null;
+  plans: { value: string; label: string }[];
+  features: { key: FeatureKey; label: string; group: null; included: boolean; fixed: boolean }[];
+  limits: { key: 'users'; label: string; value: number | null; min: number; max: number; fixed: boolean }[];
+}
+export interface TrialSaveResult {
+  outcome: 'applied' | 'refused' | 'conflict';
+  message?: string;
+  fields?: Record<string, string>;
+  status: TrialStatus;
+}
+export const TrialStart = z.object({
+  id: z.string().min(8).max(150),
+  company: z.string().trim().min(2).max(120),
+  name: z.string().trim().min(1).max(120),
+  /** The person has shown that this address is theirs. */
+  email: z.string().trim().toLowerCase().max(254).pipe(z.email()),
+  phone: z.string().trim().max(40).nullable(),
+  country: z
+    .string()
+    .regex(/^[A-Z]{2}$/)
+    .nullable(),
+  source: z.string().max(120),
+});
+export type TrialStart = z.infer<typeof TrialStart>;
+export type TrialStartResult =
+  | { outcome: 'started'; client: { id: string; name: string }; endsAt: string }
+  | { outcome: 'exists'; message: string }
+  | { outcome: 'refused'; message: string };

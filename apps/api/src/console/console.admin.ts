@@ -98,6 +98,17 @@ export class ConsoleAdminService {
     if (!x) throw problem.notFound('Admin not found');
     return x;
   }
+  /** From the Master Console anybody can be changed, so the rule about one's own account is not enough. */
+  private async keepsAnOwner(tx: Tx, id: string) {
+    const owners = await tx
+      .select({ id: consoleAdmins.id })
+      .from(consoleAdmins)
+      .where(and(eq(consoleAdmins.role, 'owner'), eq(consoleAdmins.status, 'active')))
+      .orderBy(asc(consoleAdmins.id))
+      .for('update');
+    if (owners.length === 1 && owners[0]!.id === id)
+      throw problem.conflict('last_owner', 'This is the only active primary admin. Make someone else one first.');
+  }
   private endSessions = (tx: Tx, id: string) =>
     tx
       .update(consoleSessions)
@@ -110,6 +121,7 @@ export class ConsoleAdminService {
       const before = { role: x.role, status: x.status };
       const after = { role: b.role ?? x.role, status: b.status ?? x.status };
       if (before.role === after.role && before.status === after.status) return;
+      if (after.role !== 'owner' || after.status !== 'active') await this.keepsAnOwner(tx, id);
       await tx
         .update(consoleAdmins)
         .set({ ...after, ...(after.status === 'disabled' ? { linkHash: null, linkExpiresAt: null } : {}) })
@@ -140,7 +152,8 @@ export class ConsoleAdminService {
 
   async settings(): Promise<ConsoleSettings> {
     const keys = Object.keys(DEFAULT_CONSOLE_SETTINGS) as ConsoleSettingsKey[];
-    const values = await Promise.all(keys.map(async (k) => [k, await readSetting(this.db, k)]));
+    const values: [string, unknown][] = [];
+    for (const k of keys) values.push([k, await readSetting(this.db, k)]);
     return Object.fromEntries(values) as ConsoleSettings;
   }
   saveSettings<K extends ConsoleSettingsKey>(a: ConsoleContext, key: K, value: ConsoleSettings[K]) {
@@ -164,12 +177,13 @@ export class ConsoleAdminService {
 
   // ───────────────────────────── enquiries of the website ─────────────────────────────
 
-  async enquiries(q: { q?: string; limit: number; offset: number }) {
+  async enquiries(q: { q?: string; id?: string; limit: number; offset: number }) {
     const text = q.q && `%${q.q.replace(/[\\%_]/g, '\\$&')}%`;
     const e = siteEnquiries;
-    const where = text
-      ? or(ilike(e.name, text), ilike(e.email, text), ilike(e.company, text), ilike(e.message, text))
-      : undefined;
+    const where = and(
+      q.id ? eq(e.id, q.id) : undefined,
+      text ? or(ilike(e.name, text), ilike(e.email, text), ilike(e.company, text), ilike(e.message, text)) : undefined,
+    );
     const [n] = await this.db.select({ n: count() }).from(e).where(where);
     const rows = await this.db
       .select()

@@ -1,5 +1,5 @@
 import { Body, Controller, Get, HttpCode, Inject, Param, Post, Query, UseGuards } from '@nestjs/common';
-import { MailSave, MailTest } from '@s360/contracts';
+import { MailSave, MailTest, TrialSave, TrialStart } from '@s360/contracts';
 import { z } from 'zod';
 import { SignedInbound } from '../common/decorators.js';
 import { problem } from '../common/problem.js';
@@ -8,13 +8,16 @@ import { ENV, type Env } from '../config.js';
 import { ConsoleAuth } from '../console/console.auth.js';
 import { Admin, type ConsoleContext } from '../console/console.common.js';
 import { ConsoleMail } from '../console/console.mail.js';
-import { COMMAND_SCOPE, CommandRequest, CONNECTION_SCOPE, LISTS, manifest } from './manifest.js';
-import { MasterGuard, NeedsScope } from './master.guard.js';
+import { ConsoleTrial } from '../console/console.trial.js';
+import { offered } from './commands.js';
+import { CommandRequest, CONNECTION_SCOPE, LISTS, manifest } from './manifest.js';
+import { MasterGuard, NeedsScope, OF_THE_COMMAND } from './master.guard.js';
 import { MasterService } from './master.service.js';
 
 const ListQuery = z.object({
   q: z.string().trim().max(200).optional(),
   after: z.string().max(500).optional(),
+  parent: z.uuid().optional(),
   limit: z.coerce.number().int().min(1).max(100).default(25),
 });
 
@@ -29,13 +32,14 @@ export class MasterController {
     private readonly master: MasterService,
     private readonly mail: ConsoleMail,
     private readonly auth: ConsoleAuth,
+    private readonly trial: ConsoleTrial,
     @Inject(ENV) private readonly env: Env,
   ) {}
 
   @Get('manifest')
   @NeedsScope(CONNECTION_SCOPE)
-  async manifest() {
-    return manifest(this.env.NODE_ENV, process.env.S360_VERSION || '0.1.0', await this.master.activePlans());
+  manifest() {
+    return manifest(this.env.NODE_ENV, process.env.S360_VERSION || '0.1.0', offered);
   }
   @Get('health')
   @NeedsScope(CONNECTION_SCOPE)
@@ -71,6 +75,32 @@ export class MasterController {
     return this.mail.test(a, b.to);
   }
 
+  @Get('trial')
+  @NeedsScope('trial.read')
+  trialStatus() {
+    return this.trial.status();
+  }
+  @Post('trial')
+  @HttpCode(200)
+  @NeedsScope('trial.write')
+  async trialSave(@Admin() a: ConsoleContext, @Body() body: unknown) {
+    const b = TrialSave.safeParse(body);
+    if (b.success) return this.trial.save(a, b.data);
+    // The entry itself: days, plan, or the key of a feature or limit.
+    const fields = Object.fromEntries(
+      b.error.issues
+        .filter((i) => i.path[0] === 'settings')
+        .map((i) => [String(i.path[2] ?? i.path[1] ?? 'days'), i.message]),
+    );
+    return { outcome: 'refused', message: 'Some entries do not fit', fields, status: await this.trial.status() };
+  }
+  @Post('trial/start')
+  @HttpCode(200)
+  @NeedsScope('trial.start')
+  trialStart(@Admin() a: ConsoleContext, @Body(new ZodPipe(TrialStart)) b: TrialStart) {
+    return this.master.startTrial(a, b);
+  }
+
   /** One sign-in: an address that opens the Console as the admin a Master Owner linked. The code stands after the #. */
   @Post('launch')
   @HttpCode(200)
@@ -84,7 +114,7 @@ export class MasterController {
 
   @Post('commands')
   @HttpCode(200)
-  @NeedsScope(COMMAND_SCOPE)
+  @NeedsScope(OF_THE_COMMAND)
   command(@Admin() a: ConsoleContext, @Body(new ZodPipe(CommandRequest)) b: CommandRequest) {
     return this.master.command(a, b);
   }
@@ -93,6 +123,13 @@ export class MasterController {
   list(@Param('list') name: string, @Query(new ZodPipe(ListQuery)) q: z.infer<typeof ListQuery>) {
     const list = LISTS.find((l) => l.resource === name);
     if (!list) throw problem.notFound();
+    if (!!list.parent !== !!q.parent) throw problem.badRequest('parent', 'This list belongs to a record');
     return this.master.list(list.resource, q);
+  }
+  @Get(':list/:id')
+  details(@Param('list') name: string, @Param('id') id: string) {
+    const list = LISTS.find((l) => l.resource === name);
+    if (!list?.details) throw problem.notFound();
+    return this.master.details(list.resource, id);
   }
 }

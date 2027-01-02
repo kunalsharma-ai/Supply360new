@@ -40,7 +40,7 @@ To switch it off again, empty `S360_CONSOLE_DB_PASSWORD` and restart the API. Pl
 | Enquiries      | Messages from the public website                                                                        |
 | Console admins | Who may come in, and with which role                                                                    |
 | Mail           | The mail server of Samp360 DIY itself, and which mails go out by themselves                             |
-| Settings       | Default plan, warnings, support address and hours, sign-in rules                                        |
+| Settings       | Default plan, warnings, support address and hours, sign-in rules, what a free trial includes            |
 | Log            | Every change, with who made it and why. Changes to a workspace also stand in the log of that workspace  |
 
 Roles: primary admin, admin, support and viewer. Each page says what a role may not do by leaving the button out, and the
@@ -61,22 +61,32 @@ API checks it again. There is always at least one primary admin.
 
 ## The Master Samp Console
 
-The same things can be seen in the Master Samp Console, and its admins open this Console already signed in.
+Every section of this Console can be seen and changed in the Master Samp Console, and its admins open this Console already
+signed in. Before a change is made, it shows what would change; the rules are the ones of this Console.
 
 1. There, register an application with the key `samp360-diy`, the API address `https://<address of the app>/api/v1` and the
    Console Admin address `https://<address of the app>/console`. The environment must equal `NODE_ENV` here.
 2. Copy the line it shows into `MASTER_CONSOLE_KEYS` and restart the API. While a key is replaced, two stand there with a
    comma between them.
-3. Test the connection and approve what it may do. Everything is a separate permission: eight lists, the counts, the mail
-   settings, creating workspaces with their invitation, and opening this Console.
+3. Test the connection and approve what it may do. Seeing and changing are separate permissions for each section.
 4. For one sign-in, a Master Owner links each of their admins to one account under **Console admins**. "Open Samp360 DIY
    console" then opens it as that account, with its role and no more. The way in works once, for a minute.
 
 Every request is signed and counts once. What the Master Console does stands in the log as "Master Console: name".
+Password links go to the person by mail and never appear in the Master Console, so those need a working mail server.
 To cut the connection, empty `MASTER_CONSOLE_KEYS` and restart the API.
+
+## Free trials from the website
+
+A visitor of the Sampledge website who confirmed their address gets a workspace, without anybody here doing something. What
+it includes stands under **Settings**, **Free trial**, and is the same record in the Master Console: plan, days, people and
+features. Trials start once they are switched on in the Master Console, and only while the mail server and the invitation
+are on, because the invitation is the way in. An address that has an account already gets no second workspace. A change
+counts for later trials; a running one is changed on the page of its workspace. **The end of a trial stops nothing**, like
+the end of any subscription: suspend the workspace if it should stop.
 
 ## For developers
 
-Server: `apps/api/src/console` and `apps/api/src/master`. Screens: `apps/web/src/app/console`. Tests:
+Server: `apps/api/src/console` and `apps/api/src/master` (`commands.ts` holds every change the Master Console can make). Screens: `apps/web/src/app/console`. Tests:
 `apps/api/test/console.test.ts`, and in the browser `pnpm --filter @s360/web e2e:console` on a throwaway database.
 Guard a part of the app with `@NeedsFeature` and add it to `packages/contracts/src/features.ts`.

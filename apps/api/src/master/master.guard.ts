@@ -15,11 +15,14 @@ import { createPublicKey } from 'node:crypto';
 import { problem } from '../common/problem.js';
 import { ENV, type Env } from '../config.js';
 import { CONSOLE_DB } from '../db/db.module.js';
+import { commandScope } from './commands.js';
 import { LISTS, MASTER_APP_KEY, type MasterScope } from './manifest.js';
 import { createVerifier, MasterAuthError } from './signing.js';
 
 const SCOPE = 'master_scope';
-export const NeedsScope = (s: MasterScope) => SetMetadata(SCOPE, s);
+/** Each command has a scope of its own, named in commands.ts. */
+export const OF_THE_COMMAND = 'of-the-command';
+export const NeedsScope = (s: MasterScope | typeof OF_THE_COMMAND) => SetMetadata(SCOPE, s);
 /** Not a Console admin: no account has this id. */
 const NOBODY = '00000000-0000-0000-0000-000000000000';
 
@@ -80,9 +83,11 @@ export class MasterGuard implements CanActivate {
     }).catch((e: unknown) => {
       throw e instanceof MasterAuthError ? problem.unauthorized('bad_signature', e.message) : e;
     });
+    const named = this.reflector.get<Parameters<typeof NeedsScope>[0] | undefined>(SCOPE, ec.getHandler());
     const needed =
-      this.reflector.get<MasterScope | undefined>(SCOPE, ec.getHandler()) ??
-      LISTS.find((l) => l.resource === req.params.list)?.scope;
+      named === OF_THE_COMMAND
+        ? commandScope((req.body as { type?: unknown } | undefined)?.type)
+        : (named ?? LISTS.find((l) => l.resource === req.params.list)?.scope);
     if (!needed) throw problem.notFound();
     if (claims.scope !== needed) throw problem.forbidden('wrong_scope', 'The request was signed for another scope');
     const who = `Master Console: ${claims.name}`;

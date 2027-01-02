@@ -67,6 +67,7 @@ import { ConsoleAdminService } from './console/console.admin.js';
 import { ConsoleAuth } from './console/console.auth.js';
 import { ConsoleAuthController, ConsoleController } from './console/console.controller.js';
 import { ConsoleMail } from './console/console.mail.js';
+import { ConsoleTrial } from './console/console.trial.js';
 import { ConsoleTickets, TeamSupportController } from './console/console.tickets.js';
 import { ConsoleWorkspaces } from './console/console.workspaces.js';
 import { MasterController } from './master/master.controller.js';
@@ -115,6 +116,7 @@ export class AppModule {
         AutopilotService,
         ConsoleAuth,
         ConsoleMail,
+        ConsoleTrial,
         ConsoleWorkspaces,
         ConsoleTickets,
         ConsoleAdminService,

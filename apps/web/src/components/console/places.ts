@@ -114,7 +114,7 @@ export const PLACES: ConsolePlace[] = [
     icon: Settings,
     section: 'settings',
     permission: 'settings.manage',
-    say: 'Workspaces, support and sign-in rules.',
+    say: 'Workspaces, support, sign-in rules and free trials.',
   },
   {
     href: '/console/log',

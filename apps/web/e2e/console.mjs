@@ -342,6 +342,12 @@ await page.waitForFunction(() =>
   [...document.querySelectorAll('input')].some((i) => i.value === 'support@example.com'),
 );
 check('settings are kept', true);
+await page.getByLabel('Days', { exact: true }).fill('21');
+await page.locator('form').nth(3).locator('button[type=submit]').click();
+await toast(/Saved/);
+await page.reload();
+await page.waitForFunction(() => [...document.querySelectorAll('input')].some((i) => i.value === '21'));
+check('the free trial is kept', true);
 
 // Every page, on a computer and on a phone
 const phone = await open({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });

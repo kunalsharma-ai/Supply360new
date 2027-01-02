@@ -17,7 +17,7 @@ import { AlertSendError, liveTransport, type AlertTransport } from '../alerts/tr
 import { ENV, type Env } from '../config.js';
 import { sealerFor, type Sealer } from '../crypto/sealer.js';
 import { CONSOLE_DB } from '../db/db.module.js';
-import { on, record, type ConsoleContext } from './console.common.js';
+import { insideTransaction, on, record, type ConsoleContext } from './console.common.js';
 
 const KEY = 'email';
 const TEST_KEY = 'email_test';
@@ -254,6 +254,7 @@ export class ConsoleMail implements OnModuleInit, OnApplicationShutdown {
   async sendLink(to: string, subject: string, text: string, link: Link): Promise<boolean> {
     const db = on(this.maybe);
     if (held((await settingsOf(db)).saved, 'account.link')) return false;
+    if (insideTransaction()?.trial) return true;
     let detail: string | null = null;
     try {
       await this.send(to, subject, text, link);
@@ -281,12 +282,15 @@ export class ConsoleMail implements OnModuleInit, OnApplicationShutdown {
   }
 
   /** Sends what waits, now rather than at the next tick. Nobody waits for it. */
-  wake() {
+  wake = () => {
+    const t = insideTransaction();
+    // What waits is not there for anybody else before the commit.
+    if (t) return void t.later.add(this.wake);
     if (this.running || !this.maybe) return;
     this.running = this.deliver()
       .catch((e: Error) => this.log.error(`mail: ${e.message}`))
       .finally(() => (this.running = null));
-  }
+  };
   /** For tests: until everything due was tried. */
   async settled() {
     this.wake();

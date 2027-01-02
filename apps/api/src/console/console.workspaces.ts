@@ -117,6 +117,15 @@ export class ConsoleWorkspaces {
     }));
   }
 
+  /** What is set for each workspace, without the ones that have nothing. */
+  async subscriptions(only?: string) {
+    const rows = await this.db
+      .select()
+      .from(subscriptions)
+      .where(only ? eq(subscriptions.tenantId, only) : undefined);
+    return new Map(rows.map((s) => [s.tenantId, toInput(s)]));
+  }
+
   private async platformOff(tx: Db | Tx) {
     return (await tx.select({ f: platformFeaturesOff.feature }).from(platformFeaturesOff)).map((r) => r.f);
   }
@@ -141,11 +150,11 @@ export class ConsoleWorkspaces {
     };
   }
 
-  /** `also` runs in the same transaction, so what it writes stands or falls with the workspace. */
+  /** `trial`: what it starts with instead of the plan as it is, and where it came from. */
   async create(
     a: ConsoleContext,
     b: WorkspaceCreate,
-    also?: (tx: Tx, made: WorkspaceCreated) => Promise<void>,
+    trial?: { subscription: SubscriptionInput; source: string },
   ): Promise<WorkspaceCreated> {
     // Nobody knows this password: the person chooses their own with the link.
     const passwordHash = await AuthService.hashPassword(randomBytes(32).toString('base64'));
@@ -164,8 +173,10 @@ export class ConsoleWorkspaces {
           await tx.insert(subscriptions).values({
             tenantId: id,
             planId: plan.id,
-            startsOn: today(),
-            trialEndsOn: plan.trialDays ? inDays(plan.trialDays) : null,
+            ...(trial?.subscription ?? {
+              startsOn: today(),
+              trialEndsOn: plan.trialDays ? inDays(plan.trialDays) : null,
+            }),
           });
         const link = await this.link(tx, id, u.rows[0]!.id, FIRST_LINK_HOURS);
         const invitation = await queueInvitation(tx, { workspaceId: id, userId: u.rows[0]!.id, to: b.adminEmail });
@@ -173,17 +184,15 @@ export class ConsoleWorkspaces {
           action: 'workspace.created',
           workspaceId: id,
           target: b.name,
-          after: { slug: b.slug, name: b.name, admin: b.adminEmail, plan: plan?.name ?? null },
+          after: { slug: b.slug, name: b.name, admin: b.adminEmail, plan: plan?.name ?? null, source: trial?.source },
         });
         await tellWorkspace(tx, a, id, {
           action: 'tenant.provisioned',
           targetType: 'tenant',
           targetId: id,
-          details: { slug: b.slug, firstAdmin: b.adminEmail, via: 'console' },
+          details: { slug: b.slug, firstAdmin: b.adminEmail, via: trial ? 'free trial' : 'console' },
         });
-        const result = { id, link, invitation };
-        await also?.(tx, result);
-        return result;
+        return { id, link, invitation };
       })
       .catch((e: unknown) => {
         if (isTaken(e)) throw problem.conflict('slug_taken', `Another workspace already signs in as "${b.slug}"`);
@@ -206,11 +215,6 @@ export class ConsoleWorkspaces {
   }
 
   /** Who gets the invitation again. Refuses, with the reason, when it may not go. */
-  async invitee(id: string) {
-    const r = await this.db.transaction((tx) => this.toInvite(tx, id));
-    if (!(await this.mail.status()).configured) throw mailMissing();
-    return r.email;
-  }
   private async toInvite(tx: Tx, id: string) {
     const t = await this.workspace(tx, id);
     const [u] = await tx
@@ -226,13 +230,12 @@ export class ConsoleWorkspaces {
   }
 
   /** The first admin who has not been in yet gets the invitation once more. */
-  inviteAgain(a: ConsoleContext, id: string, also?: (tx: Tx, to: string) => Promise<void>) {
+  inviteAgain(a: ConsoleContext, id: string) {
     return this.db
       .transaction(async (tx) => {
         const u = await this.toInvite(tx, id);
         if (!(await this.mail.inviteAgain(tx, { workspaceId: id, userId: u.id, to: u.email }))) throw mailMissing();
         await record(tx, a, { action: 'workspace.invited_again', workspaceId: id, target: u.email });
-        await also?.(tx, u.email);
         return { to: u.email };
       })
       .finally(() => this.mail.wake());
@@ -460,8 +463,9 @@ export class ConsoleWorkspaces {
 
   // ───────────────────────────── people ─────────────────────────────
 
-  async people(q: { q?: string; workspaceId?: string; limit: number; offset: number }) {
+  async people(q: { q?: string; id?: string; workspaceId?: string; limit: number; offset: number }) {
     const where = and(
+      q.id ? eq(users.id, q.id) : undefined,
       q.workspaceId ? eq(users.tenantId, q.workspaceId) : undefined,
       q.q ? or(ilike(users.name, like(q.q)), ilike(users.email, like(q.q)), ilike(tenants.name, like(q.q))) : undefined,
     );
@@ -555,7 +559,7 @@ export class ConsoleWorkspaces {
 
   // ───────────────────────────── the Console's log ─────────────────────────────
 
-  async auditLog(q: { q?: string; workspaceId?: string; cursor?: string; limit: number }) {
+  async auditLog(q: { q?: string; id?: string; workspaceId?: string; cursor?: string; limit: number }) {
     const [at, id] = (q.cursor ?? '').split('|');
     if (q.cursor && !(at && id && !Number.isNaN(Date.parse(at)) && /^[0-9a-f-]{36}$/.test(id)))
       throw problem.badRequest('bad_page', 'Unknown page');
@@ -570,6 +574,7 @@ export class ConsoleWorkspaces {
       .leftJoin(tenants, eq(tenants.id, consoleAudit.workspaceId))
       .where(
         and(
+          q.id ? eq(consoleAudit.id, q.id) : undefined,
           q.workspaceId ? eq(consoleAudit.workspaceId, q.workspaceId) : undefined,
           q.cursor ? sql`(${consoleAudit.at}, ${consoleAudit.id}) < (${at}::timestamptz, ${id}::uuid)` : undefined,
           q.q

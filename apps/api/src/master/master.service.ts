@@ -1,55 +1,262 @@
 import { Inject, Injectable } from '@nestjs/common';
 import {
   CONSOLE_ROLES,
+  EMPTY_SUBSCRIPTION,
   FEATURES,
   SUBSCRIPTION_LABELS,
   TICKET_CATEGORY_LABELS,
   TICKET_STATUS_LABELS,
-  WorkspaceCreate,
+  type ConsoleAdmin,
+  type ConsoleAuditEvent,
+  type ConsoleEnquiry,
+  type ConsoleSettings,
+  type ConsoleSettingsKey,
+  type ConsoleTicket,
+  type ConsoleUser,
+  type Plan,
+  type SubscriptionInput,
+  type TrialStart,
+  type TrialStartResult,
   type WorkspaceSummary,
 } from '@s360/contracts';
-import { masterCommands, type Db, type Tx } from '@s360/db';
+import { masterCommands, type Db } from '@s360/db';
 import { eq, sql } from 'drizzle-orm';
 import { createHash } from 'node:crypto';
 import { problem, ProblemException } from '../common/problem.js';
 import { ConsoleAdminService } from '../console/console.admin.js';
-import { inDays, on, readSetting, today, type ConsoleContext } from '../console/console.common.js';
+import { inDays, inOneTransaction, on, readSetting, today, type ConsoleContext } from '../console/console.common.js';
 import { ConsoleMail } from '../console/console.mail.js';
+import { ConsoleTrial } from '../console/console.trial.js';
 import { ConsoleTickets } from '../console/console.tickets.js';
 import { ConsoleWorkspaces } from '../console/console.workspaces.js';
 import { CONSOLE_DB } from '../db/db.module.js';
-import type { CommandRequest, CommandResult, ListKey } from './manifest.js';
+import { COMMANDS, type Command, type Done } from './commands.js';
+import { LISTS, type Change, type CommandRequest, type CommandResult, type ListKey } from './manifest.js';
 
 type Field = string | number | boolean | null | undefined;
-type Query = { q?: string; after?: string; limit: number };
+type Query = { q?: string; after?: string; parent?: string; limit: number };
 const words = (s: string) => {
   const t = s.replace(/[_.]/g, ' ');
   return t.charAt(0).toUpperCase() + t.slice(1);
 };
-/** The version changes whenever a field shown here changes. */
-function row(id: string, label: string, input: Record<string, Field>) {
+const featureNames = (keys: readonly string[]) => keys.map((k) => FEATURES.find((f) => f.key === k)?.name ?? k);
+/**
+ * The version changes whenever a field shown here changes. A field that is no column of the list fills in a form; the ones
+ * ending in Id, Key or Keys stand for what a column says in words.
+ */
+function row(id: string, label: string, input: Record<string, Field>, commands?: string[]) {
   const fields = Object.fromEntries(
     Object.entries(input).map(([k, v]) => [k, typeof v === 'string' ? v.slice(0, 4000) : (v ?? null)]),
   );
   const version = createHash('sha256').update(JSON.stringify(fields)).digest('base64url').slice(0, 22);
-  return { id, version, label: label.slice(0, 300), fields };
+  return { id, version, label: label.slice(0, 300), fields, ...(commands ? { commands } : {}) };
 }
 type Row = ReturnType<typeof row>;
 type Page = { items: Row[]; next: string | null; total?: number };
+type Client = { id: string; name: string };
+type Kind = 'text' | 'number' | 'date' | 'status' | 'boolean';
+type Section =
+  | { kind: 'facts'; title: string; facts: { label: string; value: string | number | boolean | null; kind: Kind }[] }
+  | {
+      kind: 'table';
+      title: string;
+      columns: { key: string; label: string; kind: Kind }[];
+      rows: Record<string, string | boolean | null>[];
+    }
+  | { kind: 'messages'; title: string; messages: { who: string; at: string; text: string; note?: string }[] };
 
-const workspaceRow = (w: WorkspaceSummary) =>
-  row(w.id, w.name, {
-    name: w.name,
-    slug: w.slug,
-    status: words(w.status),
-    plan: w.planName,
-    subscription: SUBSCRIPTION_LABELS[w.subscription],
-    runsOutOn: w.runsOutOn,
-    users: w.activeUsers,
-    userLimit: w.userLimit,
-    lastSignInAt: w.lastSignInAt,
-    createdAt: w.createdAt,
+const workspaceRow = ({ s, ...w }: WorkspaceSummary & { s: SubscriptionInput }) =>
+  row(
+    w.id,
+    w.name,
+    {
+      name: w.name,
+      slug: w.slug,
+      status: words(w.status),
+      plan: w.planName,
+      subscription: SUBSCRIPTION_LABELS[w.subscription],
+      runsOutOn: w.runsOutOn,
+      users: w.activeUsers,
+      userLimit: w.userLimit,
+      lastSignInAt: w.lastSignInAt,
+      createdAt: w.createdAt,
+      planId: s.planId,
+      startsOn: s.startsOn,
+      trialEndsOn: s.trialEndsOn,
+      endsOn: s.endsOn,
+      cancelled: s.cancelled,
+      ownLimit: s.userLimit,
+      featuresOn: s.featuresOn.join(','),
+      featuresOff: s.featuresOff.join(','),
+      note: s.note,
+    },
+    [
+      'organisation.subscription',
+      'organisation.rename',
+      ...(w.status === 'active'
+        ? [...(w.lastSignInAt ? [] : ['organisation.invite']), 'organisation.suspend']
+        : ['organisation.reinstate']),
+    ],
+  );
+const userRow = (u: ConsoleUser) =>
+  row(
+    u.id,
+    u.name,
+    {
+      name: u.name,
+      email: u.email,
+      workspace: u.workspace,
+      roles: u.roles.map(words).join(', '),
+      status: words(u.status),
+      twoStep: u.mfaEnabled,
+      lastSignInAt: u.lastSignInAt,
+      createdAt: u.createdAt,
+    },
+    u.status === 'active' ? ['user.password-link', 'user.disable'] : ['user.enable'],
+  );
+const adminRow = (a: ConsoleAdmin) =>
+  row(
+    a.id,
+    a.name,
+    {
+      name: a.name,
+      email: a.email,
+      role: CONSOLE_ROLES[a.role].name,
+      status: a.status === 'active' && !a.ready ? 'Invited' : words(a.status),
+      twoStep: a.mfaEnabled,
+      lastSignInAt: a.lastSignInAt,
+      roleKey: a.role,
+    },
+    ['admin.role', ...(a.status === 'active' ? ['admin.password-link', 'admin.disable'] : ['admin.enable'])],
+  );
+const planRow = (p: Plan) =>
+  row(
+    p.id,
+    p.name,
+    {
+      name: p.name,
+      description: p.description,
+      status: words(p.status),
+      currency: p.currency,
+      monthly: p.monthlyPrice,
+      yearly: p.yearlyPrice,
+      userLimit: p.userLimit,
+      trialDays: p.trialDays,
+      features: featureNames(p.features).join(', '),
+      workspaces: p.workspaces,
+      featureKeys: p.features.join(','),
+    },
+    ['plan.update', p.status === 'active' ? 'plan.archive' : 'plan.reopen'],
+  );
+const featureRow = (f: Awaited<ReturnType<ConsoleWorkspaces['features']>>[number]) =>
+  row(
+    f.key,
+    f.name,
+    {
+      name: f.name,
+      about: f.about,
+      status: f.on ? 'On' : 'Off',
+      plans: f.plans.join(', '),
+      workspaces: f.workspaces,
+    },
+    [f.on ? 'feature.off' : 'feature.on'],
+  );
+const ticketRow = (t: ConsoleTicket) =>
+  row(t.id, `#${t.number} ${t.subject}`, {
+    number: t.number,
+    subject: t.subject,
+    workspace: t.workspace,
+    askedBy: t.askedBy,
+    category: TICKET_CATEGORY_LABELS[t.category],
+    priority: words(t.priority),
+    status: TICKET_STATUS_LABELS[t.status],
+    assignee: t.assignee,
+    createdAt: t.createdAt,
+    updatedAt: t.updatedAt,
+    statusKey: t.status,
+    priorityKey: t.priority,
+    assigneeId: t.assignedTo,
   });
+const enquiryRow = (e: ConsoleEnquiry) =>
+  row(
+    e.id,
+    e.company ? `${e.name}, ${e.company}` : e.name,
+    {
+      name: e.name,
+      company: e.company,
+      email: e.email,
+      topic: e.topic,
+      status: words(e.status),
+      createdAt: e.createdAt,
+    },
+    [e.status === 'new' ? 'enquiry.answered' : 'enquiry.new'],
+  );
+const auditRow = (e: ConsoleAuditEvent) =>
+  row(e.id, words(e.action), {
+    at: e.at,
+    who: e.actor,
+    what: words(e.action),
+    target: e.target,
+    workspace: e.workspace,
+    reason: e.reason,
+  });
+const SETTINGS: Record<ConsoleSettingsKey, string> = {
+  workspaces: 'Workspaces',
+  support: 'Support',
+  security: 'Sign-in and security',
+};
+function settingsRows(s: ConsoleSettings, plans: Plan[]) {
+  const defaultPlan = plans.find((p) => p.id === s.workspaces.defaultPlanId)?.name ?? null;
+  const make = (key: ConsoleSettingsKey, summary: string, fields: Record<string, Field>) =>
+    row(key, SETTINGS[key], { name: SETTINGS[key], summary, ...fields }, [`settings.${key}`]);
+  const { adminDomains, ...security } = s.security;
+  return [
+    make(
+      'workspaces',
+      `Plan for a new workspace: ${defaultPlan ?? 'none'}. Ending soon: ${s.workspaces.endingSoonDays} days before.`,
+      { ...s.workspaces, defaultPlan },
+    ),
+    make(
+      'support',
+      `Tickets ${s.support.ticketsOpen ? 'open' : 'closed'}. ${[s.support.email, s.support.hours].filter(Boolean).join(', ')}`.trim(),
+      s.support,
+    ),
+    make(
+      'security',
+      `A sign-in lasts ${security.sessionHours} hours. Locked for ${security.lockMinutes} minutes after ${security.lockAfter} wrong passwords.`,
+      { ...security, adminDomains: adminDomains.join(',') },
+    ),
+  ];
+}
+
+/** Said by other fields already, or no news. */
+const SILENT = /(Id|Keys?)$|^(updatedAt|summary)$/;
+const LABELS: Record<string, string> = { defaultPlan: 'Plan chosen beforehand for a new workspace' };
+function differences(list: ListKey, before: Row, after: Row): Change[] {
+  const fields = COMMANDS.filter((c) => c.target === list).flatMap((c) => c.fields);
+  const columns = LISTS.find((l) => l.resource === list)!.columns;
+  return Object.keys(after.fields)
+    .filter((k) => !SILENT.test(k) && before.fields[k] !== after.fields[k])
+    .map((k) => {
+      const f = fields.find((x) => x.from === k);
+      const say = (v: string | number | boolean | null) =>
+        f?.kind === 'multiselect'
+          ? featureNames(
+              String(v ?? '')
+                .split(',')
+                .filter(Boolean),
+            ).join(', ') || null
+          : v;
+      return {
+        field: k,
+        label: columns.find((c) => c.key === k)?.label ?? LABELS[k] ?? f?.label ?? words(k),
+        from: say(before.fields[k] ?? null),
+        to: say(after.fields[k] ?? null),
+      };
+    });
+}
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+const plain = (v: unknown) => (v === null || v === undefined ? null : typeof v === 'string' ? v : JSON.stringify(v));
 
 /** Answers for the Master Samp Console, from the services behind the Console's own screens, so both show the same. */
 @Injectable()
@@ -60,13 +267,10 @@ export class MasterService {
     private readonly tickets: ConsoleTickets,
     private readonly admin: ConsoleAdminService,
     private readonly mail: ConsoleMail,
+    private readonly trial: ConsoleTrial,
   ) {}
   private get db() {
     return on(this.maybe);
-  }
-
-  async activePlans() {
-    return (await this.work.plans()).filter((p) => p.status === 'active').map(({ id, name }) => ({ id, name }));
   }
 
   async health() {
@@ -139,230 +343,261 @@ export class MasterService {
     return this.page(found.slice(from, from + q.limit), q, found.length);
   }
 
+  private async workspaces(only?: string) {
+    const [list, subs] = [await this.work.list(only), await this.work.subscriptions(only)];
+    return list.map((w) => workspaceRow({ ...w, s: subs.get(w.id) ?? EMPTY_SUBSCRIPTION }));
+  }
+
   async list(resource: ListKey, q: Query): Promise<Page> {
-    const part = { q: q.q, limit: q.limit, offset: resource === 'audit' ? 0 : this.offset(q) };
+    const byCursor = resource === 'audit' || resource === 'workspace-history';
+    const part = { q: q.q, workspaceId: q.parent, limit: q.limit, offset: byCursor ? 0 : this.offset(q) };
     switch (resource) {
       case 'organisations':
-        return this.whole((await this.work.list()).map(workspaceRow), q);
-      case 'users': {
+        return this.whole(await this.workspaces(), q);
+      case 'users':
+      case 'workspace-people': {
         const r = await this.work.people(part);
-        const rows = r.items.map((u) =>
-          row(u.id, u.name, {
-            name: u.name,
-            email: u.email,
-            workspace: u.workspace,
-            roles: u.roles.map(words).join(', '),
-            status: words(u.status),
-            twoStep: u.mfaEnabled,
-            lastSignInAt: u.lastSignInAt,
-            createdAt: u.createdAt,
-          }),
-        );
-        return this.page(rows, q, r.total);
+        return this.page(r.items.map(userRow), q, r.total);
       }
       case 'admins':
-        return this.whole(
-          (await this.admin.admins()).map((a) =>
-            row(a.id, a.name, {
-              name: a.name,
-              email: a.email,
-              role: CONSOLE_ROLES[a.role].name,
-              status: a.status === 'active' && !a.ready ? 'Invited' : words(a.status),
-              twoStep: a.mfaEnabled,
-              lastSignInAt: a.lastSignInAt,
-            }),
-          ),
-          q,
-        );
+        return this.whole((await this.admin.admins()).map(adminRow), q);
       case 'plans':
-        return this.whole(
-          (await this.work.plans()).map((p) =>
-            row(p.id, p.name, {
-              name: p.name,
-              status: words(p.status),
-              currency: p.currency,
-              monthly: p.monthlyPrice,
-              yearly: p.yearlyPrice,
-              userLimit: p.userLimit,
-              trialDays: p.trialDays,
-              features: p.features.map((k) => FEATURES.find((f) => f.key === k)?.name ?? k).join(', '),
-              workspaces: p.workspaces,
-            }),
-          ),
-          q,
-        );
+        return this.whole((await this.work.plans()).map(planRow), q);
       case 'features':
-        return this.whole(
-          (await this.work.features()).map((f) =>
-            row(f.key, f.name, {
-              name: f.name,
-              about: f.about,
-              status: f.on ? 'On' : 'Off',
-              plans: f.plans.join(', '),
-              workspaces: f.workspaces,
-            }),
-          ),
-          q,
-        );
-      case 'tickets': {
+        return this.whole((await this.work.features()).map(featureRow), q);
+      case 'tickets':
+      case 'workspace-tickets': {
         const r = await this.tickets.list(part);
-        const rows = r.items.map((t) =>
-          row(t.id, `#${t.number} ${t.subject}`, {
-            number: t.number,
-            subject: t.subject,
-            workspace: t.workspace,
-            askedBy: t.askedBy,
-            category: TICKET_CATEGORY_LABELS[t.category],
-            priority: words(t.priority),
-            status: TICKET_STATUS_LABELS[t.status],
-            assignee: t.assignee,
-            createdAt: t.createdAt,
-            updatedAt: t.updatedAt,
-          }),
-        );
-        return this.page(rows, q, r.total);
+        return this.page(r.items.map(ticketRow), q, r.total);
       }
       case 'enquiries': {
         const r = await this.admin.enquiries(part);
-        const rows = r.items.map((e) =>
-          row(e.id, e.company ? `${e.name}, ${e.company}` : e.name, {
-            name: e.name,
-            company: e.company,
-            email: e.email,
-            topic: e.topic,
-            message: e.message,
-            status: words(e.status),
-            createdAt: e.createdAt,
-          }),
-        );
-        return this.page(rows, q, r.total);
+        return this.page(r.items.map(enquiryRow), q, r.total);
       }
-      case 'audit': {
-        const r = await this.work.auditLog({ q: q.q, cursor: q.after, limit: q.limit });
-        const rows = r.items.map((e) =>
-          row(e.id, words(e.action), {
-            at: e.at,
-            who: e.actor,
-            what: words(e.action),
-            target: e.target,
-            workspace: e.workspace,
-            reason: e.reason,
-          }),
-        );
-        return { items: rows, next: r.next };
+      case 'settings':
+        return this.whole(settingsRows(await this.admin.settings(), await this.work.plans()), q);
+      case 'audit':
+      case 'workspace-history': {
+        const r = await this.work.auditLog({ q: q.q, workspaceId: q.parent, cursor: q.after, limit: q.limit });
+        return { items: r.items.map(auditRow), next: r.next };
       }
     }
   }
 
+  /** One record, and the client it belongs to. */
+  private async record(list: ListKey, id: string): Promise<{ row: Row; client: Client | null } | null> {
+    const of = (r: Row | undefined, client: Client | null = null) => (r ? { row: r, client } : null);
+    const one = { id, limit: 1, offset: 0 };
+    if (list === 'features') return of((await this.work.features()).map(featureRow).find((r) => r.id === id));
+    if (list === 'settings')
+      return of(settingsRows(await this.admin.settings(), await this.work.plans()).find((r) => r.id === id));
+    if (!UUID.test(id)) return null;
+    switch (list) {
+      case 'organisations': {
+        const [w] = await this.workspaces(id);
+        return of(w, w && { id, name: w.label });
+      }
+      case 'users': {
+        const [u] = (await this.work.people(one)).items;
+        return u ? of(userRow(u), { id: u.workspaceId, name: u.workspace }) : null;
+      }
+      case 'tickets': {
+        const [t] = (await this.tickets.list(one)).items;
+        return t ? of(ticketRow(t), { id: t.workspaceId, name: t.workspace }) : null;
+      }
+      case 'enquiries':
+        return of((await this.admin.enquiries(one)).items.map(enquiryRow)[0]);
+      case 'plans':
+        return of((await this.work.plans()).map(planRow).find((r) => r.id === id));
+      case 'admins':
+        return of((await this.admin.admins()).map(adminRow).find((r) => r.id === id));
+      default:
+        return null;
+    }
+  }
+
+  /** What stands on a record's own page, beyond its row. */
+  async details(list: ListKey, id: string): Promise<{ row: Row; sections: Section[] }> {
+    if (!UUID.test(id)) throw problem.notFound();
+    if (list === 'audit') {
+      const [e] = (await this.work.auditLog({ id, limit: 1 })).items;
+      if (!e) throw problem.notFound();
+      const [b, a] = [e.before, e.after].map((x) => (x && typeof x === 'object' ? (x as Record<string, unknown>) : {}));
+      const rows = [...new Set([...Object.keys(b!), ...Object.keys(a!)])].map((k) => ({
+        what: words(k),
+        before: plain(b![k])?.slice(0, 4000) ?? null,
+        after: plain(a![k])?.slice(0, 4000) ?? null,
+      }));
+      const columns = [
+        { key: 'what', label: 'What', kind: 'text' as const },
+        { key: 'before', label: 'Before', kind: 'text' as const },
+        { key: 'after', label: 'After', kind: 'text' as const },
+      ];
+      return { row: auditRow(e), sections: rows.length ? [{ kind: 'table', title: 'Change', columns, rows }] : [] };
+    }
+    const found = await this.record(list, id);
+    if (!found) throw problem.notFound();
+    const { row: r } = found;
+    if (list === 'tickets') {
+      const messages = (await this.tickets.detail(id)).messages.slice(-300).map((m) => ({
+        who: m.fromTeam ? `${m.author} (team)` : m.author,
+        at: m.at,
+        text: m.body,
+        ...(m.internal ? { note: 'Note, only for the team' } : {}),
+      }));
+      return { row: r, sections: [{ kind: 'messages', title: 'Conversation', messages }] };
+    }
+    if (list === 'enquiries') {
+      const [e] = (await this.admin.enquiries({ id, limit: 1, offset: 0 })).items;
+      const messages = [{ who: e!.name, at: e!.createdAt, text: e!.message }];
+      return { row: r, sections: [{ kind: 'messages', title: 'Message', messages }] };
+    }
+    const w = await this.work.detail(id, false, false);
+    const fact = (label: string, value: string | number | boolean | null, kind: Kind = 'text') => ({
+      label,
+      value,
+      kind,
+    });
+    return {
+      row: r,
+      sections: [
+        {
+          kind: 'facts',
+          title: 'Subscription',
+          facts: [
+            fact('Plan', w.planName ?? 'No plan: everything is on, without a limit'),
+            fact('Starts', w.settings.startsOn, 'date'),
+            fact('Trial ends', w.settings.trialEndsOn, 'date'),
+            fact('Ends', w.settings.endsOn, 'date'),
+            fact('Cancelled', w.settings.cancelled, 'boolean'),
+            fact('Own limit of active people', w.settings.userLimit, 'number'),
+            fact('Note', w.settings.note || null),
+          ],
+        },
+        {
+          kind: 'table',
+          title: 'Features',
+          columns: [
+            { key: 'name', label: 'Feature', kind: 'text' },
+            { key: 'on', label: 'Can use it', kind: 'boolean' },
+            { key: 'own', label: 'Set for this workspace', kind: 'text' },
+          ],
+          rows: FEATURES.map((f) => ({
+            name: f.name,
+            on: !w.featuresOff.includes(f.key),
+            own: w.settings.featuresOn.includes(f.key)
+              ? 'Extra'
+              : w.settings.featuresOff.includes(f.key)
+                ? 'Taken away'
+                : null,
+          })),
+        },
+      ],
+    };
+  }
+
   // ───────────────────────────── commands ─────────────────────────────
 
-  /** A change is saved together with its answer under the command's id, so that asking again changes nothing. */
+  /**
+   * The preview runs the change itself and undoes it, so the Console's own rules answer. A change is saved together with
+   * its answer under the command's id, so that asking again changes nothing.
+   */
   async command(a: ConsoleContext, c: CommandRequest): Promise<CommandResult> {
-    if (c.mode === 'execute') {
-      const earlier = await this.earlier(c.id);
-      if (earlier) return earlier;
-    }
     const base: CommandResult = {
-      outcome: 'preview',
+      outcome: c.mode === 'preview' ? 'preview' : 'applied',
       changes: [],
       warnings: [],
       version: null,
       client: null,
       targetLabel: null,
     };
+    const def = COMMANDS.find((x) => x.type === c.type)!;
+    const unknown = Object.keys(c.params).find((k) => !def.fields.some((f) => f.key === k));
+    if (unknown) return { ...base, outcome: 'refused', message: `"${unknown}" is not part of this change` };
+    const about = { ...base };
     try {
-      if (c.type === 'organisation.create') return await this.create(a, c, base);
-      if (c.type === 'organisation.invite') return await this.invite(a, c, base);
-      return { ...base, outcome: 'refused', message: 'Samp360 DIY does not know this command' };
+      return await this.once(c, () => this.carryOut(a, c, def, about));
     } catch (e) {
-      // The same command twice at once: the other one has the answer.
-      const earlier = c.mode === 'execute' ? await this.earlier(c.id) : null;
-      if (earlier) return earlier;
       if (!(e instanceof ProblemException) || e.getStatus() >= 500) throw e;
-      return { ...base, outcome: 'refused', message: (e.getResponse() as { detail: string }).detail };
+      const outcome = e.code === 'changed_meanwhile' ? 'conflict' : 'refused';
+      return { ...about, outcome, message: (e.getResponse() as { detail: string }).detail };
     }
   }
-  private async earlier(id: string) {
-    const [r] = await this.db.select().from(masterCommands).where(eq(masterCommands.id, id));
-    return r ? (r.result as CommandResult) : null;
-  }
-  private keep = (tx: Tx, c: CommandRequest, result: CommandResult) =>
-    tx.insert(masterCommands).values({ id: c.id, type: c.type, result });
 
-  /** Why an invitation would not go out now, or null. */
-  private async noInvitation() {
-    const m = await this.mail.status();
-    if (!m.configured) return 'Mail is not set up';
-    return m.automatic.find((x) => x.key === 'client.invitation')!.enabled ? null : 'The invitation is switched off';
-  }
-
-  private async create(a: ConsoleContext, c: CommandRequest, base: CommandResult): Promise<CommandResult> {
-    const given = WorkspaceCreate.safeParse({ ...c.params, planId: c.params.planId || null });
-    if (!given.success)
-      return { ...base, outcome: 'refused', message: given.error.issues.map((i) => i.message).join('. ') };
-    const b = given.data;
-    const plan = (await this.activePlans()).find((p) => p.id === b.planId);
-    if (b.planId && !plan) return { ...base, outcome: 'refused', message: 'That plan is not in use' };
-    const shown = {
-      ...base,
-      targetLabel: b.name,
-      changes: [
-        { field: 'name', label: 'Workspace name', from: null, to: b.name },
-        { field: 'slug', label: 'Sign-in name', from: null, to: b.slug },
-        { field: 'adminName', label: 'Name of the first admin', from: null, to: b.adminName },
-        { field: 'adminEmail', label: 'E-mail of the first admin', from: null, to: b.adminEmail },
-        { field: 'planId', label: 'Plan', from: null, to: plan?.name ?? 'No plan' },
-      ],
-    };
-    if (c.mode === 'preview') {
-      if ((await this.work.list()).some((w) => w.slug === b.slug))
-        return { ...shown, outcome: 'refused', message: `Another workspace already signs in as "${b.slug}"` };
-      const why = await this.noInvitation();
-      const warning = `${why}, so ${b.adminEmail} gets no e-mail. Make a password link for them in the Samp360 DIY Console.`;
-      return { ...shown, warnings: why ? [warning] : [] };
-    }
-    let result: CommandResult = shown;
-    await this.work.create(a, b, async (tx, made) => {
-      result = {
-        ...shown,
-        outcome: 'applied',
-        client: { id: made.id, name: b.name },
-        message:
-          made.invitation.status === 'queued'
-            ? `The invitation is on its way to ${b.adminEmail}.`
-            : `No invitation was sent: ${made.invitation.detail}. Make a password link in the Samp360 DIY Console.`,
-      };
-      await this.keep(tx, c, result);
-    });
-    return result;
-  }
-
-  private async invite(a: ConsoleContext, c: CommandRequest, base: CommandResult): Promise<CommandResult> {
-    const [w] = /^[0-9a-f-]{36}$/.test(c.targetId ?? '') ? await this.work.list(c.targetId!) : [];
-    if (!w) return { ...base, outcome: 'refused', message: 'The workspace does not exist' };
-    const { version } = workspaceRow(w);
-    const shown = { ...base, version, client: { id: w.id, name: w.name }, targetLabel: w.name };
-    if (c.mode === 'execute' && c.baseVersion !== version)
-      return { ...shown, outcome: 'conflict', message: 'Someone changed this workspace since your preview.' };
+  async startTrial(a: ConsoleContext, b: TrialStart): Promise<TrialStartResult> {
+    const c = { id: `trial:${b.id}`, type: 'trial.start', mode: 'execute' };
     try {
-      if (c.mode === 'preview') {
-        const to = await this.work.invitee(w.id);
-        return { ...shown, changes: [{ field: 'to', label: 'Invitation to', from: null, to }] };
-      }
-      let result: CommandResult = shown;
-      await this.work.inviteAgain(a, w.id, async (tx, to) => {
-        result = {
-          ...shown,
-          outcome: 'applied',
-          changes: [{ field: 'to', label: 'Invitation to', from: null, to }],
-          message: `The invitation is on its way to ${to}.`,
-        };
-        await this.keep(tx, c, result);
-      });
+      return await this.once<TrialStartResult>(
+        c,
+        () => this.trial.start(a, b),
+        (r) => r.outcome === 'started',
+      );
+    } catch (e) {
+      if (!(e instanceof ProblemException) || e.getStatus() >= 500) throw e;
+      return { outcome: 'refused', message: (e.getResponse() as { detail: string }).detail };
+    }
+  }
+
+  /** Under one id a change happens once, also when it is asked for twice at the same moment. */
+  private once<T extends object>(
+    c: { id: string; type: string; mode: string },
+    work: () => Promise<T>,
+    counts: (r: T) => boolean = () => true,
+  ): Promise<T> {
+    return inOneTransaction(this.db, c.mode === 'preview', async (tx) => {
+      if (c.mode === 'preview') return work();
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`master:${c.id}`}, 0))`);
+      const [earlier] = await tx.select().from(masterCommands).where(eq(masterCommands.id, c.id));
+      if (earlier) return earlier.result as T;
+      const result = await work();
+      if (counts(result)) await tx.insert(masterCommands).values({ id: c.id, type: c.type, result });
       return result;
-    } catch (e) {
-      if (!(e instanceof ProblemException) || e.getStatus() >= 500) throw e;
-      return { ...shown, outcome: 'refused', message: (e.getResponse() as { detail: string }).detail };
+    });
+  }
+
+  private async carryOut(
+    a: ConsoleContext,
+    c: CommandRequest,
+    def: Command,
+    about: CommandResult,
+  ): Promise<CommandResult> {
+    const id = c.targetId ?? '';
+    const before = def.target ? await this.record(def.target, id) : null;
+    if (def.target) {
+      if (!before) throw problem.notFound('This record does not exist');
+      about.version = before.row.version;
+      about.client = before.client;
+      about.targetLabel = before.row.label;
+      if (c.mode === 'execute' && c.baseVersion !== before.row.version)
+        throw problem.conflict('changed_meanwhile', 'Someone changed this since your preview.');
     }
+    const done: Done =
+      (await def.run({ a, work: this.work, tickets: this.tickets, admin: this.admin }, id, c.params)) ?? {};
+    const at = done.made ?? (def.target ? { list: def.target, id } : null);
+    const after = at && (await this.record(at.list, at.id));
+    const given = (): Change[] =>
+      def.fields
+        .filter((f) => ![undefined, null, ''].includes(c.params[f.key] as null))
+        .map((f) => {
+          const v = c.params[f.key]!;
+          const chosen = f.options ? String(v).split(',') : [];
+          const names = chosen.map((x) => f.options!.find((o) => o.value === x)?.label ?? x);
+          // The only record named by its id while something is made is the plan.
+          const to = f.source ? (after?.row.fields.plan ?? v) : f.options ? names.join(', ') : v;
+          return { field: f.key, label: f.label, from: null, to };
+        });
+    return {
+      ...about,
+      changes: [
+        ...(before && after ? differences(def.target!, before.row, after.row) : given()),
+        ...(done.changes ?? []),
+      ],
+      warnings: done.warnings ?? [],
+      // A preview answers with the version it looked at: that is the one the change may overwrite.
+      version: (c.mode === 'preview' ? before : after)?.row.version ?? null,
+      client: after?.client ?? before?.client ?? null,
+      targetLabel: after?.row.label ?? null,
+      ...(done.message && c.mode === 'execute' ? { message: done.message } : {}),
+    };
   }
 }

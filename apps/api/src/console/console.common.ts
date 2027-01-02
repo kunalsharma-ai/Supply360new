@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { createHash, randomBytes } from 'node:crypto';
 import { createParamDecorator, SetMetadata, type ExecutionContext } from '@nestjs/common';
 import {
@@ -48,10 +49,36 @@ export const newSecret = () => {
 /** Two people at once, or a name that exists: Postgres says so with this code. */
 export const isTaken = (e: unknown) =>
   (e as { code?: string })?.code === '23505' || (e as { cause?: { code?: string } })?.cause?.code === '23505';
+/** One transaction around several services: what they do stands or falls together, or is only tried out. */
+interface Together {
+  tx: Tx;
+  /** Tried out: everything is undone at the end, so nothing may leave the building. */
+  trial: boolean;
+  /** For after the commit. */
+  later: Set<() => void>;
+}
+const together = new AsyncLocalStorage<Together>();
+export const insideTransaction = () => together.getStore();
+class Undo extends Error {}
+/** Runs `work` in one transaction that every Console service inside it joins. A trial gives the answer and keeps nothing. */
+export async function inOneTransaction<T>(db: Db, trial: boolean, work: (tx: Tx) => Promise<T>): Promise<T> {
+  const later = new Set<() => void>();
+  let answer!: T;
+  await db
+    .transaction(async (tx) => {
+      answer = await together.run({ tx, trial, later }, () => work(tx));
+      if (trial) throw new Undo();
+    })
+    .catch((e: unknown) => {
+      if (!(e instanceof Undo)) throw e;
+    });
+  if (!trial) for (const f of later) f();
+  return answer;
+}
 /** The Console's services only run behind a guard that has checked this. */
 export const on = (db: Db | null): Db => {
   if (!db) throw problem.notFound();
-  return db;
+  return (together.getStore()?.tx as unknown as Db | undefined) ?? db;
 };
 
 export interface ConsoleAuditEntry {

@@ -33,6 +33,7 @@ import {
   PlanInput,
   PlanStatus,
   SubscriptionInput,
+  TrialSave,
   WorkspaceCreate,
   WorkspaceRename,
   WorkspaceStatus,
@@ -49,6 +50,7 @@ import { ConsoleAdminService } from './console.admin.js';
 import { clientOf, CONSOLE_COOKIE, CONSOLE_COOKIE_PATH, ConsoleAuth, ConsoleGuard, ConsoleOn } from './console.auth.js';
 import { Admin, CONSOLE_CODE_OWED, ConsoleCan, type ConsoleContext } from './console.common.js';
 import { ConsoleMail } from './console.mail.js';
+import { ConsoleTrial } from './console.trial.js';
 import { ConsoleTickets } from './console.tickets.js';
 import { ConsoleWorkspaces } from './console.workspaces.js';
 
@@ -159,6 +161,7 @@ export class ConsoleController {
     private readonly tickets: ConsoleTickets,
     private readonly admin: ConsoleAdminService,
     private readonly mail: ConsoleMail,
+    private readonly trial: ConsoleTrial,
   ) {}
 
   @Get('overview')
@@ -408,6 +411,17 @@ export class ConsoleController {
   @ConsoleCan('settings.manage')
   mailTest(@Admin() a: ConsoleContext, @Body(new ZodPipe(MailTest)) b: { to: string }) {
     return this.mail.test(a, b.to);
+  }
+
+  @Get('trial')
+  @ConsoleCan('settings.manage')
+  trialStatus() {
+    return this.trial.status();
+  }
+  @Put('trial')
+  @ConsoleCan('settings.manage')
+  trialSave(@Admin() a: ConsoleContext, @Body(new ZodPipe(TrialSave)) b: TrialSave) {
+    return this.trial.save(a, b);
   }
 
   @Get('audit')

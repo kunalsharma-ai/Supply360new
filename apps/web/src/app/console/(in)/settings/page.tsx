@@ -9,6 +9,7 @@ import { Toggle } from '@/components/ui/choice';
 import { Field } from '@/components/ui/field';
 import { Input, Select, Textarea } from '@/components/ui/input';
 import { ErrorState, Skeleton } from '@/components/ui/states';
+import { TrialCard } from '@/components/console/trial-card';
 
 /** One part of the settings, saved on its own. */
 function Part<K extends ConsoleSettingsKey>({
@@ -171,6 +172,7 @@ export default function Settings() {
               </>
             )}
           </Part>
+          <TrialCard />
         </div>
       )}
     </>

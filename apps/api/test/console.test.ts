@@ -401,14 +401,17 @@ describe('console', () => {
     expect((await master('get', '/nothing', 'users.read')).status).toBe(404);
     const m = (await master('get', '/manifest', 'connection')).body;
     expect(m).toMatchObject({ contract: 1, application: { key: 'samp360-diy', environment: 'test' } });
+    const someone = (await call(owner, 'get', '/workspaces')).body.items[0].id;
+    expect((await master('get', '/workspace-people', 'users.read')).status).toBe(400);
     for (const r of m.resources) {
-      const a = await master('get', `/${r.resource}?limit=2`, r.scope);
+      const of = r.parent ? `&parent=${someone}` : '';
+      const a = await master('get', `/${r.resource}?limit=2${of}`, r.scope);
       expect(a.status, `${r.resource} ${JSON.stringify(a.body)}`).toBe(200);
       const shown = r.columns.map((c: { key: string }) => c.key).sort();
-      for (const i of a.body.items) expect(Object.keys(i.fields).sort(), r.resource).toEqual(shown);
+      for (const i of a.body.items) expect(Object.keys(i.fields), r.resource).toEqual(expect.arrayContaining(shown));
       if (a.body.next)
         expect(
-          (await master('get', `/${r.resource}?limit=2&after=${encodeURIComponent(a.body.next)}`, r.scope)).status,
+          (await master('get', `/${r.resource}?limit=2${of}&after=${encodeURIComponent(a.body.next)}`, r.scope)).status,
         ).toBe(200);
     }
     const stats = (await master('get', '/stats', 'stats.read')).body;
@@ -526,6 +529,336 @@ describe('console', () => {
     expect(await ask(leaver)).toMatchObject({ outcome: 'refused', message: expect.stringContaining('disabled') });
     const log = await db.query("select actor, target from console_audit where action = 'console.opened_from_master'");
     expect(log.rows).toEqual([{ actor: 'Master Console: Mia Master', target: OWNER }]);
+  });
+
+  it('the Master Console changes every section, by the rules of the Console', async () => {
+    const m = (await master('get', '/manifest', 'connection')).body;
+    const scopeOf = (type: string) => m.commands.find((c: { type: string }) => c.type === type).scope;
+    let n = 0;
+    const send = (
+      mode: string,
+      type: string,
+      targetId: string | null,
+      params: object,
+      baseVersion: string | null,
+      id: string,
+    ) => master('post', '/commands', scopeOf(type), { id, mode, type, targetId, params, baseVersion });
+    const rows = async (list: string, q: string) =>
+      (
+        await master(
+          'get',
+          `/${list}?q=${encodeURIComponent(q)}`,
+          m.resources.find((r: { resource: string }) => r.resource === list).scope,
+        )
+      ).body.items;
+    /** Preview, then do it, as the Master Console does. The preview says the same and changes nothing. */
+    const run = async (type: string, targetId: string | null, params: object = {}) => {
+      const id = `all-${String(++n).padStart(6, '0')}`;
+      const before = (await db.query('select count(*)::int as n from console_audit')).rows[0].n;
+      const mails = sent.length;
+      const seen = (await send('preview', type, targetId, params, null, id)).body;
+      await mail.settled();
+      expect((await db.query('select count(*)::int as n from console_audit')).rows[0].n, type).toBe(before);
+      expect(sent.length, type).toBe(mails);
+      if (seen.outcome !== 'preview') return seen;
+      const done = (await send('execute', type, targetId, params, seen.version, id)).body;
+      expect(done, `${type} ${JSON.stringify(done)}`).toMatchObject({ outcome: 'applied' });
+      expect(done.changes, type).toEqual(seen.changes);
+      expect((await send('execute', type, targetId, params, seen.version, id)).body).toEqual(done);
+      await mail.settled();
+      return done;
+    };
+    await saveMail(settings());
+
+    const all = ['copilot', 'reports', 'sample_requests', 'member_questions', 'sampintel'];
+    const price = { currency: 'INR', monthlyPrice: 999.5, trialDays: 7, userLimit: 5 };
+    expect((await run('plan.create', null, { name: 'X', ...price })).outcome).toBe('refused');
+    await run('plan.create', null, { name: 'Master plan', ...price, features: 'reports,copilot' });
+    const [plan] = await rows('plans', 'Master plan');
+    expect(plan.fields).toMatchObject({ featureKeys: 'reports,copilot', yearly: null, monthly: 999.5 });
+    const cheaper = await run('plan.update', plan.id, {
+      name: 'Master plan',
+      ...price,
+      monthlyPrice: 500,
+      features: 'reports',
+    });
+    expect(cheaper.changes).toEqual([
+      { field: 'monthly', label: 'Monthly', from: 999.5, to: 500 },
+      { field: 'features', label: 'Features', from: 'Reports, Copilot', to: 'Reports' },
+    ]);
+
+    await run('organisation.create', null, {
+      name: 'Section Ltd',
+      slug: 'section',
+      adminName: 'Sue',
+      adminEmail: 'sue@section.example.invalid',
+      planId: plan.id,
+    });
+    const org = (await rows('organisations', 'Section Ltd'))[0];
+    expect(org.fields).toMatchObject({ plan: 'Master plan', subscription: 'Trial' });
+    expect(org.commands).toContain('organisation.invite');
+    const sub = await run('organisation.subscription', org.id, {
+      planId: plan.id,
+      featuresOn: 'sampintel',
+      userLimit: 1,
+      note: 'VIP',
+    });
+    expect(sub.client).toEqual({ id: org.id, name: 'Section Ltd' });
+    expect(sub.changes).toEqual(
+      expect.arrayContaining([
+        { field: 'subscription', label: 'Subscription', from: 'Trial', to: 'Active' },
+        { field: 'featuresOn', label: 'Extra features', from: null, to: 'SampIntel AI' },
+        { field: 'ownLimit', label: 'Own limit of active people', from: null, to: 1 },
+      ]),
+    );
+    const page = (await master('get', `/organisations/${org.id}`, 'clients.read')).body;
+    expect(page.sections[1].rows.filter((r: { on: boolean }) => r.on).map((r: { name: string }) => r.name)).toEqual([
+      'Reports',
+      'SampIntel AI',
+    ]);
+    await run('organisation.rename', org.id, { name: 'Section Limited' });
+    expect((await run('organisation.suspend', org.id, { reason: '' })).outcome).toBe('refused');
+    await run('organisation.suspend', org.id, { reason: 'Not paid' });
+    expect((await call(owner, 'get', `/workspaces/${org.id}`)).body).toMatchObject({
+      status: 'suspended',
+      name: 'Section Limited',
+    });
+    await run('organisation.reinstate', org.id, { reason: 'Paid' });
+    expect(
+      (await master('get', `/workspace-history?parent=${org.id}`, 'audit.read')).body.items[0].fields,
+    ).toMatchObject({
+      who: 'Master Console: Mia Master',
+      what: 'Workspace reinstated',
+      reason: 'Paid',
+    });
+
+    const [sue] = await rows('users', 'sue@section');
+    const linked = await run('user.password-link', sue.id);
+    expect(JSON.stringify(linked)).not.toContain('reset#');
+    expect(ofKind('sue@section.example.invalid').at(-1)!.mail.subject).toContain('Choose a new password');
+    await run('user.disable', sue.id, { reason: 'Left' });
+    expect((await run('user.password-link', sue.id)).outcome).toBe('refused');
+    await run('user.enable', sue.id, { reason: 'Back' });
+
+    await run('feature.off', 'reports');
+    expect((await rows('features', 'Reports'))[0].fields.status).toBe('Off');
+    await run('feature.on', 'reports');
+    expect((await send('preview', 'feature.off', 'nothing', {}, null, 'all-nothing')).body.outcome).toBe('refused');
+
+    const ticket = (
+      await db.query(
+        "insert into platform_tickets (tenant_id, user_id, category, subject) values ($1, $2, 'question', 'Section help') returning id",
+        [org.id, sue.id],
+      )
+    ).rows[0].id;
+    await run('ticket.reply', ticket, { message: 'Here is how.' });
+    await run('ticket.note', ticket, { message: 'Call them.' });
+    const admins = (await master('get', '/admins', 'admins.read')).body.items;
+    const ownerId = admins.find((x: { fields: { email: string } }) => x.fields.email === OWNER).id;
+    const t = await run('ticket.update', ticket, { status: 'resolved', priority: 'high', assignedTo: ownerId });
+    expect(t.changes.map((c: { field: string }) => c.field).sort()).toEqual(['assignee', 'priority', 'status']);
+    expect((await master('get', `/tickets/${ticket}`, 'tickets.read')).body.sections[0].messages).toMatchObject([
+      { text: 'Here is how.' },
+      { text: 'Call them.', note: expect.any(String) },
+    ]);
+    const enquiry = (
+      await db.query(
+        "insert into site_enquiries (tenant_id, name, email, company, topic, message, page) values ($1, 'Eve', 'eve@example.invalid', 'Eve Co', 'demo', 'Hello', '/') returning id",
+        [org.id],
+      )
+    ).rows[0].id;
+    await run('enquiry.answered', enquiry);
+    expect((await master('get', `/enquiries/${enquiry}`, 'enquiries.read')).body).toMatchObject({
+      row: { fields: { status: 'Answered' } },
+      sections: [{ messages: [{ text: 'Hello' }] }],
+    });
+
+    const invited = await run('admin.invite', null, {
+      name: 'Ned',
+      email: 'ned@samp360.example.invalid',
+      role: 'support',
+    });
+    expect(invited.outcome, JSON.stringify(invited)).toBe('applied');
+    expect(JSON.stringify(invited)).not.toContain('set-password');
+    const [ned] = await rows('admins', 'ned@samp360.example.invalid');
+    await run('admin.role', ned.id, { role: 'viewer' });
+    await run('admin.password-link', ned.id, { resetCode: true });
+    await run('admin.disable', ned.id);
+    await run('admin.enable', ned.id);
+    // The last primary admin stays, or nobody could manage the Console any more.
+    for (const x of admins) if (x.fields.roleKey === 'owner' && x.id !== ownerId) await run('admin.disable', x.id);
+    expect((await run('admin.disable', ownerId)).message).toMatch(/only active primary admin/);
+
+    await run('settings.security', 'security', {
+      sessionHours: 4,
+      lockAfter: 5,
+      lockMinutes: 15,
+      adminDomains: 'example.invalid',
+    });
+    expect((await call(owner, 'get', '/settings')).body.security).toMatchObject({
+      sessionHours: 4,
+      adminDomains: ['example.invalid'],
+    });
+    await run('settings.security', 'security', { sessionHours: 8, lockAfter: 5, lockMinutes: 15 });
+    await run('settings.workspaces', 'workspaces', { endingSoonDays: 10, defaultPlanId: plan.id });
+    await run('settings.workspaces', 'workspaces', { endingSoonDays: 14 });
+    await run('settings.support', 'support', { ticketsOpen: true, hours: '9 to 18' });
+    expect((await run('settings.support', 'security', { ticketsOpen: true })).outcome).toBe('refused');
+
+    // A link whose mail does not go is not made.
+    refuse = 'EAUTH';
+    const links = async () => (await db.query('select count(*)::int as n from password_resets')).rows[0].n;
+    const had = await links();
+    const [now] = await rows('users', 'sue@section');
+    const failed = await send('execute', 'user.password-link', now.id, {}, now.version, 'all-failed');
+    expect(failed.body).toMatchObject({ outcome: 'refused', message: expect.stringContaining('Nothing was changed') });
+    expect(await links()).toBe(had);
+    refuse = null;
+
+    const other = {
+      id: 'all-scope',
+      mode: 'preview',
+      type: 'plan.archive',
+      targetId: plan.id,
+      params: {},
+      baseVersion: null,
+    };
+    expect((await master('post', '/commands', 'clients.write', other)).status).toBe(403);
+    expect((await master('post', '/commands', 'clients.write', { ...other, type: 'nothing' })).status).toBe(404);
+    expect((await send('execute', 'plan.archive', plan.id, {}, 'old', 'all-older')).body.outcome).toBe('conflict');
+    await run('plan.archive', plan.id);
+    await run('plan.reopen', plan.id);
+    expect(all.length).toBe(m.modules.length);
+  });
+
+  it('a visitor of the website gets a free trial, set from the Master Console', async () => {
+    const get = async () => (await master('get', '/trial', 'trial.read')).body;
+    const save = async (s: object) =>
+      (
+        await master('post', '/trial', 'trial.write', {
+          baseVersion: (await get()).version,
+          settings: { features: {}, limits: {}, ...s },
+        })
+      ).body;
+    const start = (id: string, email: string, company = 'Café Trial') =>
+      master('post', '/trial/start', 'trial.start', {
+        id,
+        company,
+        name: 'V',
+        email,
+        phone: '+91 1',
+        country: 'IN',
+        source: 'sampledge.com',
+      });
+    const plan = (
+      await call(owner, 'post', '/plans', {
+        name: 'Trial plan',
+        description: '',
+        currency: 'INR',
+        monthlyPrice: null,
+        yearlyPrice: null,
+        trialDays: 0,
+        userLimit: 3,
+        features: ['reports'],
+      })
+    ).body.id;
+    await saveMail(settings());
+    // Before anybody saved: a plan in use, as it is.
+    const first = await get();
+    expect(first.plans.map((p: { value: string }) => p.value)).toContain(first.plan);
+    expect(await save({ days: 10, plan: null })).toMatchObject({
+      outcome: 'refused',
+      fields: { plan: expect.any(String) },
+    });
+    expect(await save({ days: 0, plan })).toMatchObject({ outcome: 'refused', fields: { days: expect.any(String) } });
+    expect(await save({ days: 10, plan, features: { nope: true }, limits: { users: 0 } })).toMatchObject({
+      fields: { nope: expect.any(String), users: expect.any(String) },
+    });
+    const set = await save({ days: 10, plan, features: { copilot: true, reports: false }, limits: { users: 2 } });
+    expect(set).toMatchObject({
+      outcome: 'applied',
+      status: { blocked: null, days: 10, plan, limits: [{ value: 2 }] },
+    });
+    expect(
+      set.status.features.filter((f: { included: boolean }) => f.included).map((f: { key: string }) => f.key),
+    ).toEqual(['copilot']);
+    expect(
+      (
+        await master('post', '/trial', 'trial.write', {
+          baseVersion: 'old',
+          settings: { days: 1, plan, features: {}, limits: {} },
+        })
+      ).body.outcome,
+    ).toBe('conflict');
+    expect((await call(owner, 'get', '/trial')).body).toEqual(set.status);
+    // Another plan: what the form showed stays, unless it was changed there.
+    const wide = (
+      await call(owner, 'post', '/plans', {
+        name: 'Wide plan',
+        description: '',
+        currency: 'INR',
+        monthlyPrice: null,
+        yearlyPrice: null,
+        trialDays: 0,
+        userLimit: null,
+        features: ['reports', 'sampintel'],
+      })
+    ).body.id;
+    const moved = (await save({ days: 10, plan: wide })).status;
+    expect(moved).toMatchObject({ plan: wide, features: set.status.features, limits: set.status.limits });
+    expect((await save({ days: 10, plan })).status).toMatchObject({
+      plan,
+      features: set.status.features,
+      limits: set.status.limits,
+    });
+
+    await call(owner, 'post', `/plans/${plan}/status`, { status: 'archived' });
+    expect((await start('visitor-0', 'zero@trial.example.invalid')).body).toMatchObject({
+      outcome: 'refused',
+      message: expect.stringContaining('archived'),
+    });
+    await call(owner, 'post', `/plans/${plan}/status`, { status: 'active' });
+    const email = 'visitor@trial.example.invalid';
+    const both = await Promise.all([start('visitor-1', email), start('visitor-1', email)]);
+    expect(both[0]!.body).toMatchObject({ outcome: 'started', client: { name: 'Café Trial' } });
+    expect(both[1]!.body).toEqual(both[0]!.body);
+    const { client, endsAt } = both[0]!.body;
+    expect(Math.round((Date.parse(endsAt) - Date.now()) / 86_400_000)).toBeGreaterThanOrEqual(10);
+    await mail.settled();
+    expect(ofKind(email)).toHaveLength(1);
+    expect(ofKind(email)[0]!.mail.text).toContain('cafe-trial');
+    expect((await call(owner, 'get', `/workspaces/${client.id}`)).body).toMatchObject({
+      subscription: 'trial',
+      activeUsers: 1,
+      userLimit: 2,
+      featuresOff: ['reports', 'sample_requests', 'member_questions', 'sampintel'],
+    });
+    const count = async () => (await db.query('select count(*)::int as n from tenants')).rows[0].n;
+    const had = await count();
+    expect((await start('visitor-2', email.toUpperCase())).body.outcome).toBe('exists');
+    const two = await Promise.all([
+      start('visitor-3', 'a@twins.example.invalid'),
+      start('visitor-4', 'b@twins.example.invalid'),
+    ]);
+    expect(two.map((r) => r.body.outcome)).toEqual(['started', 'started']);
+    expect(await count()).toBe(had + 2);
+
+    const text = ofKind(email)[0]!.mail.text;
+    const password = 'A-long-first-password-42';
+    const token = /reset#(\S+)/.exec(text)![1];
+    expect(
+      (await h.http.post('/api/v1/auth/reset').set('x-s360-csrf', '1').send({ token, password })).status,
+    ).toBeLessThan(300);
+
+    await saveMail(settings({ automatic: { 'client.invitation': false } }));
+    expect((await get()).blocked).toMatch(/switched off/);
+    expect((await start('visitor-5', 'late@trial.example.invalid')).body.outcome).toBe('refused');
+    expect(await count()).toBe(had + 2);
+    expect(
+      (await call(owner, 'get', '/audit')).body.items.some(
+        (e: { after: { source?: string } }) => e.after?.source === 'sampledge.com',
+      ),
+    ).toBe(true);
   });
 
   it('the first page counts what is there', async () => {
