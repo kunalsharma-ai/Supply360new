@@ -4,14 +4,15 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "node scripts/flags.mjs && next dev --port 3000",
-    "build": "node scripts/flags.mjs && next build",
+    "dev": "node scripts/flags.mjs && node scripts/film.mjs && next dev --port 3000",
+    "build": "node scripts/flags.mjs && node scripts/film.mjs && next build",
     "start": "next start --port 3000",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "e2e": "node e2e/smoke.mjs"
   },
   "dependencies": {
+    "@s360/brand": "workspace:*",
     "@s360/contracts": "workspace:*",
     "@tanstack/react-query": "5.108.4",
     "class-variance-authority": "0.7.1",

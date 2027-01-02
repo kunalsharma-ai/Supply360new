@@ -7,7 +7,9 @@ COPY packages ./packages
 COPY apps/web ./apps/web
 # Next.js bakes rewrite destinations in at build time.
 ARG S360_API_URL=http://api:4000
-ENV S360_API_URL=$S360_API_URL
+# The public website, for the link to it on the sign-in page.
+ARG SITE_URL=
+ENV S360_API_URL=$S360_API_URL SITE_URL=$SITE_URL
 RUN pnpm install --frozen-lockfile --filter @s360/web... && pnpm --filter @s360/web... build
 
 FROM node:26.13.1-bookworm-slim

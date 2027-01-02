@@ -110,7 +110,8 @@ export class GreetingsController {
       .orderBy(desc(sessions.createdAt))
       .limit(1);
     const year = date.slice(0, 4);
-    const out: Reason[] = [];
+    // The film comes before everything else, and by default only once in a lifetime.
+    const out: Reason[] = [{ kind: 'story', key: 'story' }];
     if (!before && me && Date.now() - me.createdAt.getTime() < 30 * DAY) {
       const [asked] = await tx
         .select({ id: accessRequests.id })
@@ -242,7 +243,7 @@ export class GreetingsController {
         );
         if (!message) continue;
         const key =
-          r.kind === 'login' || r.kind === 'daily'
+          r.kind === 'login' || r.kind === 'daily' || (r.kind === 'story' && rule.every !== 'event')
             ? `${r.kind}:${periodKey(rule.every, date, ctx.sessionId)}`
             : r.kind === 'occasion'
               ? `occasion:${message.id}:${date.slice(0, 4)}`
@@ -259,7 +260,7 @@ export class GreetingsController {
           .where(
             and(
               eq(greetingsSeen.userId, ctx.userId),
-              sql`${greetingsSeen.kind} in ('login', 'daily', 'back')`,
+              sql`(${greetingsSeen.kind} in ('login', 'daily', 'back') or ${greetingsSeen.key} like 'story:%')`,
               lt(greetingsSeen.createdAt, new Date(Date.now() - 90 * DAY)),
             ),
           );

@@ -1,13 +1,14 @@
 # Production stack for Supply360 (issue #13).
 #
 # - supply-360 is an NGINX reverse proxy and the only way in. It routes /api/ to the API and everything else to the
-#   web app, by path.
+#   web app, by path. On port 8080 it serves the public website (`site`).
 # - No container publishes a port. Containers talk to each other over the internal `supply` network
 #   (`internal: true`, so it has no route to the internet).
 # - Only the API also joins `egress`, a separate outbound-only network, because it must call SampTrek, MADP,
-#   SampIntel and SMTP. Postgres, migrate and web have no internet access at all.
+#   SampIntel and SMTP. Postgres, migrate, web and site have no internet access at all.
 # - supply-360 also joins `publicweb`, an external network managed separately (Traefik, or an NGINX with a web
-#   interface). That proxy terminates TLS and forwards to http://supply-360:80.
+#   interface). That proxy terminates TLS and forwards to http://supply-360:80, and the
+#   website's own address to http://supply-360:8080.
 #
 # One-time:  docker network create publicweb      (skip if the Traefik stack already created it)
 # Start:     docker compose -f deploy/docker-compose.prod.yml --env-file .env up -d --build
@@ -63,7 +64,7 @@ services:
     build:
       context: ..
       dockerfile: apps/web/Dockerfile
-      args: { S360_API_URL: 'http://api:4000' }
+      args: { S360_API_URL: 'http://api:4000', SITE_URL: '${SITE_URL:-}' }
     restart: unless-stopped
     networks: [supply]
     healthcheck:
@@ -72,6 +73,24 @@ services:
       timeout: 5s
       retries: 6
     depends_on: { api: { condition: service_healthy } }
+  # The public website. It reads its settings from the API and sends the contact form there. Without SITE_URL it runs,
+  # but tells search engines to stay away.
+  site:
+    image: registry.sampledge.com/supply-360/site:1.0.0
+    build:
+      context: ..
+      dockerfile: apps/site/Dockerfile
+      args: { S360_API_URL: 'http://api:4000', SITE_URL: '${SITE_URL:-}', APP_URL: '${APP_URL:-}' }
+    restart: unless-stopped
+    environment: { SITE_URL: '${SITE_URL:-}', APP_URL: '${APP_URL:-}' }
+    networks: [supply]
+    healthcheck:
+      test: ['CMD', 'node', '-e', "fetch('http://localhost:3100/').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+    depends_on: { api: { condition: service_healthy } }
+
   supply-360:
     image: registry.sampledge.com/microservice/api-gateway:1.0.0
     container_name: supply-360

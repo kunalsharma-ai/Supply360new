@@ -38,6 +38,7 @@ import {
   Database,
   LifeBuoy,
   type LucideProps,
+  Globe,
 } from 'lucide-react';
 
 const MAP: Record<string, (p: LucideProps) => React.ReactNode> = {
@@ -60,6 +61,7 @@ const MAP: Record<string, (p: LucideProps) => React.ReactNode> = {
   participation: MousePointerClick,
   redirects: Share2,
   greetings: PartyPopper,
+  website: Globe,
   live: Activity,
   ir: Sparkles,
   loi: Timer,

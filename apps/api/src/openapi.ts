@@ -42,6 +42,9 @@ import {
   ResetPassword,
   SignupRequest,
   SupportCreate,
+  SiteSettings,
+  EnquiryCreate,
+  EnquiryStatus,
   SupportReply,
   SupportStatus,
   VerifyEmail,
@@ -90,6 +93,18 @@ export function buildOpenApi() {
       '/access-requests': { get: op('People asking for an account', 'users.manage') },
       '/access-requests/{id}/decision': { post: op('Approve with roles, or decline', 'users.manage', AccessDecision) },
       '/users/{id}/password-link': { post: op('One-time link for a new password, returned once', 'users.manage') },
+      '/site': { get: { ...op('What the public website shows', null, undefined, SiteSettings), security: [] } },
+      '/site/enquiries': {
+        post: { ...op('Write to us through the website', null, EnquiryCreate), security: [] },
+        get: op('Messages from the website', 'settings.manage'),
+      },
+      '/site/enquiries/{id}': { delete: op('Delete a message from the website', 'settings.manage') },
+      '/site/enquiries/{id}/status': { post: op('Mark a message as answered', 'settings.manage', EnquiryStatus) },
+      '/site/admin': {
+        get: op('Website settings', 'settings.read'),
+        put: op('Change website settings', 'settings.manage', SiteSettings),
+      },
+      '/site/check': { post: op('SEO check of the live website', 'settings.manage') },
       '/support': {
         get: op('My support requests; all of them for admins', 'session'),
         post: op('Ask the workspace admins for help', 'session', SupportCreate),

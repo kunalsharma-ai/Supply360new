@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { linesPath, sPath } from './logo-shapes';
+import { linesPath, sPath } from './logo-shapes.ts';
 
 it('shows the S in front, hides it behind, and is back after a full turn', () => {
   expect(sPath(0)).toMatch(/^M[-\d. L]+Z$/);

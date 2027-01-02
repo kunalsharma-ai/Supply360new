@@ -43,6 +43,11 @@ const SETUP = [
     text: 'Who can sign in, how they are greeted, and what was changed.',
     keys: ['users', 'greetings', 'security', 'audit', 'super-admin'],
   },
+  {
+    title: 'Public website',
+    text: 'What search engines show, and who wrote to you.',
+    keys: ['website'],
+  },
 ];
 
 /** The setup pages, which nobody needs every day. */

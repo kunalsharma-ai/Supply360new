@@ -30,7 +30,7 @@ docker compose exec postgres psql -U postgres -d supply360 -c "create role s360_
 pnpm db:migrate
 docker compose exec postgres psql -U postgres -d supply360 -c "grant s360_app to s360_api"
 pnpm db:seed:demo                          # optional: DEMO tenant `demo`, one fictional account per role
-pnpm dev                                   # web http://localhost:3000 · API http://localhost:4000/api/v1
+pnpm dev                                   # web http://localhost:3000 · website http://localhost:3100 · API http://localhost:4000/api/v1
 ```
 
 Sign in to the DEMO workspace as `tenant_admin@demo.example.invalid` with `S360_DEMO_PASSWORD`. The first sign-in
@@ -68,6 +68,8 @@ directly in the database, plus MFA, lockout, session revocation, role escalation
 ```
 apps/api            NestJS 12 API (auth, users, audit, settings, notifications), OpenAPI at /api/v1/openapi.json
 apps/web            Next.js 16 App Router, Tailwind 4, Radix, cmdk; ten themes; e2e/smoke.mjs; art/ makes the icons
+apps/site           the public website, Next.js 16, made ahead of time; see docs/website.md
+packages/brand      logo, moving dots and the film, shared by the app and the website
 packages/contracts  zod schemas: roles and permissions, auth, users, problem details (single source of API types)
 packages/db         Drizzle schema, SQL migrations (0001_rls.sql = row-level security), tenant-scoped transactions
 docs/phase0         Audit, integration capability matrix, ADRs, threat model, plan and module traceability

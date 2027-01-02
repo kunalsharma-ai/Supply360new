@@ -10,6 +10,7 @@ import { useLook } from '../providers';
 import { Logo } from '../shell/logo';
 import { Scene } from './scenes';
 import { chime } from './sound';
+import Story from './story';
 
 const FILM = 4600;
 const CARD = 9000;
@@ -162,6 +163,11 @@ export default function GreetingView({
   onDone: () => void;
 }) {
   const { kind } = g;
-  useEffect(() => chime(kind, volume), [kind, volume]);
+  // The film has its own music.
+  useEffect(() => (kind === 'story' ? undefined : chime(kind, volume)), [kind, volume]);
+  if (kind === 'story')
+    return (
+      <Story title={g.title} line={g.line} sound={volume > 0} leaveText="Go to my work" settings onDone={onDone} />
+    );
   return g.film ? <Film g={g} onDone={onDone} /> : <Card g={g} onDone={onDone} />;
 }

@@ -1,0 +1,100 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>Samp360 DIY film</title>
+<style>
+  @font-face {
+    font-family: Jost;
+    src: url(/font/jost.woff2);
+    font-weight: 100 900;
+  }
+  * {
+    box-sizing: border-box;
+    margin: 0;
+  }
+  body {
+    width: 1920px;
+    height: 1080px;
+    overflow: hidden;
+    font-family: Jost;
+    background: #070b22;
+  }
+  .scene {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    visibility: hidden;
+  }
+  canvas {
+    position: absolute;
+    inset: 0;
+  }
+  .say {
+    position: absolute;
+    font-weight: 700;
+    letter-spacing: -0.022em;
+    line-height: 1.04;
+  }
+  .say .l {
+    display: block;
+    overflow: hidden;
+    padding: 0.02em 0 0.2em;
+    margin-bottom: -0.18em;
+  }
+  .say .w {
+    display: inline-block;
+    will-change: transform;
+  }
+  .full .say {
+    left: 120px;
+    right: 120px;
+    bottom: 84px;
+    font-size: 104px;
+    text-align: center;
+  }
+  .split .say {
+    left: 110px;
+    width: 800px;
+    bottom: 110px;
+    font-size: 88px;
+  }
+  .stage {
+    position: absolute;
+    left: 900px;
+    top: 90px;
+    width: 960px;
+    height: 900px;
+    perspective: 2100px;
+  }
+  .frame {
+    position: absolute;
+    border-radius: 26px;
+    overflow: hidden;
+    box-shadow:
+      0 60px 120px #0006,
+      0 0 0 10px #ffffff2e;
+    transform-origin: 50% 50%;
+  }
+  .frame img {
+    display: block;
+    width: 100%;
+  }
+  .note {
+    position: absolute;
+    right: 60px;
+    bottom: 34px;
+    font-size: 22px;
+    font-weight: 500;
+    opacity: 0.8;
+  }
+  .logo {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+  }
+  svg {
+    overflow: visible;
+  }
+</style>
+<body>
+  <script type="module" src="/film.ts"></script>
+</body>

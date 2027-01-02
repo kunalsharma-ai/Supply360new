@@ -1,0 +1,13 @@
+{
+  "home": { "file": "survey-fieldwork-dashboard", "w": 2200, "h": 1375, "sizes": [640, 1100, 1600, 2200] },
+  "projects": { "file": "survey-project-list", "w": 2200, "h": 1375, "sizes": [640, 1100, 1600, 2200] },
+  "find-people": { "file": "find-survey-respondents", "w": 2200, "h": 1375, "sizes": [640, 1100, 1600, 2200] },
+  "launch": { "file": "survey-launch-window", "w": 1600, "h": 1947, "sizes": [640, 1100, 1600] },
+  "soft-launch": { "file": "soft-launch-survey", "w": 2200, "h": 1375, "sizes": [640, 1100, 1600, 2200] },
+  "automation": { "file": "automated-survey-invitations", "w": 2200, "h": 1375, "sizes": [640, 1100, 1600, 2200] },
+  "reports": { "file": "fieldwork-reports", "w": 2200, "h": 1375, "sizes": [640, 1100, 1600, 2200] },
+  "home-dark": { "file": "fieldwork-dashboard-dark-mode", "w": 2200, "h": 1375, "sizes": [640, 1100, 1600, 2200] },
+  "settings": { "file": "survey-integrations-settings", "w": 2200, "h": 1375, "sizes": [640, 1100, 1600, 2200] },
+  "phone-home": { "file": "fieldwork-dashboard-phone", "w": 780, "h": 1688, "sizes": [390, 780] },
+  "phone-projects": { "file": "survey-projects-phone", "w": 780, "h": 1688, "sizes": [390, 780] }
+}

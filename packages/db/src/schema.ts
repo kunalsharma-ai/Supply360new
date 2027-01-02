@@ -1434,6 +1434,25 @@ export const supportMessages = pgTable(
   (t) => [index('support_messages_request').on(t.tenantId, t.requestId, t.createdAt)],
 );
 
+/** Messages from the contact form of the public website. They belong to the workspace that runs it (S360_SITE_TENANT). */
+export const siteEnquiries = pgTable(
+  'site_enquiries',
+  {
+    id: id(),
+    tenantId: tenantId(),
+    name: text('name').notNull(),
+    email: text('email').notNull(),
+    company: text('company').notNull(),
+    topic: text('topic').notNull(),
+    message: text('message').notNull(),
+    page: text('page').notNull(),
+    /** new | answered */
+    status: text('status').notNull().default('new'),
+    createdAt: createdAt(),
+  },
+  (t) => [index('site_enquiries_recent').on(t.tenantId, t.createdAt.desc().nullsFirst())],
+);
+
 /** A workspace's own greeting messages, and its changes to the built-in ones (contracts BUILT_IN_GREETINGS). */
 export const greetingMessages = pgTable(
   'greeting_messages',

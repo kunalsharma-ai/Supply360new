@@ -3,7 +3,7 @@ import type { Greeting, GreetingScene } from '@s360/contracts';
 import { BadgeCheck, Cake, Flame, Moon, PartyPopper, Rocket, Route, Sun } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { Dots, type Picture } from '../dots/dots';
-import type { Travel } from '../dots/engine';
+import type { Travel } from '@s360/brand/engine';
 import './greetings.css';
 
 type Sky = Greeting['sky'];

@@ -2,11 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { MENU, MODULES, PAGE_TABS } from './modules.js';
 
 describe('module registry', () => {
-  it('lists all 35 spec modules once, plus 36 (sample requests), 37 (survey questions) 38 (help) and 39 (greetings); 8 (audience filter) is part of 7 (audience finder)', () => {
+  it('lists all 35 spec modules once, plus 36 (sample requests), 37 (survey questions) 38 (help), 39 (greetings) and 40 (website); 8 (audience filter) is part of 7 (audience finder)', () => {
     expect(MODULES.map((m) => m.n).sort((a, b) => a - b)).toEqual(
-      Array.from({ length: 39 }, (_, i) => i + 1).filter((n) => n !== 8),
+      Array.from({ length: 40 }, (_, i) => i + 1).filter((n) => n !== 8),
     );
-    expect(new Set(MODULES.map((m) => m.href)).size).toBe(38);
+    expect(new Set(MODULES.map((m) => m.href)).size).toBe(39);
   });
   it('keeps the menu to seven entries, and every other module is reached from one of them or the top bar', () => {
     expect(MENU).toHaveLength(7);
