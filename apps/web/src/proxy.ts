@@ -28,6 +28,8 @@ export function proxy(req: NextRequest) {
   headers.set('Content-Security-Policy', csp);
   const res = NextResponse.next({ request: { headers } });
   res.headers.set('Content-Security-Policy', csp);
+  // The website is for search engines; of the app only the way in.
+  if (req.nextUrl.pathname !== '/login') res.headers.set('X-Robots-Tag', 'noindex');
   if (https) res.headers.set('Strict-Transport-Security', 'max-age=63072000; includeSubDomains');
   return res;
 }

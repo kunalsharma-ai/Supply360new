@@ -37,9 +37,8 @@ web app, and no container publishes a port. Containers talk over the private `su
 
 ## Notes per release
 
-- **Website and film** (migrations `0044`, `0045`, both only add): a new container `site` and a second port on
-  `supply-360`. Settings and steps are in [../website.md](../website.md). Without `SITE_URL` and `S360_SITE_TENANT` the
-  app works as before. Everybody sees the film once at the next sign-in; to prevent that, switch "The Samp360 film" off
+- **Website and film** (migrations `0044`, `0045`, both only add): a new container `site`, and visitors
+  without a session see the website at `/` in place of the sign-in page. Settings and steps are in [../website.md](../website.md). Until `site` runs, the app answers as before. Everybody sees the film once at the next sign-in; to prevent that, switch "The Samp360 film" off
   under Settings, Greetings, When and how.
 - **Redesign, accounts and help** (migrations `0035`, `0036`, both only add): `WEB_ORIGIN` must be the public address of
   the web app, because password and confirmation links are built from it. Links are mailed only when the workspace has

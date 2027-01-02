@@ -1,14 +1,13 @@
 # Production stack for Supply360 (issue #13).
 #
-# - supply-360 is an NGINX reverse proxy and the only way in. It routes /api/ to the API and everything else to the
-#   web app, by path. On port 8080 it serves the public website (`site`).
+# - supply-360 is an NGINX reverse proxy and the only way in. It routes by path: /api/ to the API, the
+#   pages of the public website to `site`, and everything else to the web app.
 # - No container publishes a port. Containers talk to each other over the internal `supply` network
 #   (`internal: true`, so it has no route to the internet).
 # - Only the API also joins `egress`, a separate outbound-only network, because it must call SampTrek, MADP,
 #   SampIntel and SMTP. Postgres, migrate, web and site have no internet access at all.
 # - supply-360 also joins `publicweb`, an external network managed separately (Traefik, or an NGINX with a web
-#   interface). That proxy terminates TLS and forwards to http://supply-360:80, and the
-#   website's own address to http://supply-360:8080.
+#   interface). That proxy terminates TLS and forwards to http://supply-360:80.
 #
 # One-time:  docker network create publicweb      (skip if the Traefik stack already created it)
 # Start:     docker compose -f deploy/docker-compose.prod.yml --env-file .env up -d --build
@@ -61,7 +60,7 @@ services:
     build:
       context: ..
       dockerfile: apps/web/Dockerfile
-      args: { S360_API_URL: 'http://api:4000', SITE_URL: '${SITE_URL:-}' }
+      args: { S360_API_URL: 'http://api:4000', SITE_URL: '${SITE_URL:-${WEB_ORIGIN:-}}' }
     restart: unless-stopped
     networks: [supply]
     healthcheck:
@@ -71,15 +70,15 @@ services:
       retries: 6
     depends_on: { api: { condition: service_healthy } }
 
-  # The public website. It reads its settings from the API and sends the contact form there. Without SITE_URL it runs,
-  # but tells search engines to stay away.
+  # The public website. It reads its settings from the API and sends the contact form there. It has
+  # the address of the app (WEB_ORIGIN); without one it tells search engines to stay away.
   site:
     build:
       context: ..
       dockerfile: apps/site/Dockerfile
-      args: { S360_API_URL: 'http://api:4000', SITE_URL: '${SITE_URL:-}', APP_URL: '${APP_URL:-}' }
+      args: { S360_API_URL: 'http://api:4000', SITE_URL: '${SITE_URL:-${WEB_ORIGIN:-}}', APP_URL: '${APP_URL:-${WEB_ORIGIN:-}}' }
     restart: unless-stopped
-    environment: { SITE_URL: '${SITE_URL:-}', APP_URL: '${APP_URL:-}' }
+    environment: { SITE_URL: '${SITE_URL:-${WEB_ORIGIN:-}}', APP_URL: '${APP_URL:-${WEB_ORIGIN:-}}' }
     networks: [supply]
     healthcheck:
       test: ['CMD', 'node', '-e', "fetch('http://localhost:3100/').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]

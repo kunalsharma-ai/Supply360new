@@ -106,7 +106,7 @@ export function AuthFrame({
       </Link>
       <div className="flex gap-1.5 sm:gap-2">
         {SITE && (
-          <a href={SITE} className={top} aria-label="Website">
+          <a href={`${SITE}/home`} className={top} aria-label="Website">
             <Globe /> <span className="hidden md:inline">Website</span>
           </a>
         )}

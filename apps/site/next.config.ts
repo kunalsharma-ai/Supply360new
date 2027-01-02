@@ -25,10 +25,16 @@ const keep = (source: string, age: number) => ({
 const config: NextConfig = {
   output: 'standalone',
   poweredByHeader: false,
+  // The website shares its address with the app, which has files of its own under /_next (deploy/nginx).
+  assetPrefix: dev ? undefined : '/site-assets',
   transpilePackages: ['@s360/brand'],
   // Only the contact form speaks to the API from the browser.
   async rewrites() {
-    return [{ source: '/api/v1/site/enquiries', destination: `${api}/api/v1/site/enquiries` }];
+    return [
+      { source: '/api/v1/site/enquiries', destination: `${api}/api/v1/site/enquiries` },
+      // The start page for people who are signed in, whom "/" leads to the app.
+      { source: '/home', destination: '/' },
+    ];
   },
   async headers() {
     return [

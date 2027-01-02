@@ -381,7 +381,7 @@ a:hover > .arrow {
 .top-menu {
   display: none;
 }
-@media (max-width: 1159px) {
+@media (max-width: 1259px) {
   .top-row {
     height: 68px;
     gap: 10px;

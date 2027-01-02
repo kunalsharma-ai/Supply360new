@@ -39,6 +39,9 @@ export class SiteController {
     private readonly audit: AuditService,
   ) {}
 
+  private get address() {
+    return (this.env.SITE_URL ?? this.env.WEB_ORIGIN).replace(/\/$/, '');
+  }
   private async owner() {
     if (!this.env.S360_SITE_TENANT) return null;
     const [t] = await this.db.select().from(tenants).where(eq(tenants.slug, this.env.S360_SITE_TENANT)).limit(1);
@@ -109,10 +112,10 @@ export class SiteController {
   @RequirePermissions('settings.read')
   admin(@Ctx() ctx: RequestContext): Promise<SiteAdmin> {
     if (ctx.tenantSlug !== this.env.S360_SITE_TENANT)
-      return Promise.resolve({ runs: false, address: this.env.SITE_URL ?? null, settings: DEFAULT_SITE });
+      return Promise.resolve({ runs: false, address: this.address, settings: DEFAULT_SITE });
     return withTenant(this.db, ctx.tenantId, async (tx) => ({
       runs: true,
-      address: this.env.SITE_URL ?? null,
+      address: this.address,
       settings: await this.read(tx),
     }));
   }
@@ -202,8 +205,7 @@ export class SiteController {
   @RequirePermissions('settings.manage')
   async check(@Ctx() ctx: RequestContext): Promise<SiteCheck> {
     this.mine(ctx);
-    const at = this.env.SITE_URL?.replace(/\/$/, '');
-    if (!at) throw problem.conflict('site_has_no_address', 'The website has no address yet (SITE_URL)');
+    const at = this.address;
     const r = await checkSite(at, async (path) => {
       try {
         const x = await fetch(at + path, { redirect: 'manual', signal: AbortSignal.timeout(8000) });

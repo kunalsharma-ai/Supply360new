@@ -251,7 +251,7 @@ export const SITE_PAGES: readonly SitePage[] = [
     ['samptrek', 'sampcode', 'survey webhook', 'server to server survey callback'],
   ),
   page(
-    '/security',
+    '/data-security',
     'Security',
     'Security and Privacy of Respondent Data | Samp360 DIY',
     'No names, mail addresses or answers are kept here, only member codes. Two-step sign-in for all, eleven roles and a log of every change.',
@@ -535,7 +535,7 @@ export interface Enquiry {
 /** The Website page of the app. `runs` is false for a workspace that does not run the website. */
 export interface SiteAdmin {
   runs: boolean;
-  address: string | null;
+  address: string;
   settings: SiteSettings;
 }
 
