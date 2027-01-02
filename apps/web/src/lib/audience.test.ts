@@ -46,6 +46,14 @@ describe('attribute values', () => {
     const c = { panels: ['t2o' as const], attributes: [{ key: status.key, values: ['7', 'full_time'] }] };
     expect(describeCriteria(c, [status])).toBe('Turn2Opinion · Employment status: Self-employed or full time');
   });
+  it('names parents, teens, ages, devices and systems', () => {
+    expect(
+      describeCriteria({ audience: 'teens', teenAges: [15, 14], panels: ['mfr'], devices: ['mobile', 'tablet'] }),
+    ).toBe('Teens · age 14 or 15 · MFR · Mobile or Tablet');
+    expect(describeCriteria({ audience: 'parents', teenAges: [13], operatingSystems: ['iOS'] })).toBe(
+      'Parents · with a teen of 13 · All panels · iOS',
+    );
+  });
   it('offers attributes by topic, the fitting one first, and sets aside those nobody can match', () => {
     const a = (key: string, label: string, approvedMappings?: number): Attribute => ({
       key,

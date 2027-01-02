@@ -1,5 +1,18 @@
 'use client';
-import { AudienceCategory, CATEGORY_LABELS, PANEL_LABELS, PanelCode, type AudienceCriteria } from '@s360/contracts';
+import {
+  AudienceCategory,
+  CATEGORY_LABELS,
+  DEVICE_LABELS,
+  DeviceKind,
+  DeviceOs,
+  PANEL_LABELS,
+  PanelCode,
+  SURVEY_AUDIENCE_LABELS,
+  SURVEY_AUDIENCES,
+  TEEN_AGES,
+  type AudienceCriteria,
+  type SurveyAudience,
+} from '@s360/contracts';
 import { Check } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { FunSwitch } from '@/components/fun/fun-switch';
@@ -7,7 +20,7 @@ import { IconTile } from '@/components/fun/icon-tile';
 import { pickable, type Attribute } from '@/lib/audience';
 import { cn } from '@/lib/cn';
 import { AddFilter, CountryPicker, FilterPill } from './filter-pickers';
-import { CATEGORY_LOOK, PANEL_LOOK, type Look } from './looks';
+import { AUDIENCE_LOOK, CATEGORY_LOOK, DEVICE_LOOK, PANEL_LOOK, type Look } from './looks';
 
 /** One question per row: what is asked on the left, the answers side by side on the right. */
 function Row({ title, hint, children }: { title: string; hint: string; children: ReactNode }) {
@@ -52,6 +65,32 @@ function Tile({ on, label, look, onClick }: { on: boolean; label: string; look: 
   );
 }
 
+/** A small choice without a picture: an age, an operating system. */
+function Pill({ on, label, onClick }: { on: boolean; label: string; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      aria-pressed={on}
+      onClick={onClick}
+      className={cn(
+        'inline-flex h-9 items-center gap-1.5 rounded-full border border-border bg-surface px-3.5 text-sm font-medium hover:bg-surface-2',
+        on && 'bg-surface-2 outline-2 outline-accent',
+      )}
+    >
+      {on && <Check className="size-3.5 text-accent" strokeWidth={3} aria-hidden />}
+      {label}
+    </button>
+  );
+}
+
+const ABOUT: Record<SurveyAudience, string | null> = {
+  adults: null,
+  parents:
+    'Parents of a teen on the panels who said yes to surveys of their own. Filters on answers and devices find only parents with an account of their own (MHO).',
+  teens:
+    'Teens of 13 to 17 with an active permission from a parent. Each survey waits until an admin approves it in MADP (Teens & surveys), and the mail goes to the parent. No health surveys, and points must be set.',
+};
+
 /**
  * Builds MADP criteria. MADP matches AND across attribute filters and OR within one filter's values; it has no
  * nested groups yet, so neither does this builder. Lists open in a window over the page, so adding filters only
@@ -77,8 +116,10 @@ export function CriteriaBuilder({
     }
     onChange(next);
   };
-  const toggle = <T extends string>(list: T[] | undefined, x: T) =>
+  const toggle = <T extends string | number>(list: T[] | undefined, x: T) =>
     list?.includes(x) ? list.filter((y) => y !== x) : [...(list ?? []), x];
+  const audience = value.audience ?? 'adults';
+  const family = audience !== 'adults';
   const filters = value.attributes ?? [];
   const [search, setSearch] = useState('');
   // A cell already has its market's country.
@@ -86,6 +127,44 @@ export function CriteriaBuilder({
 
   return (
     <div className="divide-y divide-border">
+      <Row title="Who is it for" hint="Each has its own people and its own results.">
+        <div className="flex flex-wrap gap-3">
+          {SURVEY_AUDIENCES.map((a) => (
+            <Tile
+              key={a}
+              label={SURVEY_AUDIENCE_LABELS[a]}
+              look={AUDIENCE_LOOK[a]}
+              on={audience === a}
+              onClick={() =>
+                set(
+                  a === 'adults'
+                    ? { audience: undefined, teenAges: undefined }
+                    : { audience: a, categories: undefined },
+                )
+              }
+            />
+          ))}
+        </div>
+        {ABOUT[audience] && (
+          <p role="status" className="mt-3 max-w-2xl rounded-xl bg-accent/10 px-3 py-2 text-xs">
+            {ABOUT[audience]}
+          </p>
+        )}
+      </Row>
+      {family && (
+        <Row title={audience === 'parents' ? 'Age of their teen' : 'Age'} hint="None chosen means 13 to 17.">
+          <div className="flex flex-wrap gap-2">
+            {TEEN_AGES.map((a) => (
+              <Pill
+                key={a}
+                label={`${a}`}
+                on={!!value.teenAges?.includes(a)}
+                onClick={() => set({ teenAges: toggle(value.teenAges, a) })}
+              />
+            ))}
+          </div>
+        </Row>
+      )}
       <Row
         title="Which panels"
         hint={forCell ? 'Someone in several panels is invited only once.' : 'None chosen means all three.'}
@@ -106,19 +185,21 @@ export function CriteriaBuilder({
           ))}
         </div>
       </Row>
-      <Row title="Who should answer" hint="Anyone who is one of these.">
-        <div className="flex flex-wrap gap-3">
-          {AudienceCategory.options.map((c) => (
-            <Tile
-              key={c}
-              label={CATEGORY_LABELS[c]}
-              look={CATEGORY_LOOK[c]}
-              on={!!value.categories?.includes(c)}
-              onClick={() => set({ categories: toggle(value.categories, c) })}
-            />
-          ))}
-        </div>
-      </Row>
+      {!family && (
+        <Row title="Who should answer" hint="Anyone who is one of these.">
+          <div className="flex flex-wrap gap-3">
+            {AudienceCategory.options.map((c) => (
+              <Tile
+                key={c}
+                label={CATEGORY_LABELS[c]}
+                look={CATEGORY_LOOK[c]}
+                on={!!value.categories?.includes(c)}
+                onClick={() => set({ categories: toggle(value.categories, c) })}
+              />
+            ))}
+          </div>
+        </Row>
+      )}
       {!forCell && (
         <Row title="Countries" hint="None chosen means everywhere.">
           <CountryPicker value={value.countries ?? []} onChange={(countries) => set({ countries })} />
@@ -144,6 +225,36 @@ export function CriteriaBuilder({
               onAdd={(f) => set({ attributes: [...filters, f] })}
             />
           )}
+        </div>
+      </Row>
+      <Row title="Device" hint="What they last used the panel with.">
+        <div className="flex flex-wrap gap-3">
+          {DeviceKind.options.map((d) => (
+            <Tile
+              key={d}
+              label={DEVICE_LABELS[d]}
+              look={DEVICE_LOOK[d]}
+              on={!!value.devices?.includes(d)}
+              onClick={() => set({ devices: toggle(value.devices, d) })}
+            />
+          ))}
+        </div>
+        {(!!value.devices?.length || !!value.operatingSystems?.length) && (
+          <p className="mt-3 max-w-2xl text-xs text-muted">
+            People whose device is not known yet are left out. It is known after their next visit to the panel.
+          </p>
+        )}
+      </Row>
+      <Row title="Operating system" hint="None chosen means any.">
+        <div className="flex flex-wrap gap-2">
+          {DeviceOs.options.map((o) => (
+            <Pill
+              key={o}
+              label={o}
+              on={!!value.operatingSystems?.includes(o)}
+              onClick={() => set({ operatingSystems: toggle(value.operatingSystems, o) })}
+            />
+          ))}
         </div>
       </Row>
       <Row title="E-mail" hint="Fewer people, surer delivery.">

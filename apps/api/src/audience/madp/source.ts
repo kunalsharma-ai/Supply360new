@@ -1,4 +1,4 @@
-import type { AudienceCriteria } from '@s360/contracts';
+import type { AudienceCriteria, SurveyAudience } from '@s360/contracts';
 import type {
   MdAttributes,
   MdAuthorize,
@@ -16,13 +16,14 @@ export interface AudienceSource {
   counts(criteria: AudienceCriteria): Promise<MdCounts>;
   match(q: AudienceCriteria & { projectRef: string; limit: number; onePerPerson?: boolean }): Promise<MdMatch>;
   reserve(
-    q: { projectRef: string; refs: string[]; expiresAt: string; onePerPerson?: boolean },
+    q: { projectRef: string; refs: string[]; expiresAt: string; onePerPerson?: boolean; audience?: SurveyAudience },
     idempotencyKey: string,
   ): Promise<MdReservation>;
   release(reservationId: string): Promise<void>;
   /** Re-checks each reserved reference and records a MADP invitation for those who pass. Sends nothing. */
   authorize(q: { reservationId: string; refs: string[] }, idempotencyKey: string): Promise<MdAuthorize>;
-  consent(refs: string[]): Promise<MdConsent>;
+  /** `audience`: what the refs were invited as. MADP checks parents and teens by their own rules. */
+  consent(refs: string[], audience?: SurveyAudience): Promise<MdConsent>;
   participation(
     events: { eventId: string; invitationId: string; event: string; occurredAt: string }[],
   ): Promise<MdParticipation>;
@@ -33,6 +34,8 @@ export class AudienceError extends Error {
     message: string,
     readonly retryable: boolean,
     readonly status?: number,
+    /** This MADP is too old for what was asked; nothing was done. */
+    readonly outdated = false,
   ) {
     super(message);
   }

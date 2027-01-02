@@ -15,15 +15,30 @@
 
 What Supply360 does with MADP's answer:
 
-| MADP answer                          | Batch                                               | Person                                             |
-| ------------------------------------ | --------------------------------------------------- | -------------------------------------------------- |
-| queued                               | sent                                                | `sent`, message id kept on the delivery attempt    |
-| refused (consent, opt-out, cap, ...) | carries on                                          | `delivery_refused`, reason on the delivery attempt |
-| `paused` / `sending_off`             | waits (`madp_paused`), goes once MADP sending is on | stays authorised                                   |
-| unreachable, 5xx                     | waits (`madp_unavailable`)                          | stays authorised                                   |
-| 404 (no endpoint) or 403 (no scope)  | blocked (`delivery_unavailable`), a person is told  | stays authorised                                   |
+| MADP answer                          | Batch                                                         | Person                                             |
+| ------------------------------------ | ------------------------------------------------------------- | -------------------------------------------------- |
+| queued                               | sent                                                          | `sent`, message id kept on the delivery attempt    |
+| refused (consent, opt-out, cap, ...) | carries on                                                    | `delivery_refused`, reason on the delivery attempt |
+| `paused` / `sending_off`             | waits (`madp_paused`), goes once MADP sending is on           | stays authorised                                   |
+| `teen_survey_waiting`                | waits (`madp_teen_approval`), goes after the approval in MADP | stays authorised                                   |
+| `panel_update_needed`                | the others go; waits (`madp_panel_update`)                    | stays authorised                                   |
+| unreachable, 5xx                     | waits (`madp_unavailable`)                                    | stays authorised                                   |
+| 404 (no endpoint) or 403 (no scope)  | blocked (`delivery_unavailable`), a person is told            | stays authorised                                   |
 
 A bounce, complaint, failure or drop cancels that invitation's pending reminders.
+
+## Adults, parents and teens
+
+A quota is for adults, parents or teens (`audience` in its criteria). Each invitation keeps which one it was, MADP is
+asked for consent per audience, and results show apart on the project page and on Live. Batches, reminders, follow-ups
+and reinvites are the same for all three.
+
+- Parents: only those who said yes to surveys of their own in MADP.
+- Teens: 13 to 17 with an active permission. An admin approves each survey in MADP (Teens & surveys) before anything is
+  sent, points must be set, and the mail goes to the parent. People are held for 14 days, so approve within that time.
+- Device and operating system filters find only people whose device MADP knows.
+- A MADP without these answers for adults only. Samp360 DIY notices, picks nobody and asks to update MADP. Deploy MADP
+  first.
 
 ## Surveys page and points
 
@@ -43,12 +58,12 @@ A bounce, complaint, failure or drop cancels that invitation's pending reminders
 Every scheduler pass compares each invited project with what MADP last confirmed and sends the difference:
 `POST /api/v1/supply360/projects/state` (`projectRef`, `state`, `name`, `version`; scope `invitations.send`).
 
-| In Supply360                                            | At MADP and on the panels                                     |
-| ------------------------------------------------------- | ------------------------------------------------------------- |
+| In Supply360                                   | At MADP and on the panels                                     |
+| ---------------------------------------------- | ------------------------------------------------------------- |
 | New survey name (Automation, What members see) | Open cards get the new name; the mail never holds the name    |
-| Pause, or HOLD at SampTrek                              | `hold`: cards go off the Surveys page, waiting mails are kept |
-| Resume                                                  | `open`: both return, for members whose hold has not ended     |
-| Close, or CLOSED / INVOICED at SampTrek                 | `closed`, final: cards go, waiting mails are dropped          |
+| Pause, or HOLD at SampTrek                     | `hold`: cards go off the Surveys page, waiting mails are kept |
+| Resume                                         | `open`: both return, for members whose hold has not ended     |
+| Close, or CLOSED / INVOICED at SampTrek        | `closed`, final: cards go, waiting mails are dropped          |
 
 There is no delete: Close takes the survey away from members and keeps the record. Members who finished still get their
 points; paused and closed projects with undecided completes of the last 90 days are reconciled every six hours. A MADP

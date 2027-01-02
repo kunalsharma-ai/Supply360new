@@ -87,7 +87,7 @@ describe('Audience Finder (gate: overlap is counted once)', () => {
       .set(csrf)
       .send({ countries: ['US'] });
     expect(r.status).toBe(200);
-    const us = fixturePopulation().filter((p) => p.country === 'US');
+    const us = fixturePopulation().filter((p) => p.country === 'US' && p.kind === 'adults');
     expect(r.body.uniquePeople).toBe(us.length);
     expect(r.body.panelMemberships).toBe(us.reduce((a, p) => a + p.memberships.length, 0));
     expect(r.body.panelMemberships).toBeGreaterThan(r.body.uniquePeople);

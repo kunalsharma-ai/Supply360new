@@ -31,12 +31,14 @@ export interface DeliveryRequest {
   points?: number | null;
   survey: SurveyInfo;
 }
+/** Nothing was sent to this one person yet, others may go: the next try asks MADP again. */
+export type Waits = 'madp_teen_approval' | 'madp_panel_update';
 export type DeliveryResult =
   | { status: 'accepted'; messageId?: string | null }
   /** MADP turned this one person away (consent, opt-out, cap, final outcome, ...); nothing was sent to them. */
   | { status: 'refused'; reason: string }
   /** Nothing could be handed over. `retryable` means try again later (MADP unreachable or busy). */
-  | { status: 'unavailable'; detail: string; retryable?: boolean; paused?: boolean };
+  | { status: 'unavailable'; detail: string; retryable?: boolean; paused?: boolean; waits?: Waits };
 
 export interface DeliveryChannel {
   readonly mode: 'fixture' | 'live';
@@ -61,6 +63,11 @@ export const REFUSAL_TEXT: Record<string, string> = {
   bounced_or_complained: 'Earlier mail bounced or was reported',
   member_daily_cap: "The person's daily invitation limit is reached",
   bad_link: 'MADP refused the link',
+  teen_survey_rejected: 'An admin rejected this survey for teens in MADP',
+  points_needed: 'A survey for teens needs points: it shows only on their Surveys page',
+  teen_permission_missing: "The parent's permission for this teen is not active",
+  teen_age: 'Not between 13 and 17',
+  parent_not_listed: 'Not a parent of a teen on the panel any more',
   points_over_limit: "The points are at or above the panel's second-admin limit in MADP",
 };
 
@@ -72,6 +79,14 @@ const PAUSED: DeliveryResult = {
   detail: 'Sending from MADP is switched off; nothing was sent',
   retryable: true,
   paused: true,
+};
+
+const WAITS: Record<string, { why: Waits; detail: string }> = {
+  teen_survey_waiting: {
+    why: 'madp_teen_approval',
+    detail: 'an admin approves it in MADP under Teens & surveys',
+  },
+  panel_update_needed: { why: 'madp_panel_update', detail: 'the panel needs its new version first' },
 };
 
 const sent = new Map<string, Map<string, DeliveryRequest>>();
@@ -155,6 +170,8 @@ export class LiveMadpDelivery implements DeliveryChannel {
       // Sent before (a retry after a crash): it went once, which is what we want.
       if (reason === 'already_sent') return { status: 'accepted', messageId: x.messageId ?? null };
       if (reason === 'sending_off') return PAUSED;
+      const w = WAITS[reason];
+      if (w) return { status: 'unavailable', detail: w.detail, retryable: true, waits: w.why };
       return { status: 'refused', reason };
     });
   }

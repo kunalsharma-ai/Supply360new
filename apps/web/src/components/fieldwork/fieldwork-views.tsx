@@ -1,11 +1,20 @@
 'use client';
-import { OUTCOME_LABELS, OUTCOMES, supplyCode, type SourceKind } from '@s360/contracts';
+import {
+  OUTCOME_LABELS,
+  OUTCOMES,
+  supplyCode,
+  SURVEY_AUDIENCE_LABELS,
+  type SourceKind,
+  type SurveyAudience,
+} from '@s360/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CircleCheckBig, MousePointerClick, Play, Send } from 'lucide-react';
 import Link from 'next/link';
 import { useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
+import { AUDIENCE_LOOK } from '@/components/audience/looks';
 import { errMsg } from '@/components/execution/use-batch-actions';
+import { IconTile } from '@/components/fun/icon-tile';
 import { StepFunnel } from '@/components/charts/funnel';
 import { PageHeader } from '@/components/page-header';
 import { useCan } from '@/components/session';
@@ -119,10 +128,42 @@ export function FunnelCard({ fw }: { fw: Fieldwork }) {
   );
 }
 
+interface LiveAudience {
+  audience: SurveyAudience;
+  projects: number;
+  sent: number;
+  clicked: number;
+  complete: number;
+}
+
+/** How many surveys went to adults, parents and teens, and how they did. Only once parents or teens got one. */
+function LiveAudiences({ all }: { all: LiveAudience[] }) {
+  if (!all.some((a) => a.audience !== 'adults')) return null;
+  return (
+    <div className="mb-6 grid gap-4 sm:grid-cols-3" data-testid="live-audiences">
+      {all.map((a) => (
+        <Card key={a.audience}>
+          <div className="flex items-center gap-3 p-4">
+            <IconTile {...AUDIENCE_LOOK[a.audience]} size="sm" />
+            <div className="min-w-0">
+              <p className="text-sm font-bold">{SURVEY_AUDIENCE_LABELS[a.audience]}</p>
+              <p className="text-2xl leading-tight font-extrabold tabular-nums">{fmtN(a.sent)}</p>
+              <p className="text-xs text-muted">
+                sent in {fmtN(a.projects)} {a.projects === 1 ? 'project' : 'projects'} · {fmtN(a.clicked)} opened ·{' '}
+                {fmtN(a.complete)} completed
+              </p>
+            </div>
+          </div>
+        </Card>
+      ))}
+    </div>
+  );
+}
+
 export function LiveView() {
   const live = useQuery({
     queryKey: ['fieldwork', 'live'],
-    queryFn: () => api<{ items: LiveRow[] }>('/fieldwork/live'),
+    queryFn: () => api<{ items: LiveRow[]; audiences?: LiveAudience[] }>('/fieldwork/live'),
     refetchInterval: 15_000,
   });
   return (
@@ -131,6 +172,7 @@ export function LiveView() {
         title="Live fieldwork"
         description="How the running projects are doing. It refreshes by itself every 15 seconds."
       />
+      {live.data?.audiences && <LiveAudiences all={live.data.audiences} />}
       <Card>
         <CardHeader title="All projects" description="Samp360 DIY's own completes against its vendor target." />
         {live.error ? (

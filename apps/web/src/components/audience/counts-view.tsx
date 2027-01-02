@@ -1,5 +1,12 @@
 'use client';
-import { CATEGORY_LABELS, PANEL_LABELS, type AudienceCategory, type PanelCode } from '@s360/contracts';
+import {
+  CATEGORY_LABELS,
+  DEVICE_LABELS,
+  PANEL_LABELS,
+  type AudienceCategory,
+  type DeviceKind,
+  type PanelCode,
+} from '@s360/contracts';
 import { Users } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import { useScene } from '../dots/scene';
@@ -8,7 +15,7 @@ import { Badge } from '@/components/ui/badge';
 import { fmtN, type Counts } from '@/lib/audience';
 import { cn } from '@/lib/cn';
 import { countryName, fmtTime } from '@/lib/ingestion';
-import { CATEGORY_LOOK, PANEL_LOOK } from './looks';
+import { CATEGORY_LOOK, DEVICE_LOOK, PANEL_LOOK } from './looks';
 
 const PLAIN_BAR = 'bg-indigo-600';
 
@@ -102,12 +109,29 @@ export function CountsView({ counts }: { counts: Counts }) {
           rows={counts.byCountry.slice(0, 6)}
           label={countryName}
         />
-        <Breakdown
-          title="By type of person"
-          rows={counts.byCategory}
-          label={(k) => CATEGORY_LABELS[k as AudienceCategory] ?? k}
-          tint={(k) => CATEGORY_LOOK[k as AudienceCategory]?.tint}
-        />
+        {counts.byCategory.length > 0 && (
+          <Breakdown
+            title="By type of person"
+            rows={counts.byCategory}
+            label={(k) => CATEGORY_LABELS[k as AudienceCategory] ?? k}
+            tint={(k) => CATEGORY_LOOK[k as AudienceCategory]?.tint}
+          />
+        )}
+        {counts.byDevice && (
+          <Breakdown
+            title="By device"
+            rows={counts.byDevice}
+            label={(k) => DEVICE_LABELS[k as DeviceKind] ?? k}
+            tint={(k) => DEVICE_LOOK[k as DeviceKind]?.tint}
+          />
+        )}
+        {counts.bySystem && (
+          <Breakdown
+            title="By operating system"
+            rows={counts.bySystem}
+            label={(k) => (k === 'unknown' ? 'Not known yet' : k)}
+          />
+        )}
       </div>
       <p className="flex flex-wrap items-center gap-2 text-xs text-muted">
         {counts.dataMode === 'demo' ? <Badge tone="demo">DEMO population</Badge> : <Badge tone="accent">LIVE</Badge>}

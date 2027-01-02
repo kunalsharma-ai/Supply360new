@@ -1,5 +1,5 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import { OUTCOMES, SOURCE_NAMES, type FlagReview, type TrendDay } from '@s360/contracts';
+import { OUTCOMES, SOURCE_NAMES, SURVEY_AUDIENCES, type FlagReview, type TrendDay } from '@s360/contracts';
 import {
   executionPolicies,
   invitations,
@@ -966,7 +966,27 @@ export class FieldworkService {
             .groupBy(invitations.projectId)
         : [];
       const by = new Map(rows.map(({ projectId, ...c }) => [projectId, c]));
+      const family = ps.length
+        ? await tx
+            .select({
+              audience: invitations.audience,
+              projects: sql<number>`count(distinct ${invitations.projectId})::int`,
+              sent: COUNTS.sent,
+              clicked: COUNTS.clicked,
+              complete: sql<number>`count(*) filter (where ${invitations.outcome} = 'complete')::int`,
+            })
+            .from(invitations)
+            .where(
+              inArray(
+                invitations.projectId,
+                ps.map((p) => p.id),
+              ),
+            )
+            .groupBy(invitations.audience)
+        : [];
       return {
+        /** Adults, parents and teens over the projects listed. */
+        audiences: SURVEY_AUDIENCES.flatMap((a) => family.filter((x) => x.audience === a)),
         items: ps.map(({ target, ...p }) => {
           const c = by.get(p.id) ?? { sent: 0, clicked: 0, started: 0, complete: 0, terminate: 0, quotaFull: 0 };
           return {

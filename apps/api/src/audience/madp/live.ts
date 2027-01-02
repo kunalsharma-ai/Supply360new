@@ -1,4 +1,4 @@
-import type { AudienceCriteria } from '@s360/contracts';
+import type { AudienceCriteria, SurveyAudience } from '@s360/contracts';
 import type { z } from 'zod';
 import { madpHeaders } from './signing.js';
 import { AudienceError, type AudienceSource } from './source.js';
@@ -19,6 +19,25 @@ import {
 
 const PREFIX = '/api/v1/supply360';
 const TIMEOUT_MS = 10_000;
+
+/**
+ * An older MADP ignores the audience and device filters and answers for all adults. So the audience is always named with
+ * them, and an answer that does not repeat it is never used.
+ */
+const named = <T extends AudienceCriteria>(c: T): T =>
+  c.audience || c.devices?.length || c.operatingSystems?.length || c.teenAges?.length
+    ? { ...c, audience: c.audience ?? 'adults' }
+    : c;
+function repeated<T extends { audience?: string }>(asked: SurveyAudience | undefined, r: T): T {
+  if (asked && r.audience !== asked)
+    throw new AudienceError(
+      'This MADP does not know parents, teens or device filters yet. Update MADP first; nothing was picked or sent.',
+      false,
+      409,
+      true,
+    );
+  return r;
+}
 
 /**
  * LIVE mode: MADP's signed service API. Not yet exercised against a real MADP, because no service client has been
@@ -84,17 +103,21 @@ export class LiveMadp implements AudienceSource {
   attributes() {
     return this.call('GET', '/attributes', MdAttributes);
   }
-  counts(criteria: AudienceCriteria) {
-    return this.call('POST', '/counts', MdCounts, criteria);
+  async counts(criteria: AudienceCriteria) {
+    const c = named(criteria);
+    return repeated(c.audience, await this.call('POST', '/counts', MdCounts, c));
   }
-  match(q: AudienceCriteria & { projectRef: string; limit: number; onePerPerson?: boolean }) {
-    return this.call('POST', '/match', MdMatch, q);
+  async match(q: AudienceCriteria & { projectRef: string; limit: number; onePerPerson?: boolean }) {
+    const c = named(q);
+    return repeated(c.audience, await this.call('POST', '/match', MdMatch, c));
   }
-  reserve(
-    q: { projectRef: string; refs: string[]; expiresAt: string; onePerPerson?: boolean },
+  async reserve(
+    q: { projectRef: string; refs: string[]; expiresAt: string; onePerPerson?: boolean; audience?: SurveyAudience },
     idempotencyKey: string,
   ) {
-    return this.call('POST', '/reservations', MdReservation, q, idempotencyKey);
+    const r = await this.call('POST', '/reservations', MdReservation, q, idempotencyKey);
+    if (q.audience && r.audience !== q.audience) await this.release(r.reservationId);
+    return repeated(q.audience, r);
   }
   async release(id: string) {
     await this.call('DELETE', `/reservations/${encodeURIComponent(id)}`, MdReleased);
@@ -102,8 +125,16 @@ export class LiveMadp implements AudienceSource {
   authorize(q: { reservationId: string; refs: string[] }, idempotencyKey: string) {
     return this.call('POST', '/invitations/authorize', MdAuthorize, q, idempotencyKey);
   }
-  consent(refs: string[]) {
-    return this.call('POST', '/consent/check', MdConsent, { refs, purpose: 'survey_invitation' });
+  async consent(refs: string[], audience: SurveyAudience = 'adults') {
+    const own = audience === 'adults' ? undefined : audience;
+    return repeated(
+      own,
+      await this.call('POST', '/consent/check', MdConsent, {
+        refs,
+        purpose: 'survey_invitation',
+        ...(own ? { audience: own } : {}),
+      }),
+    );
   }
   /** Asks MADP to deliver invitations, reminders or reinvites. MADP checks consent and contact rules again. */
   sendInvitations(

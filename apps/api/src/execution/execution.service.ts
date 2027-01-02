@@ -2,12 +2,15 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import {
   supplyCode,
   COUNTRY_TIMEZONES,
+  SURVEY_AUDIENCES,
   type BatchCreate,
   type BatchDecision,
   type ExecutionPolicyUpdate,
   type KillSwitch,
+  type SurveyAudience,
 } from '@s360/contracts';
 import {
+  audienceSelections,
   audienceConnections,
   autopilotActions,
   autopilotSettings,
@@ -79,6 +82,8 @@ const TRANSIENT = new Set([
   'market_not_dispatchable',
   'madp_unavailable',
   'madp_paused',
+  'madp_teen_approval',
+  'madp_panel_update',
 ]);
 
 export const REASON_TEXT: Record<string, string> = {
@@ -89,6 +94,9 @@ export const REASON_TEXT: Record<string, string> = {
   market_not_dispatchable: 'The market is not live, or its entry link is not approved',
   madp_unavailable: 'MADP could not be reached',
   madp_paused: 'Sending from MADP is switched off; the batch waits and goes once it is on',
+  madp_teen_approval:
+    'This survey is for teens and waits for an approval in MADP (Teens & surveys); it goes after that',
+  madp_panel_update: 'A panel needs its new version before teens there can get surveys; the rest went out',
   madp_rejected: 'MADP refused the request',
   project_closed: 'The project is closed',
   qa_mode_synthetic_only: 'This project is set to authorized synthetic QA only, so no human invitations go out',
@@ -102,6 +110,23 @@ export const REASON_TEXT: Record<string, string> = {
   high_refusal: 'Too many people were refused',
   all_refused: 'MADP refused everyone in the batch (consent or contact rules)',
 };
+
+/** Why a hand-off waits or stops, as a batch or reminder reason. */
+export const waitReason = (r: { retryable?: boolean; paused?: boolean; waits?: string }) =>
+  r.waits ?? (r.paused ? 'madp_paused' : r.retryable ? 'madp_unavailable' : 'delivery_unavailable');
+
+export const consentKey = (i: { ref: string; audience: string }) => `${i.audience}|${i.ref}`;
+/** MADP's word, right before a message, on whether each person may still get it: asked per audience. */
+export async function consentOf(src: AudienceSource, people: { ref: string; audience: string }[]) {
+  const out = new Map<string, boolean>();
+  for (const audience of SURVEY_AUDIENCES) {
+    const refs = [...new Set(people.filter((p) => p.audience === audience).map((p) => p.ref))];
+    if (!refs.length) continue;
+    for (const x of (await src.consent(refs, audience)).results)
+      out.set(consentKey({ ref: x.ref, audience }), x.eligible);
+  }
+  return out;
+}
 
 const systemActor = (tenantId: string): Actor => ({ tenantId, userId: null, email: 'system', correlationId: null });
 const short = (refs: string[]) => createHash('sha256').update(refs.join(',')).digest('hex').slice(0, 16);
@@ -232,9 +257,11 @@ export class ExecutionService {
         reservationId: reservedRefs.reservationId,
         externalId: reservations.externalId,
         connectionId: reservations.connectionId,
+        audience: sql<SurveyAudience>`coalesce(${audienceSelections.criteria}->>'audience', 'adults')`,
       })
       .from(reservedRefs)
       .innerJoin(reservations, eq(reservations.id, reservedRefs.reservationId))
+      .innerJoin(audienceSelections, eq(audienceSelections.id, reservations.selectionId))
       .where(
         and(
           eq(reservedRefs.cellId, cellId),
@@ -798,11 +825,13 @@ export class ExecutionService {
         return s;
       };
       const ok = new Set<string>();
-      for (const connId of new Set(cands.map((c) => c.connectionId))) {
-        const refs = cands.filter((c) => c.connectionId === connId).map((c) => c.ref);
-        const r = await (await sourceOf(connId)).consent(refs);
-        for (const x of r.results) if (x.eligible) ok.add(x.ref);
-      }
+      for (const connId of new Set(cands.map((c) => c.connectionId)))
+        for (const audience of SURVEY_AUDIENCES) {
+          const refs = cands.filter((c) => c.connectionId === connId && c.audience === audience).map((c) => c.ref);
+          if (!refs.length) continue;
+          const r = await (await sourceOf(connId)).consent(refs, audience);
+          for (const x of r.results) if (x.eligible) ok.add(x.ref);
+        }
       refused += cands.length - ok.size;
       const dropped = cands.filter((c) => !ok.has(c.ref)).map((c) => c.ref);
 
@@ -828,6 +857,7 @@ export class ExecutionService {
             batchId: b!.id,
             ref: x.ref,
             panel: panelOf.get(x.ref)!,
+            audience: group[0]!.audience,
             countryCode: cell!.countryCode,
             madpInvitationId: x.invitationId,
             memberPoints: policy!.memberPoints,
@@ -900,7 +930,8 @@ export class ExecutionService {
       );
       const sent: string[] = [];
       const attempts: (typeof deliveryAttempts.$inferInsert)[] = [];
-      let unavailable: { detail: string; retryable: boolean; paused: boolean } | null = null;
+      let unavailable: { detail: string; why: string } | null = null;
+      let stopNow = false;
       let refusedNow = 0;
       const survey = await this.surveyInfo(tx, p, cell!.countryCode);
       const fresh = todo.filter((inv) => {
@@ -908,7 +939,7 @@ export class ExecutionService {
         sent.push(inv.id); // handed off before a crash; never hand it off twice
         return false;
       });
-      for (let i = 0; i < fresh.length && !unavailable; i += MAX_SEND) {
+      for (let i = 0; i < fresh.length && !stopNow; i += MAX_SEND) {
         const chunk = fresh.slice(i, i + MAX_SEND);
         const reqs: DeliveryRequest[] = chunk.map((inv) => ({
           idempotencyKey: `inv-${inv.id}`,
@@ -924,7 +955,10 @@ export class ExecutionService {
           const r = results[n]!;
           if (r.status === 'unavailable') {
             // A missing or switched-off channel stops the batch safely; the rest stay authorized and unsent.
-            unavailable = { detail: r.detail, retryable: !!r.retryable, paused: !!r.paused };
+            unavailable = { detail: r.detail, why: waitReason(r) };
+            // Only this person waits (a teen, until the survey is approved); the others still go.
+            if (r.waits) continue;
+            stopNow = true;
             break;
           }
           attempts.push({
@@ -982,9 +1016,8 @@ export class ExecutionService {
         })
         .where(eq(invitationBatches.id, b!.id));
       if (unavailable) {
-        const u = unavailable as { detail: string; retryable: boolean; paused: boolean };
-        const why = u.paused ? 'madp_paused' : u.retryable ? 'madp_unavailable' : 'delivery_unavailable';
-        return this.stop(tenantId, b!.id, why, u.detail, tx);
+        const u = unavailable as { detail: string; why: string };
+        return this.stop(tenantId, b!.id, u.why, u.detail, tx);
       }
       await tx
         .update(invitationBatches)
@@ -1005,7 +1038,7 @@ export class ExecutionService {
       const conn = await this.audience.active(tx);
       if (!conn) return null;
       const jobs = await tx
-        .select({ id: reminderJobs.id, ref: invitations.ref })
+        .select({ id: reminderJobs.id, ref: invitations.ref, audience: invitations.audience })
         .from(reminderJobs)
         .innerJoin(invitations, eq(invitations.id, reminderJobs.invitationId))
         .where(and(eq(reminderJobs.status, 'pending'), lte(reminderJobs.dueAt, now)))
@@ -1017,8 +1050,7 @@ export class ExecutionService {
     const [t] = await this.db.select({ slug: tenants.slug }).from(tenants).where(eq(tenants.id, tenantId));
     let consent: Map<string, boolean>;
     try {
-      const r = await this.audience.sourceFor(due.conn).consent([...new Set(due.jobs.map((j) => j.ref))]);
-      consent = new Map(r.results.map((x) => [x.ref, x.eligible]));
+      consent = await consentOf(this.audience.sourceFor(due.conn), due.jobs);
     } catch (e) {
       this.log.warn(`reminders wait: MADP consent check failed: ${(e as Error).message}`);
       return 0;
@@ -1046,7 +1078,7 @@ export class ExecutionService {
           return wait(blocked, quietEndsAt(timesFor(policy!, cell!.countryCode, COUNTRY_TIMEZONES), now));
         if (blocked && TRANSIENT.has(blocked)) return wait(blocked, new Date(now.getTime() + 15 * 60_000));
         if (blocked) return finish('skipped', blocked);
-        if (!consent.get(inv.ref)) return finish('skipped', 'no_consent');
+        if (!consent.get(consentKey(inv))) return finish('skipped', 'no_consent');
         if (inv.bouncedAt) return finish('skipped', 'bounced');
         const key = `rem-${inv.id}-${job.attempt}`;
         const r = await channel.send({
@@ -1059,7 +1091,7 @@ export class ExecutionService {
           survey: await this.surveyInfo(tx, p!, inv.countryCode),
         });
         if (r.status === 'unavailable' && r.retryable)
-          return wait(r.paused ? 'madp_paused' : 'madp_unavailable', new Date(now.getTime() + 15 * 60_000));
+          return wait(waitReason(r), new Date(now.getTime() + 15 * 60_000));
         await tx
           .insert(deliveryAttempts)
           .values({

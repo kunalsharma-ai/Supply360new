@@ -1,12 +1,23 @@
-import { CATEGORY_LABELS, PANEL_LABELS, PanelCode, type AudienceCriteria } from '@s360/contracts';
-import { MailCheck, MapPin, type LucideIcon } from 'lucide-react';
-import { valueLabel, type Attribute } from '@/lib/audience';
+import {
+  CATEGORY_LABELS,
+  DEVICE_LABELS,
+  PANEL_LABELS,
+  PanelCode,
+  SURVEY_AUDIENCE_LABELS,
+  type AudienceCriteria,
+} from '@s360/contracts';
+import { Cake, Cpu, MailCheck, MapPin, type LucideIcon } from 'lucide-react';
+import { agesText, valueLabel, type Attribute } from '@/lib/audience';
 import { countryName } from '@/lib/ingestion';
-import { attributeLook, CATEGORY_LOOK, PANEL_LOOK } from './looks';
+import { attributeLook, AUDIENCE_LOOK, CATEGORY_LOOK, DEVICE_LOOK, PANEL_LOOK } from './looks';
 
 /** Saved criteria as small labelled chips, in the order of the builder. */
 export function CriteriaChips({ criteria: c, attributes }: { criteria: AudienceCriteria; attributes: Attribute[] }) {
   const chips: { key: string; icon: LucideIcon; text: string }[] = [
+    ...(c.audience && c.audience !== 'adults'
+      ? [{ key: 'audience', icon: AUDIENCE_LOOK[c.audience].icon, text: SURVEY_AUDIENCE_LABELS[c.audience] }]
+      : []),
+    ...(c.teenAges?.length ? [{ key: 'ages', icon: Cake, text: agesText(c) }] : []),
     ...(c.panels?.length ? c.panels : PanelCode.options).map((p) => ({
       key: p,
       icon: PANEL_LOOK[p].icon,
@@ -33,6 +44,8 @@ export function CriteriaChips({ criteria: c, attributes }: { criteria: AudienceC
         text: `${a?.label ?? f.key}: ${f.values.map((v) => valueLabel(a, v)).join(' or ')}`,
       };
     }),
+    ...(c.devices ?? []).map((d) => ({ key: d, icon: DEVICE_LOOK[d].icon, text: DEVICE_LABELS[d] })),
+    ...(c.operatingSystems?.length ? [{ key: 'systems', icon: Cpu, text: c.operatingSystems.join(' or ') }] : []),
     ...(c.verifiedEmailOnly ? [{ key: 'verified', icon: MailCheck, text: 'Verified e-mail' }] : []),
   ];
   return (

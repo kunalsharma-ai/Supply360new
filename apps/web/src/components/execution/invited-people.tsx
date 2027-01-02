@@ -1,4 +1,5 @@
 'use client';
+import { SURVEY_AUDIENCE_LABELS, type SurveyAudience } from '@s360/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Ban,
@@ -27,6 +28,8 @@ import { useCan } from '@/components/session';
 import { Button } from '@/components/ui/button';
 import { Card, CardBody, CardHeader } from '@/components/ui/card';
 import { Flag } from '@/components/ui/flag';
+import { AUDIENCE_LOOK } from '@/components/audience/looks';
+import { IconTile } from '@/components/fun/icon-tile';
 import { PanelLogo, PANEL_NAME } from '@/components/ui/panel-logo';
 import { Input } from '@/components/ui/input';
 import { Block, Empty, ErrorState, Loading } from '@/components/ui/states';
@@ -41,6 +44,7 @@ interface Row {
   ref: string;
   code: string;
   panel: string;
+  audience: SurveyAudience;
   countryCode: string;
   cell: string;
   sentAt: string | null;
@@ -62,6 +66,8 @@ interface Invited {
   auto: { offsetsHours: number[] } | null;
   countries: ({ countryCode: string } & Counts)[];
   panels: ({ panel: string } & Counts)[];
+  /** Over the whole project; missing until the API has its new version. */
+  audiences?: ({ audience: SurveyAudience } & Counts)[];
   total: number;
   page: number;
   more: boolean;
@@ -202,18 +208,19 @@ export function InvitedPeople({ projectId }: { projectId: string }) {
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [panel, setPanel] = useState('');
   const [result, setResult] = useState<Result | ''>('');
+  const [audience, setAudience] = useState<SurveyAudience | ''>('');
   const q = useQuery({
-    queryKey: ['invited', projectId, country, show, page, find, panel, result],
+    queryKey: ['invited', projectId, country, show, page, find, panel, result, audience],
     queryFn: () =>
       api<Invited>(
         `/projects/${projectId}/invited?show=${find ? 'all' : show}&page=${page}${country ? `&country=${country}` : ''}${
           find ? `&q=${encodeURIComponent(find)}` : ''
-        }${panel ? `&panel=${panel}` : ''}${result ? `&result=${result}` : ''}`,
+        }${panel ? `&panel=${panel}` : ''}${result ? `&result=${result}` : ''}${audience ? `&audience=${audience}` : ''}`,
       ),
   });
   const refresh = () => void qc.invalidateQueries({ queryKey: ['invited', projectId] });
   const follow = useMutation({
-    mutationFn: (body: { ids?: string[]; countryCode?: string; panel?: string; all?: true }) =>
+    mutationFn: (body: { ids?: string[]; countryCode?: string; panel?: string; audience?: string; all?: true }) =>
       api<FollowUpResult>(`/projects/${projectId}/invited/follow-up`, { method: 'POST', body }),
     onSuccess: (r) => {
       const skipped = Object.entries(r.skipped)
@@ -230,7 +237,13 @@ export function InvitedPeople({ projectId }: { projectId: string }) {
   const d = q.data;
   // panels are counted within the chosen country, so this is everyone not opened in the country and panel in view
   const waitingHere = d ? sum(panel ? d.panels.filter((x) => x.panel === panel) : d.panels).waiting : 0;
-  const scope = [country && countryName(country), panel && panel.toUpperCase()].filter(Boolean).join(' · ');
+  const scope = [
+    country && countryName(country),
+    panel && panel.toUpperCase(),
+    audience && SURVEY_AUDIENCE_LABELS[audience],
+  ]
+    .filter(Boolean)
+    .join(' · ');
   const remindable = d?.rows.filter((r) => r.state === 'waiting' && r.canFollowUp) ?? [];
   const toggle = (id: string) =>
     setPicked((s) => {
@@ -242,7 +255,7 @@ export function InvitedPeople({ projectId }: { projectId: string }) {
 
   // Before the first batch there is nobody to show, and the sending plan says what to do.
   if (q.isLoading) return <Block className="h-[34rem] rounded-2xl" />;
-  if (!q.error && !d?.countries.length) return null;
+  if (!q.error && !d?.countries.length && !audience) return null;
   return (
     <Card>
       <CardHeader
@@ -261,6 +274,18 @@ export function InvitedPeople({ projectId }: { projectId: string }) {
               <Empty title="Nobody invited yet">People appear here as soon as a batch is sent.</Empty>
             ) : (
               <>
+                {d.audiences?.some((a) => a.audience !== 'adults') && (
+                  <AudienceStrip
+                    all={d.audiences}
+                    active={audience}
+                    onPick={(a) => {
+                      setAudience(a);
+                      setCountry('');
+                      setPanel('');
+                      setPage(1);
+                    }}
+                  />
+                )}
                 <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
                   <CountryTile
                     active={!country}
@@ -364,6 +389,7 @@ export function InvitedPeople({ projectId }: { projectId: string }) {
                             all: true,
                             ...(country ? { countryCode: country } : {}),
                             ...(panel ? { panel } : {}),
+                            ...(audience ? { audience } : {}),
                           })
                         }
                       >
@@ -505,6 +531,45 @@ function CountryTile(p: { code?: string; title: string; c: Counts; active: boole
   );
 }
 
+/** Adults, parents and teens of this project, each with how many got the survey and how it went. */
+function AudienceStrip(p: {
+  all: ({ audience: SurveyAudience } & Counts)[];
+  active: SurveyAudience | '';
+  onPick: (a: SurveyAudience | '') => void;
+}) {
+  return (
+    <div className="grid gap-2 sm:grid-cols-3" data-testid="audience-strip">
+      {p.all.map((c) => {
+        const { icon, tint } = AUDIENCE_LOOK[c.audience];
+        const on = p.active === c.audience;
+        return (
+          <button
+            key={c.audience}
+            type="button"
+            aria-pressed={on}
+            title={on ? 'Show everyone again' : `Show only ${SURVEY_AUDIENCE_LABELS[c.audience].toLowerCase()}`}
+            onClick={() => p.onPick(on ? '' : c.audience)}
+            className={cn(
+              'flex items-center gap-3 rounded-2xl border p-3 text-left transition',
+              on ? 'border-accent bg-accent/10' : 'border-border bg-surface hover:bg-surface-2',
+            )}
+          >
+            <IconTile icon={icon} tint={tint} size="sm" />
+            <span className="min-w-0">
+              <span className="block text-sm font-bold">{SURVEY_AUDIENCE_LABELS[c.audience]}</span>
+              <span className="flex flex-wrap gap-x-3 text-xs text-muted">
+                <span>{fmtN(c.invited)} sent</span>
+                <span>{fmtN(c.opened)} opened</span>
+                <span className="text-success">{fmtN(c.complete)} complete</span>
+              </span>
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 /** Every panel (T2O, MFR, MHO and any other), with its people and completes; click to show one. */
 function PanelStrip(p: { panels: ({ panel: string } & Counts)[]; active: string; onPick: (panel: string) => void }) {
   const all = [...new Set([...KNOWN_PANELS, ...p.panels.map((x) => x.panel)])];
@@ -620,6 +685,9 @@ function PersonRow(p: {
               </button>
             </span>
             <p className="text-xs text-muted" title={fmtTime(r.sentAt)}>
+              {r.audience && r.audience !== 'adults' && (
+                <span className="font-semibold text-text">{r.audience === 'teens' ? 'Teen' : 'Parent'} · </span>
+              )}
               {PANEL_NAME[r.panel] ?? r.panel.toUpperCase()} · {r.sentAt ? `sent ${fmtAgo(r.sentAt)}` : 'not sent'}
             </p>
           </div>

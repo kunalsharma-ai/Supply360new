@@ -1,6 +1,8 @@
 import {
   CATEGORY_LABELS,
+  DEVICE_LABELS,
   PANEL_LABELS,
+  SURVEY_AUDIENCE_LABELS,
   type AllocationMode,
   type AudienceCriteria,
   type CountsResult,
@@ -134,14 +136,22 @@ export function unfinished(c: AudienceCriteria, attrs: Attribute[]): string[] {
     })
     .map((f) => attrs.find((x) => x.key === f.key)?.label ?? f.key);
 }
+/** "age 14 or 15" for teens, "with a teen of 14 or 15" for parents. */
+export const agesText = (c: AudienceCriteria) =>
+  `${c.audience === 'parents' ? 'with a teen of' : 'age'} ${[...(c.teenAges ?? [])].sort().join(' or ')}`;
 /** One line describing criteria, e.g. "Turn2Opinion · US · Gender: female". */
 export function describeCriteria(c: AudienceCriteria | null, attrs: Attribute[] = []): string {
   if (!c) return 'Not chosen yet';
+  const family = c.audience && c.audience !== 'adults' ? c.audience : null;
   const parts = [
+    ...(family ? [SURVEY_AUDIENCE_LABELS[family]] : []),
+    ...(c.teenAges?.length ? [agesText(c)] : []),
     c.panels?.length ? c.panels.map((p) => PANEL_LABELS[p]).join(' + ') : 'All panels',
     ...(c.countries?.length ? [c.countries.join(', ')] : []),
     ...(c.categories?.length ? [c.categories.map((x) => CATEGORY_LABELS[x]).join(' or ')] : []),
     ...(c.verifiedEmailOnly ? ['verified e-mail'] : []),
+    ...(c.devices?.length ? [c.devices.map((d) => DEVICE_LABELS[d]).join(' or ')] : []),
+    ...(c.operatingSystems?.length ? [c.operatingSystems.join(' or ')] : []),
     ...(c.attributes ?? []).map((f) => {
       const a = attrs.find((x) => x.key === f.key);
       return `${a?.label ?? f.key}: ${f.values.map((v) => valueLabel(a, v)).join(' or ')}`;
@@ -175,6 +185,9 @@ const LEFT_OUT: Record<string, string> = {
   membership_not_active: 'account not active',
   no_email: 'no usable e-mail',
   bounced_or_complained: 'mail bounced or reported',
+  teen_permission_missing: 'no permission from the parent',
+  teen_age: 'not 13 to 17',
+  parent_not_listed: 'not a parent of a teen any more',
 };
 /** Reasons with their counts, largest first. */
 export const leftOut = (excluded: Record<string, number>) =>
