@@ -42,26 +42,29 @@ function Row({ title, hint, children }: { title: string; hint: string; children:
 
 function Tile({ on, label, look, onClick }: { on: boolean; label: string; look: Look; onClick: () => void }) {
   return (
-    <button
-      type="button"
-      aria-pressed={on}
-      onClick={onClick}
-      className={cn(
-        'relative flex items-center gap-2.5 rounded-xl border border-border bg-surface py-2 pr-3.5 pl-2 text-sm font-medium',
-        on && 'bg-surface-2 outline-2 outline-accent',
-      )}
-    >
-      <IconTile {...look} size="sm" />
-      {label}
+    <span className="relative inline-flex">
+      <button
+        type="button"
+        aria-pressed={on}
+        onClick={onClick}
+        className={cn(
+          'flex items-center gap-2.5 rounded-xl border border-border bg-surface py-2 pr-3.5 pl-2 text-sm font-medium',
+          on && 'bg-surface-2 outline-2 outline-accent',
+        )}
+      >
+        <IconTile {...look} size="sm" />
+        {label}
+      </button>
       {on && (
+        // Beside the button, not in it: it sits on the corner, so inside it would spill out.
         <span
           aria-hidden
-          className="absolute -top-2 -right-2 grid size-5 place-items-center rounded-full bg-accent text-accent-contrast"
+          className="pointer-events-none absolute -top-2 -right-2 grid size-5 place-items-center rounded-full bg-accent text-accent-contrast"
         >
           <Check className="size-3" strokeWidth={3} />
         </span>
       )}
-    </button>
+    </span>
   );
 }
 
