@@ -1,5 +1,5 @@
 name: Release images
-# Builds and pushes the API, web and website images for a version tag. It never deploys: a person runs the deployment
+# Builds and pushes the API and web images for a version tag. It never deploys: a person runs the deployment
 # runbook (docs/runbooks/deployment.md) with an approved change, pointing at the image digests this job prints.
 on:
   push:
@@ -14,7 +14,7 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        app: [api, web, site]
+        app: [api, web]
     steps:
       - uses: actions/checkout@v7
       - uses: docker/login-action@v4

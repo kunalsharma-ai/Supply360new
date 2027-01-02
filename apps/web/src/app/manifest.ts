@@ -5,7 +5,7 @@ export default function manifest(): MetadataRoute.Manifest {
   return {
     name: 'Samp360 DIY',
     short_name: 'Samp360 DIY',
-    start_url: '/',
+    start_url: '/dashboard',
     display: 'standalone',
     background_color: '#edf5ff',
     theme_color: '#0a0f33',

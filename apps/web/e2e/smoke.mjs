@@ -157,7 +157,7 @@ await axe('users');
 await shot('04-users');
 
 // 4. Command centre, honest empty states
-await page.goto(`${BASE}/`);
+await page.goto(`${BASE}/dashboard`);
 const home = page.getByRole('main');
 await home.getByRole('heading', { name: 'Connections' }).waitFor();
 const attention = page.getByRole('region', { name: /What to do next/ });
@@ -1083,7 +1083,7 @@ check(
 await done.close();
 
 // 8. Colours and style: chosen in the panel, kept for the person, and every theme readable in light and dark
-await page.goto(`${BASE}/`);
+await page.goto(`${BASE}/dashboard`);
 await page.getByRole('button', { name: 'Colours and style' }).click();
 await page
   .getByRole('radio', { name: /Sunset/ })
@@ -1118,7 +1118,7 @@ const setLook = (theme, mode) =>
 for (const t of ['aurora', 'emerald', 'sunset', 'cyber', 'arctic', 'midnight', 'nature', 'cosmic', 'ocean', 'royal'])
   for (const mode of ['dark', 'light']) {
     await setLook(t, mode);
-    await page.goto(`${BASE}/`);
+    await page.goto(`${BASE}/dashboard`);
     await page.getByRole('heading', { name: 'Connections' }).waitFor();
     await page.waitForFunction((v) => document.documentElement.dataset.theme === v, t);
     await axe(`home (${t}, ${mode})`);
@@ -1283,7 +1283,7 @@ await guestCtx.close();
 
 // 9. Phone width
 await page.setViewportSize({ width: 390, height: 844 });
-await page.goto(`${BASE}/`);
+await page.goto(`${BASE}/dashboard`);
 await page.getByRole('button', { name: 'Open navigation' }).click();
 await page.getByRole('dialog').getByRole('link', { name: 'Settings', exact: true }).click();
 await page.waitForURL(`${BASE}/settings`);
@@ -1292,14 +1292,14 @@ await page.waitForURL(`${BASE}/users`);
 check('mobile navigation works', true);
 const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
 check('no horizontal page scroll at phone width', !overflow);
-await page.goto(`${BASE}/`);
+await page.goto(`${BASE}/dashboard`);
 await page.getByRole('heading', { name: 'Connections' }).waitFor();
 await shot('10-mobile');
 
 // 10. The other main pages at every width, then sign out
 await page.setViewportSize({ width: 1440, height: 900 });
 for (const [what, path] of [
-  ['home', '/'],
+  ['home', '/dashboard'],
   ['settings', '/settings'],
   ['automation', `/automation?project=${pid}`],
   ['find people', '/audience/finder'],

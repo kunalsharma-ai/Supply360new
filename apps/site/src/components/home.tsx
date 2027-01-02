@@ -96,9 +96,9 @@ export async function Home() {
                 'Samp360 DIY is the market research platform for your fieldwork. See who you can reach, launch in one window, and follow every complete until the target is full.'}
             </p>
             <div className="row">
-              <Button href="/get-started">Get started</Button>
-              <Button href="/platform" kind="line">
-                Explore the platform
+              <Button href={`${APP_URL}/signup`}>Create account</Button>
+              <Button href={`${APP_URL}/login`} kind="line">
+                Log in
               </Button>
             </div>
           </div>

@@ -13,8 +13,6 @@ import { useLook } from '../providers';
 import { Logo } from '../shell/logo';
 
 const Story = dynamic(() => import('../greetings/story'), { ssr: false });
-/** The public website, when this installation has one. */
-const SITE = process.env.SITE_URL;
 
 type Shot = { p: Picture; say: string };
 /** A greeting, and then what Samp360 DIY does, in the order it happens. */
@@ -105,11 +103,10 @@ export function AuthFrame({
         <Logo onDark={dark} />
       </Link>
       <div className="flex gap-1.5 sm:gap-2">
-        {SITE && (
-          <a href={`${SITE}/home`} className={top} aria-label="Website">
-            <Globe /> <span className="hidden md:inline">Website</span>
-          </a>
-        )}
+        {/* A page of another app, so a full load. */}
+        <a href="/" className={top} aria-label="Website">
+          <Globe /> <span className="hidden md:inline">Website</span>
+        </a>
         <button type="button" onClick={() => setFilm(true)} className={top} aria-label="Watch the film">
           <Clapperboard /> <span className="hidden md:inline">Watch the film</span>
         </button>

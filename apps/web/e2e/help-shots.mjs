@@ -28,7 +28,7 @@ const id = await p.evaluate(
   process.env.HELP_PROJECT ?? 'PRX10001',
 );
 const pages = {
-  home: '/',
+  home: '/dashboard',
   project: `/projects/${id}`,
   finder: '/audience/finder',
   settings: '/settings',

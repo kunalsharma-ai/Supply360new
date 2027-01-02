@@ -29,7 +29,8 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
         env:
-          SITE_URL: http://localhost:3100
+          SITE_URL: http://localhost:3000
+          APP_URL: http://localhost:3000
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm test:integration
@@ -40,7 +41,8 @@ jobs:
           S360_DEMO_PASSWORD: ci-demo-password-2026
           NODE_ENV: development
           S360_SITE_TENANT: demo
-          SITE_URL: http://localhost:3100
+          SITE_URL: http://localhost:3000
+          APP_URL: http://localhost:3000
         run: |
           psql postgres://postgres:postgres@localhost:5432/postgres -c "create database supply360" -c "create role s360_api login password 'ci-api-password'"
           pnpm db:migrate
@@ -56,8 +58,8 @@ jobs:
           (cd apps/site && PORT=3100 S360_API_URL=http://localhost:4000 node .next/standalone/apps/site/server.js &)
           npx -y wait-on@9.5.1 --timeout 120000 http://localhost:4000/api/v1/health http://localhost:3000/login http://localhost:3100/about
           pnpm --filter @s360/web exec playwright install --with-deps chromium
-          SITE=http://localhost:3100 pnpm --filter @s360/site seo
-          SITE=http://localhost:3100 WITH_API=1 pnpm --filter @s360/site e2e
+          SITE=http://localhost:3000 pnpm --filter @s360/site seo
+          SITE=http://localhost:3000 WITH_API=1 pnpm --filter @s360/site e2e
           E2E_PASSWORD=$S360_DEMO_PASSWORD pnpm --filter @s360/web e2e
 
   audit:
@@ -75,11 +77,18 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - name: Build API, web and website images
+      - name: Build API and web images (the website is in the web image)
         env:
           POSTGRES_PASSWORD: ci
           S360_API_DB_PASSWORD: ci
-        run: docker compose --profile app build api web site
+        run: docker compose --profile app build api web
+      - name: The web image shows the website at / and the app at /login
+        run: |
+          docker run -d --name web -p 3000:3000 supply360-web
+          npx -y wait-on@9.5.1 --timeout 60000 http://localhost:3000/login http://localhost:3000/about || { docker logs web; exit 1; }
+          curl -s http://localhost:3000/ | grep -q '<title>Samp360 DIY: The DIY Market Research'
+          curl -s http://localhost:3000/login | grep -q '<title>Samp360 DIY</title>'
+          docker rm -f web
       - name: Production stack config (issue 13) and NGINX config are valid
         env:
           POSTGRES_PASSWORD: ci
