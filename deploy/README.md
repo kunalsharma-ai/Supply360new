@@ -6,8 +6,8 @@
                                                                                      └── postgres:5432
 ```
 
-- **site** is the public website on port 3100, reached through port 8080 of supply-360 so that it has an address of its
-  own. Point the edge proxy for that address at `http://supply-360:8080`. See [../docs/website.md](../docs/website.md).
+- **site** is the public website on port 3100, at the same address as the app:
+  supply-360 sends the pages of the website there. See [../docs/website.md](../docs/website.md).
 - **supply-360** is the reverse proxy container. `/api/...` goes to the API (JSON API, SampTrek webhooks and S2S
   callbacks, respondent links `/api/v1/i/...` and `/api/v1/r/...`); every other path goes to the web app.
   `/api/v1/metrics` answers 404 here; Prometheus scrapes `http://api:4000/api/v1/metrics` on the `supply` network.

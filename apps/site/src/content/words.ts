@@ -203,7 +203,7 @@ export const FAQ: { group: string; items: Faq[] }[] = [
     items: [
       {
         q: 'How is my information protected?',
-        a: 'Two-step sign-in for everybody, eleven roles, a log of every change, and each workspace kept apart inside the database. Names and addresses of panel members are not in the tool at all. Details are on the [security page](/security).',
+        a: 'Two-step sign-in for everybody, eleven roles, a log of every change, and each workspace kept apart inside the database. Names and addresses of panel members are not in the tool at all. Details are on the [security page](/data-security).',
       },
       {
         q: 'Who gives the survey answers a home?',

@@ -5,7 +5,7 @@ import { GUIDES } from '@/content/guides';
 import { SOLUTIONS } from '@/content/solutions';
 import type { Part } from '@/content/types';
 import { FAQ, STEPS, TOUR, WORDS } from '@/content/words';
-import { APP_URL, getSite } from '@/lib/site';
+import { APP_URL, getSite, trackers } from '@/lib/site';
 import { Ask, Head, icons, Parts, Related } from './blocks';
 import { Calculator } from './calculator';
 import { Film } from './film';
@@ -67,7 +67,7 @@ const PAGES: Record<string, () => React.ReactNode> = {
           </div>
         </section>
       ))}
-      <Related title="Good to know" paths={['/integrations', '/security', '/coverage', '/solutions']} />
+      <Related title="Good to know" paths={['/integrations', '/data-security', '/coverage', '/solutions']} />
     </>
   ),
   '/how-it-works': () => (
@@ -302,7 +302,7 @@ const PAGES: Record<string, () => React.ReactNode> = {
           },
         ]}
       />
-      <Related paths={['/platform/find-survey-respondents', '/coverage', '/security']} />
+      <Related paths={['/platform/find-survey-respondents', '/coverage', '/data-security']} />
     </>
   ),
   '/solutions': () => (
@@ -476,13 +476,13 @@ const PAGES: Record<string, () => React.ReactNode> = {
           },
         ]}
       />
-      <Related paths={['/security', '/platform/fieldwork-management', '/how-it-works']} />
+      <Related paths={['/data-security', '/platform/fieldwork-management', '/how-it-works']} />
     </>
   ),
-  '/security': () => (
+  '/data-security': () => (
     <>
       <Head
-        path="/security"
+        path="/data-security"
         hue="green"
         way="magnet"
         show={icons('shield-check', 'lock', 'badge-check')}
@@ -795,7 +795,7 @@ const PAGES: Record<string, () => React.ReactNode> = {
           },
         ]}
       />
-      <Related title="Get to know us" paths={['/film', '/security', '/contact']} />
+      <Related title="Get to know us" paths={['/film', '/data-security', '/contact']} />
     </>
   ),
   '/film': () => (
@@ -934,7 +934,9 @@ const PAGES: Record<string, () => React.ReactNode> = {
     );
   },
   '/privacy': async () => {
-    const { company, tracking } = await getSite();
+    const site = await getSite();
+    const { company } = site;
+    const stats = trackers(site);
     return (
       <>
         <Head
@@ -943,7 +945,7 @@ const PAGES: Record<string, () => React.ReactNode> = {
           way="magnet"
           show={icons('lock', 'shield-check')}
           h1="Privacy on this website"
-          lead="This page is about the website you are looking at. What happens to the data of survey respondents is on the [security page](/security)."
+          lead="This page is about the website you are looking at. What happens to the data of survey respondents is on the [security page](/data-security)."
         />
         <Article
           parts={[
@@ -963,7 +965,7 @@ const PAGES: Record<string, () => React.ReactNode> = {
             {
               title: 'Visitor statistics',
               text: [
-                tracking.ga4 || tracking.gtm
+                stats.ga4 || stats.gtm
                   ? 'If you agree, Google Analytics counts visits and sets cookies for it. If you say no, or nothing at all, nothing is loaded from Google. You can change your mind at any time with "Statistics" at the foot of each page.'
                   : 'There are none at the moment. If we ever add them, a question will appear first, and nothing is loaded before you say yes.',
               ],

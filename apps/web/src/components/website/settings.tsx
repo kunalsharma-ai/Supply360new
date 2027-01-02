@@ -334,7 +334,7 @@ export function RedirectsTab({ site }: Site) {
     <Card>
       <CardHeader
         title="Old addresses"
-        description="When a page moves, lead its old address to the new one. Visitors and search engines follow (301)."
+        description="When a page below Platform, Solutions, Guides or Tools moves, lead its old address to the new one. Visitors and search engines follow (301)."
       />
       <CardBody>
         <form
@@ -381,6 +381,8 @@ export function DetailsTab({ site }: Site) {
   const can = useCan('settings.manage');
   const { save, errors, busy } = useSave();
   const { company: c, tracking: t } = site.settings;
+  // Tag Manager can run any code, so the website does not load it on the address of the app.
+  const shared = !!site.address && new URL(site.address).origin === location.origin;
   const submit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
@@ -393,7 +395,12 @@ export function DetailsTab({ site }: Site) {
         address: words(f, 'address'),
         profiles: (words(f, 'profiles') ?? '').split(/\s+/).filter(Boolean),
       },
-      tracking: { google: words(f, 'google'), bing: words(f, 'bing'), ga4: words(f, 'ga4'), gtm: words(f, 'gtm') },
+      tracking: {
+        google: words(f, 'google'),
+        bing: words(f, 'bing'),
+        ga4: words(f, 'ga4'),
+        gtm: words(f, 'gtm') ?? (shared ? t.gtm : undefined),
+      },
     });
   };
   const line = (k: string, label: string, value: string | undefined, error: string | undefined, hint?: string) => (
@@ -444,13 +451,14 @@ export function DetailsTab({ site }: Site) {
               'The content of the msvalidate.01 tag.',
             )}
             {line('ga4', 'Google Analytics 4', t.ga4, errors['tracking.ga4'], 'Starts with G-.')}
-            {line(
-              'gtm',
-              'Google Tag Manager',
-              t.gtm,
-              errors['tracking.gtm'],
-              'Starts with GTM-. Use this or Analytics, not both for the same numbers.',
-            )}
+            {!shared &&
+              line(
+                'gtm',
+                'Google Tag Manager',
+                t.gtm,
+                errors['tracking.gtm'],
+                'Starts with GTM-. Use this or Analytics, not both for the same numbers.',
+              )}
             {can && <Bar busy={busy} />}
           </CardBody>
         </Card>

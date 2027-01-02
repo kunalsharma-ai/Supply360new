@@ -17,6 +17,15 @@ export async function readSettings(revalidate?: number): Promise<SiteSettings> {
   return { ...DEFAULT_SITE, ...((await r.json()) as SiteSettings) };
 }
 
+/**
+ * Tag Manager runs whatever its account holder puts in. On the address of the app that code could act as the person who
+ * is signed in, so there only Analytics is loaded.
+ */
+export const trackers = ({ tracking: { ga4, gtm } }: SiteSettings) => ({
+  ga4,
+  gtm: SITE_URL === APP_URL ? undefined : gtm,
+});
+
 /** What an admin set on the Website page of the app. The website builds and runs without the API too. */
 export const getSite = cache(async (): Promise<SiteSettings> => {
   try {

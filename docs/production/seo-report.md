@@ -11,7 +11,7 @@
 - **Technical**: pages made ahead of time, `sitemap.xml` with pictures and the film, `robots.txt`, real 404 answers,
   301 redirects from the app, readable without JavaScript.
 - **Managed in the app** (Settings, Website): title, description, keywords, canonical, index or not, sitemap, schema,
-  sharing texts and picture, first paragraph, picture texts, redirects, company details, Search Console, Bing, GA4, GTM,
+  sharing texts and picture, first paragraph, picture texts, redirects, company details, Search Console, Bing, GA4,
   and the SEO check.
 - **Consent**: Google's scripts load only after a visitor agrees.
 
@@ -41,7 +41,7 @@ that phone the home page keeps the processor busy for about half a second in tot
 
 ## What only the owner can do
 
-1. Decide the address and set `SITE_URL`.
+1. Deploy. The address is that of the app, `samp360.sampledge.com`.
 2. Give the legal name, public e-mail and address, and have the privacy page read by a lawyer.
 3. Create Search Console, Bing and Analytics accounts, and paste their codes.
 

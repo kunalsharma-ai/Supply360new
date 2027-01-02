@@ -75,7 +75,7 @@ export const SOLUTIONS: Solution[] = [
       {
         title: 'Eleven roles, so nobody steps on a toe',
         text: [
-          'From supply head to read-only. People see the pages their role allows and nothing else, and the [activity log](/security) remembers who changed what.',
+          'From supply head to read-only. People see the pages their role allows and nothing else, and the [activity log](/data-security) remembers who changed what.',
         ],
       },
       {
@@ -187,7 +187,7 @@ export const SOLUTIONS: Solution[] = [
         a: 'Healthcare professionals, patients and caregivers can be chosen as types of people. Count them for your country before you plan.',
       },
     ],
-    related: ['/panels', '/security', '/guides/incidence-rate'],
+    related: ['/panels', '/data-security', '/guides/incidence-rate'],
   },
   {
     path: '/solutions/b2b-research',

@@ -53,6 +53,7 @@ const sizes = [
   [360, 740],
   [820, 1100],
   [1024, 768],
+  [1260, 800],
   [1440, 900],
 ];
 await Promise.all(
@@ -104,7 +105,13 @@ await page.waitForTimeout(800);
 await page.locator('#hp-find-people a').click();
 check(await page.locator('dialog.over-zoom img').isVisible(), 'a screen opens large');
 await page.keyboard.press('Escape');
-check((await page.locator('dialog').count()) === 0, 'and closes with Escape');
+await page
+  .locator('dialog')
+  .waitFor({ state: 'detached', timeout: 3000 })
+  .then(
+    () => check(true, 'and closes with Escape'),
+    () => check(false, 'and closes with Escape'),
+  );
 await page.locator('[data-play]').click();
 await page
   .waitForFunction(() => document.querySelector('dialog video')?.currentTime > 0.3, null, { timeout: 15000 })
@@ -145,7 +152,7 @@ if (process.env.WITH_API) {
       async () => check(false, 'an enquiry arrives', await page.locator('[data-say]').textContent()),
     );
 }
-const lost = await page.goto(at + '/no-such-page');
+const lost = await page.goto(at + '/platform/no-such-page');
 check(
   lost.status() === 404 && (await page.getByRole('link', { name: 'Features' }).isVisible()),
   'a wrong address answers 404 and helps on',
@@ -155,7 +162,7 @@ const phone = await browser.newPage({ viewport: { width: 390, height: 844 } });
 await phone.goto(at);
 await phone.locator('.top-menu summary').click();
 await phone.getByRole('navigation', { name: 'Menu' }).getByRole('link', { name: 'Security' }).click();
-await phone.waitForURL('**/security');
+await phone.waitForURL('**/data-security');
 check(true, 'the menu works on a phone');
 const calm = await browser.newPage({ reducedMotion: 'reduce' });
 await calm.goto(at);

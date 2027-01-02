@@ -72,7 +72,6 @@ describe('the public website', () => {
   });
 
   it('checks the live pages', async () => {
-    expect((await admin.post('/api/v1/site/check').set(csrf)).body.code).toBe('site_has_no_address');
     const s = createServer((req, res) => {
       const ok = req.url === '/' || req.url === '/sitemap.xml';
       res.writeHead(ok ? 200 : 404, { 'content-type': 'text/html' });

@@ -41,7 +41,7 @@ export const FEATURES: Feature[] = [
         title: 'Why the number is honest',
         text: [
           'Some members match and still cannot be invited: they have not accepted the terms, asked for no mails, have no working address, or got enough mails lately. They are left out, and the launch window lists each reason with its number.',
-          'You never see a name or an address here. The tool works with member codes, and personal details stay in the panel database. More about that on the [security page](/security).',
+          'You never see a name or an address here. The tool works with member codes, and personal details stay in the panel database. More about that on the [security page](/data-security).',
         ],
       },
       {
@@ -386,7 +386,7 @@ export const FEATURES: Feature[] = [
         a: 'No. Answers stay in the survey system. These reports are about the field: who was invited, who took part and how it went.',
       },
     ],
-    related: ['/platform/fieldwork-management', '/platform/survey-data-quality', '/security'],
+    related: ['/platform/fieldwork-management', '/platform/survey-data-quality', '/data-security'],
   },
   {
     path: '/platform/ai-copilot',
@@ -431,6 +431,6 @@ export const FEATURES: Feature[] = [
         a: 'No. It answers from your numbers without one. An admin may connect a model if the team wants freer answers.',
       },
     ],
-    related: ['/platform/fieldwork-management', '/security', '/platform/find-survey-respondents'],
+    related: ['/platform/fieldwork-management', '/data-security', '/platform/find-survey-respondents'],
   },
 ];

@@ -6,19 +6,32 @@ admin set in the app under **Settings, Website**. It shares the logo, the moving
 
 ## Set it up
 
-| Setting            | Where                  | What                                                                                                                                                  |
-| ------------------ | ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `SITE_URL`         | `.env` (build and run) | The public address, such as `https://www.example.com`. Until it is set, every page says `noindex`, and robots.txt keeps search engines out.           |
-| `APP_URL`          | `.env` (build and run) | Where "Sign in" leads. Default `https://samp360.sampledge.com`.                                                                                       |
-| `S360_SITE_TENANT` | `.env` (API)           | The short name of the workspace whose admins manage the website and get the enquiries. Without it, the contact form answers that it is not connected. |
+| Setting            | Where                  | What                                                                                                                                                                                          |
+| ------------------ | ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `WEB_ORIGIN`       | `.env` (already there) | The address of the app, which the website shares. The production stack takes `SITE_URL` and `APP_URL` from it, when it builds and when it runs. Without an address every page says `noindex`. |
+| `S360_SITE_TENANT` | `.env` (API)           | The short name of the workspace whose admins manage the website and get the enquiries. Without it, the contact form answers that it is not connected.                                         |
 
-1. Point the address at the edge proxy, and let it forward to `http://supply-360:8080` with TLS. The app stays on port 80.
-2. Start the stack (`deploy/`). The `migrate` job adds the table for enquiries (migrations `0044` and `0045`, both only add).
+1. Add `S360_SITE_TENANT` to `.env`.
+2. Build and start the stack (`deploy/`, with `--env-file .env`). Nothing changes at the edge proxy or in DNS. The `migrate` job adds the table for enquiries (migrations `0044` and `0045`, both only add).
 3. In the app, open Settings, Website: fill in Company, then press **Check now** under SEO check.
 4. Add the address in Google Search Console and Bing Webmaster Tools, paste their codes under Company and tracking, and
    send them `/sitemap.xml`.
 
 The release workflow reads `SITE_URL` and `APP_URL` from the repository variables of the same name.
+
+## One address with the app
+
+The website and the app are both at `WEB_ORIGIN` (Kunal's decision, 2 January 2027). `deploy/nginx/supply-360.conf`
+decides by path who answers:
+
+- `/` is the website for visitors, and Home of the app for a browser with a session cookie. `/home` is always the website.
+- The pages and files of the website go to `site`. A new page outside `/platform`, `/solutions`, `/guides` and `/tools`
+  needs a line there; `routes.test.ts` fails until it has one, and also when it takes an address from the app.
+- Everything else goes to the app or the API as before: sign-in, projects, survey links, webhooks and callbacks.
+- While the `site` container is away, the app answers in its place.
+- Redirects set in the app work for old addresses below `/platform`, `/solutions`, `/guides` and `/tools`.
+- Google Tag Manager is not loaded here, because it can run any code, and on this address that code could act as the
+  person who is signed in. Analytics works.
 
 ## Every new page follows the same rules
 

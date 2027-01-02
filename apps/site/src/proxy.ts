@@ -22,5 +22,5 @@ export async function proxy(req: NextRequest) {
   return NextResponse.next();
 }
 export const config = {
-  matcher: '/((?!_next/|api/|media/|film/|social/|brands/|.*\\.(?:png|svg|ico|xml|txt|webmanifest)$).*)',
+  matcher: '/((?!_next/|site-assets/|api/|media/|film/|social/|brands/|.*\\.(?:png|svg|ico|xml|txt|webmanifest)$).*)',
 };

@@ -330,7 +330,7 @@ export async function Home() {
               way="magnet"
               className="safe-dots"
             />
-            <Button href="/security" kind="white">
+            <Button href="/data-security" kind="white">
               How we protect data
             </Button>
           </div>

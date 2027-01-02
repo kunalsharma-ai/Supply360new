@@ -5,11 +5,11 @@ import { GUIDES } from '@/content/guides';
 import { SOLUTIONS } from '@/content/solutions';
 import { crumbs } from '@/lib/crumbs';
 import { schemaOf } from '@/lib/schema';
-import { APP_URL, getPage, getSite } from '@/lib/site';
+import { APP_URL, getPage, getSite, trackers } from '@/lib/site';
 import { Logo } from './logo';
 import { Button, Dots, Icon } from './ui';
 
-const MENU = ['/platform', '/how-it-works', '/demo', '/solutions', '/security', '/faq', '/about', '/contact'];
+const MENU = ['/platform', '/how-it-works', '/demo', '/solutions', '/data-security', '/faq', '/about', '/contact'];
 const name = (p: string) => sitePage(p)!.name;
 
 function Header({ path }: { path: string }) {
@@ -58,7 +58,10 @@ const COLUMNS: [string, string[]][] = [
   ['Product', ['/platform', ...FEATURES.map((f) => f.path), '/demo']],
   ['Who it is for', ['/solutions', ...SOLUTIONS.map((f) => f.path), '/panels', '/coverage', '/integrations']],
   ['Learn', ['/guides', ...GUIDES.map((g) => g.path), '/tools/survey-sample-calculator', '/glossary']],
-  ['Samp360 DIY', ['/about', '/film', '/how-it-works', '/security', '/faq', '/contact', '/get-started', '/privacy']],
+  [
+    'Samp360 DIY',
+    ['/about', '/film', '/how-it-works', '/data-security', '/faq', '/contact', '/get-started', '/privacy'],
+  ],
 ];
 
 async function Footer() {
@@ -118,7 +121,7 @@ export async function Shell({
   closing?: boolean;
 }) {
   const [site, page] = [await getSite(), await getPage(path)];
-  const { ga4, gtm } = site.tracking;
+  const { ga4, gtm } = trackers(site);
   return (
     <>
       <a className="skip" href="#main">

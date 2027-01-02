@@ -34,7 +34,7 @@ const Env = z.object({
   PARTICIPATION_TOKEN_SECRET: z.string().min(32).optional(),
   /** The workspace (its short name) that runs the public website: its admins change the pages and read the enquiries. */
   S360_SITE_TENANT: z.string().trim().min(1).optional(),
-  /** Public address of the website, for links to it and for the SEO check. */
+  /** Public address of the website, for links to it and for the SEO check. Defaults to WEB_ORIGIN, which it shares. */
   SITE_URL: z.string().url().optional(),
   SESSION_TTL_HOURS: z.coerce.number().int().min(1).max(24).default(12),
   COOKIE_SECURE: z
