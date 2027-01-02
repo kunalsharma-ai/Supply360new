@@ -32,8 +32,8 @@ function Header({ path }: { path: string }) {
           <a className="top-login" href={`${APP_URL}/login`}>
             Log in
           </a>
-          <a className="btn btn-hot btn-small" href="/get-started">
-            Get started
+          <a className="btn btn-hot btn-small" href={`${APP_URL}/signup`}>
+            Create account
           </a>
         </div>
         <details className="top-menu" data-menu>
@@ -44,8 +44,8 @@ function Header({ path }: { path: string }) {
           <nav aria-label="Menu">
             {['/', ...MENU, '/film', '/guides'].map(link)}
             <a href={`${APP_URL}/login`}>Log in</a>
-            <a className="btn btn-hot" href="/get-started">
-              Get started
+            <a className="btn btn-hot" href={`${APP_URL}/signup`}>
+              Create account
             </a>
           </nav>
         </details>
@@ -164,7 +164,7 @@ const Closing = () => (
         <h2>Bring a project. See who is there.</h2>
         <p>Tell us who you want to reach, and we show you the tool on your own kind of study.</p>
         <div className="row">
-          <Button href="/get-started">Get started</Button>
+          <Button href={`${APP_URL}/signup`}>Create account</Button>
           <Button href="/demo" kind="line">
             Try the demo
           </Button>

@@ -40,7 +40,7 @@ export const MODULES: ModuleDef[] = [
     key: 'command-centre',
     name: 'Home',
     group: 'Command',
-    href: '/',
+    href: '/dashboard',
     phase: 1,
     permission: 'projects.read',
     ready: true,
@@ -604,7 +604,5 @@ export const mayOpen = (m: ModuleDef, me: Asker) =>
 export const startsSection = (path: string) => path === '/help' || MENU.some((m) => m.href === path);
 
 export function moduleForPath(path: string): ModuleDef | undefined {
-  return [...MODULES]
-    .sort((a, b) => b.href.length - a.href.length)
-    .find((m) => (m.href === '/' ? path === '/' : path.startsWith(m.href)));
+  return [...MODULES].sort((a, b) => b.href.length - a.href.length).find((m) => path.startsWith(m.href));
 }

@@ -15,7 +15,7 @@ import { cn } from '@/lib/cn';
 
 /** Only same-site paths, so a crafted link cannot bounce the person to another site after sign-in. */
 function safeNext(v: string | null) {
-  return v && v.startsWith('/') && !v.startsWith('//') && !v.startsWith('/\\') ? v : '/';
+  return v && /^\/[^/\\]/.test(v) ? v : '/dashboard';
 }
 const LAST = 's360-last-account';
 const readLast = (): { tenant: string; email: string } | null => {

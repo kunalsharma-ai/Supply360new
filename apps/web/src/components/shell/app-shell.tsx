@@ -137,7 +137,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         <div
           className="shell min-h-screen"
           data-menu={collapsed ? 'small' : 'open'}
-          data-home={path === '/'}
+          data-home={path === '/dashboard'}
           style={style}
         >
           <a

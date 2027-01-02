@@ -30,7 +30,7 @@ export function Panel({
         small ? 'items-center px-2 py-5' : 'px-6 py-6 2xl:px-8',
       )}
     >
-      <Link href="/" aria-label="Samp360 DIY, go to Home" className="w-fit shrink-0 rounded-lg">
+      <Link href="/dashboard" aria-label="Samp360 DIY, go to Home" className="w-fit shrink-0 rounded-lg">
         <Logo compact={small} onDark={look.menu !== 'light' || !!look.menuColour} />
       </Link>
       {!small && <Scene className="my-5 min-h-0 w-full flex-1" />}
