@@ -82,6 +82,7 @@ const TRANSIENT = new Set([
   'market_not_dispatchable',
   'madp_unavailable',
   'madp_paused',
+  'madp_limit',
   'madp_teen_approval',
   'madp_panel_update',
 ]);
@@ -94,6 +95,8 @@ export const REASON_TEXT: Record<string, string> = {
   market_not_dispatchable: 'The market is not live, or its entry link is not approved',
   madp_unavailable: 'MADP could not be reached',
   madp_paused: 'Sending from MADP is switched off; the batch waits and goes once it is on',
+  madp_limit:
+    "MADP's mail limit for today is reached for this panel (or the panel's sending is off in MADP). The rest go by themselves as the limit frees up, 24 hours after the earlier mails",
   madp_teen_approval:
     'This survey is for teens and waits for an approval in MADP (Teens & surveys); it goes after that',
   madp_panel_update: 'A panel needs its new version before teens there can get surveys; the rest went out',
@@ -112,8 +115,9 @@ export const REASON_TEXT: Record<string, string> = {
 };
 
 /** Why a hand-off waits or stops, as a batch or reminder reason. */
-export const waitReason = (r: { retryable?: boolean; paused?: boolean; waits?: string }) =>
-  r.waits ?? (r.paused ? 'madp_paused' : r.retryable ? 'madp_unavailable' : 'delivery_unavailable');
+export const waitReason = (r: { retryable?: boolean; paused?: boolean; limit?: boolean; waits?: string }) =>
+  r.waits ??
+  (r.limit ? 'madp_limit' : r.paused ? 'madp_paused' : r.retryable ? 'madp_unavailable' : 'delivery_unavailable');
 
 export const consentKey = (i: { ref: string; audience: string }) => `${i.audience}|${i.ref}`;
 /** MADP's word, right before a message, on whether each person may still get it: asked per audience. */

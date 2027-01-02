@@ -3,6 +3,7 @@ import { randomBytes } from 'node:crypto';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { fixtureSessions } from '../src/ingestion/samptrek/fixture.js';
+import { REASON_TEXT } from '../src/execution/execution.service.js';
 import { FieldworkService } from '../src/fieldwork/fieldwork.service.js';
 import { signMadp } from '../src/audience/madp/signing.js';
 import { madpConnection, prepareAudience, quotas, type Cell } from './audience-setup.js';
@@ -59,7 +60,7 @@ interface SendBody {
   deliveries: { invitationId: string; kind: string; channel: string; link: string; points?: number }[];
 }
 const stub = {
-  mode: 'queue' as 'queue' | 'paused' | 'missing',
+  mode: 'queue' as 'queue' | 'paused' | 'full' | 'missing',
   refuseFirst: false,
   rewards: 'missing' as 'missing' | 'done' | 'refuse',
   state: 'missing' as 'missing' | 'ok' | 'down',
@@ -144,7 +145,7 @@ function startStub() {
         JSON.stringify({
           paused,
           results: body.deliveries.map((d) =>
-            paused
+            paused || stub.mode === 'full'
               ? { invitationId: d.invitationId, status: 'refused', reason: 'sending_off' }
               : stub.refuseFirst && d === body.deliveries[0]
                 ? { invitationId: d.invitationId, status: 'refused', reason: 'no_consent' }
@@ -309,6 +310,20 @@ describe('sending through MADP', () => {
       [b.body.id],
     );
     expect(row).toMatchObject({ status: 'sent', sent: 3 });
+  });
+
+  it("says the panel's mail limit is reached, not that sending is off, and carries on by itself", async () => {
+    stub.mode = 'full';
+    const b = await batch(female().id, 2);
+    expect(b.body).toMatchObject({ status: 'sending', blockedReason: 'madp_limit', sent: 0 });
+    expect(REASON_TEXT.madp_limit).toMatch(/mail limit for today is reached.*go by themselves/);
+    stub.mode = 'queue';
+    await tick();
+    const [row] = await db<{ status: string; sent: number; blocked_reason: string | null }>(
+      'select status, sent, blocked_reason from invitation_batches where id = $1',
+      [b.body.id],
+    );
+    expect(row).toEqual({ status: 'sent', sent: 2, blocked_reason: null });
   });
 
   it('stops as blocked, and tells a person, when MADP has no send endpoint', async () => {

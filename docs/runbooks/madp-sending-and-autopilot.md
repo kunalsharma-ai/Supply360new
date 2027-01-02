@@ -19,7 +19,8 @@ What Supply360 does with MADP's answer:
 | ------------------------------------ | ------------------------------------------------------------- | -------------------------------------------------- |
 | queued                               | sent                                                          | `sent`, message id kept on the delivery attempt    |
 | refused (consent, opt-out, cap, ...) | carries on                                                    | `delivery_refused`, reason on the delivery attempt |
-| `paused` / `sending_off`             | waits (`madp_paused`), goes once MADP sending is on           | stays authorised                                   |
+| `paused`                             | waits (`madp_paused`), goes once MADP sending is on           | stays authorised                                   |
+| `sending_off` (panel full or off)    | waits (`madp_limit`), goes as the 24-hour limit frees up      | stays authorised                                   |
 | `teen_survey_waiting`                | waits (`madp_teen_approval`), goes after the approval in MADP | stays authorised                                   |
 | `panel_update_needed`                | the others go; waits (`madp_panel_update`)                    | stays authorised                                   |
 | unreachable, 5xx                     | waits (`madp_unavailable`)                                    | stays authorised                                   |

@@ -38,7 +38,7 @@ export type DeliveryResult =
   /** MADP turned this one person away (consent, opt-out, cap, final outcome, ...); nothing was sent to them. */
   | { status: 'refused'; reason: string }
   /** Nothing could be handed over. `retryable` means try again later (MADP unreachable or busy). */
-  | { status: 'unavailable'; detail: string; retryable?: boolean; paused?: boolean; waits?: Waits };
+  | { status: 'unavailable'; detail: string; retryable?: boolean; paused?: boolean; limit?: boolean; waits?: Waits };
 
 export interface DeliveryChannel {
   readonly mode: 'fixture' | 'live';
@@ -73,12 +73,24 @@ export const REFUSAL_TEXT: Record<string, string> = {
 
 export const MAX_SEND = 500;
 
-/** MADP's Samp360 DIY invitations switch (or its master or brand switch) is off: wait, nothing was sent. */
+/** MADP's Samp360 DIY invitations switch (or its master switch) is off: wait, nothing was sent. */
 const PAUSED: DeliveryResult = {
   status: 'unavailable',
   detail: 'Sending from MADP is switched off; nothing was sent',
   retryable: true,
   paused: true,
+};
+
+/**
+ * MADP's `sending_off` for one person: their panel's mail limit for 24 hours is full, or the panel's own sending is
+ * off. MADP does not say which, so the words name both.
+ */
+const LIMIT: DeliveryResult = {
+  status: 'unavailable',
+  detail: "The panel's 24-hour mail limit in MADP is reached, or the panel's sending is off there",
+  retryable: true,
+  paused: true,
+  limit: true,
 };
 
 const WAITS: Record<string, { why: Waits; detail: string }> = {
@@ -169,7 +181,7 @@ export class LiveMadpDelivery implements DeliveryChannel {
       const reason = x.reason ?? 'refused';
       // Sent before (a retry after a crash): it went once, which is what we want.
       if (reason === 'already_sent') return { status: 'accepted', messageId: x.messageId ?? null };
-      if (reason === 'sending_off') return PAUSED;
+      if (reason === 'sending_off') return LIMIT;
       const w = WAITS[reason];
       if (w) return { status: 'unavailable', detail: w.detail, retryable: true, waits: w.why };
       return { status: 'refused', reason };
