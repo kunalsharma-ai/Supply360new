@@ -87,7 +87,11 @@ export function criteriaOf(
   }
   return {
     panels,
-    ...(CATEGORIES.has(audience.segment) ? { categories: [audience.segment as AudienceCategory] } : {}),
+    // Teens are their own audience: MADP gives only 13 to 17 with a parent's permission, after an admin's approval.
+    ...(audience.key === 'teen' ? { audience: 'teens' as const } : {}),
+    ...(audience.key !== 'teen' && CATEGORIES.has(audience.segment)
+      ? { categories: [audience.segment as AudienceCategory] }
+      : {}),
     ...(byKey.size ? { attributes: [...byKey].map(([key, v]) => ({ key, values: [...v] })) } : {}),
   };
 }

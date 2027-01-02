@@ -31,7 +31,7 @@ describe('FIXTURE MADP (gate: overlap is counted once)', () => {
   const madp = new FixtureMadp('unit');
   it('counts a person in two panels once in uniquePeople and twice in memberships', async () => {
     const c = await madp.counts({});
-    const people = fixturePopulation();
+    const people = fixturePopulation().filter((p) => p.kind === 'adults');
     expect(c.uniquePeople).toBe(people.length);
     expect(c.panelMemberships).toBe(people.reduce((a, p) => a + p.memberships.length, 0));
     expect(c.panelMemberships).toBeGreaterThan(c.uniquePeople);
@@ -93,6 +93,38 @@ describe('FIXTURE MADP (gate: overlap is counted once)', () => {
     const r1 = await madp.reserve(body, 'same-key-123');
     const r2 = await madp.reserve(body, 'same-key-123');
     expect(r2.reservationId).toBe(r1.reservationId);
+  });
+});
+
+describe('parents, teens and devices (2 Jan 2027)', () => {
+  const madp = new FixtureMadp('family');
+  const until = () => new Date(Date.now() + 86_400_000).toISOString();
+  it('keeps the three audiences apart, and narrows by age, device and system', async () => {
+    const adults = await madp.counts({});
+    const parents = await madp.counts({ audience: 'parents' });
+    const teens = await madp.counts({ audience: 'teens' });
+    expect(parents).toMatchObject({ audience: 'parents', uniquePeople: 900 });
+    expect(teens).toMatchObject({ audience: 'teens', uniquePeople: 900 });
+    expect(adults.audience).toBeUndefined();
+    const ages = await Promise.all([13, 14, 15, 16, 17].map((a) => madp.counts({ audience: 'teens', teenAges: [a] })));
+    expect(ages.reduce((n, c) => n + c.uniquePeople, 0)).toBe(900);
+    const phone = await madp.counts({ devices: ['mobile'] });
+    const iphone = await madp.counts({ devices: ['mobile'], operatingSystems: ['iOS'] });
+    expect(phone.byDevice).toEqual([{ key: 'mobile', value: phone.uniquePeople, suppressed: false }]);
+    expect(iphone.uniquePeople).toBeLessThan(phone.uniquePeople);
+  });
+  it('gives only parents who said yes, and never a teen for an adults hold', async () => {
+    const q = { projectRef: 's360:fam', limit: 5000 };
+    const p = await madp.match({ ...q, audience: 'parents' });
+    expect(p.excluded.no_consent).toBeGreaterThan(200);
+    const t = await madp.match({ ...q, audience: 'teens' });
+    const refs = t.members.slice(0, 20).map((m) => m.ref);
+    expect((await madp.reserve({ projectRef: q.projectRef, refs, expiresAt: until() }, 'fam-1')).held).toBe(0);
+    expect(
+      await madp.reserve({ projectRef: q.projectRef, refs, expiresAt: until(), audience: 'teens' }, 'fam-2'),
+    ).toMatchObject({ held: 20, audience: 'teens' });
+    expect((await madp.consent(refs)).results.some((r) => r.eligible)).toBe(false);
+    expect((await madp.consent(refs, 'teens')).results.every((r) => r.eligible)).toBe(true);
   });
 });
 
@@ -175,6 +207,8 @@ describe('LIVE MADP client against a stub that verifies like MADP', () => {
   const secret = 'madp-test-secret-0123456789abcdef';
   const nonces = new Set<string>();
   let attributesBody: unknown;
+  /** Answers like a MADP from before parents, teens and devices. */
+  let old = false;
   const seen: { method: string; path: string; idem?: string; verdict: string }[] = [];
   const read = (req: IncomingMessage) =>
     new Promise<Buffer>((ok) => {
@@ -206,11 +240,16 @@ describe('LIVE MADP client against a stub that verifies like MADP', () => {
       if (verdict !== 'ok' || req.headers['x-madp-client'] !== 's360-client')
         return send(401, { message: 'Bad request signature' });
       const fx = new FixtureMadp('stub');
+      const asked = () => {
+        const b = JSON.parse(raw.toString());
+        if (old) for (const k of ['audience', 'devices', 'operatingSystems', 'teenAges']) delete b[k];
+        return b;
+      };
       if (path === '/api/v1/supply360/attributes') return send(200, attributesBody ?? (await fx.attributes()));
-      if (path === '/api/v1/supply360/counts') return send(200, await fx.counts(JSON.parse(raw.toString())));
-      if (path === '/api/v1/supply360/match') return send(200, await fx.match(JSON.parse(raw.toString())));
+      if (path === '/api/v1/supply360/counts') return send(200, await fx.counts(asked()));
+      if (path === '/api/v1/supply360/match') return send(200, await fx.match(asked()));
       if (path === '/api/v1/supply360/reservations')
-        return send(201, await fx.reserve(JSON.parse(raw.toString()), 'x'.repeat(10)));
+        return send(201, await fx.reserve(asked(), req.headers['idempotency-key'] as string));
       if (path.startsWith('/api/v1/supply360/reservations/') && req.method === 'DELETE')
         return send(200, { reservationId: path.split('/').pop(), status: 'released' });
       if (path === '/api/v1/supply360/forbidden') return send(403, { message: 'This client may not read mho' });
@@ -266,6 +305,32 @@ describe('LIVE MADP client against a stub that verifies like MADP', () => {
     const e = await live.attributes().catch((x: unknown) => x);
     expect(e).toBeInstanceOf(AudienceError);
     expect(e).toMatchObject({ status: 401, retryable: false });
+  });
+  it('never uses the answer of a MADP that does not know parents, teens or devices', async () => {
+    const live = new LiveMadp(base, 's360-client', secret);
+    expect((await live.counts({ audience: 'teens' })).uniquePeople).toBe(900);
+    // Device filters name the audience too, so an older MADP is noticed.
+    expect((await live.counts({ devices: ['tablet'] })).audience).toBe('adults');
+    old = true;
+    const from = seen.length;
+    try {
+      const q = { projectRef: 's360:old', limit: 5 };
+      for (const ask of [
+        () => live.counts({ audience: 'parents' }),
+        () => live.match({ ...q, audience: 'teens' }),
+        () => live.match({ ...q, operatingSystems: ['iOS'] }),
+      ])
+        await expect(ask()).rejects.toMatchObject({ outdated: true, retryable: false });
+      const refs = (await live.match(q)).members.map((m) => m.ref);
+      const hold = { projectRef: q.projectRef, refs, expiresAt: new Date(Date.now() + 86_400_000).toISOString() };
+      await expect(live.reserve({ ...hold, audience: 'parents' }, 's360-old-1')).rejects.toMatchObject({
+        outdated: true,
+      });
+      // The hold that MADP made for adults is let go at once.
+      expect(seen.slice(from).at(-1)!.method).toBe('DELETE');
+    } finally {
+      old = false;
+    }
   });
   it('treats an unreachable MADP as retryable', async () => {
     const live = new LiveMadp('http://127.0.0.1:1', 's360-client', secret, fetch, 500);

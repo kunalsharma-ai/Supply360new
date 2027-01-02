@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { SurveyAudience } from './audience.js';
 import { PanelCode } from './audience.js';
 
 /**
@@ -377,6 +378,8 @@ export const InvitedQuery = z.object({
     .string()
     .regex(/^[a-z][a-z0-9_]{1,15}$/)
     .optional(),
+  /** Only adults, parents or teens. */
+  audience: SurveyAudience.optional(),
   /** Only people with this survey result. */
   result: z.enum(['complete', 'screenout', 'quota_full', 'dropout', 'in_survey', 'rejected']).optional(),
   /** A member code (T2O-3FA9-C21B) or a MADP reference. */
@@ -397,7 +400,9 @@ export const FollowUpRequest = z
       .string()
       .regex(/^[a-z][a-z0-9_]{1,15}$/)
       .optional(),
-    /** Everyone in the project who has not opened the survey (within the country and panel when given). */
+    /** Only adults, parents or teens. */
+    audience: SurveyAudience.optional(),
+    /** Everyone in the project who has not opened the survey (within the country, panel and audience when given). */
     all: z.literal(true).optional(),
   })
   .strict()

@@ -699,6 +699,8 @@ export const invitations = pgTable(
     panel: text('panel').notNull(),
     countryCode: text('country_code').notNull(),
     madpInvitationId: text('madp_invitation_id').notNull(),
+    /** adults | parents | teens: who this person was picked as. MADP checks consent by it. */
+    audience: text('audience').notNull().default('adults'),
     /** Points this person was offered for a complete; a later policy change leaves it alone. */
     memberPoints: integer('member_points'),
     status: text('status').notNull(),

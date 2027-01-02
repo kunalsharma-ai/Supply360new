@@ -1,4 +1,4 @@
-import type { AudienceCategory, PanelCode } from '@s360/contracts';
+import type { AudienceCategory, DeviceKind, PanelCode, SurveyAudience } from '@s360/contracts';
 import {
   Briefcase,
   Gift,
@@ -6,12 +6,17 @@ import {
   HandHeart,
   HeartPulse,
   House,
+  Laptop,
   MapPin,
   MessagesSquare,
+  Monitor,
   ShoppingBag,
+  Smartphone,
   Stethoscope,
+  Tablet,
   Tag,
   UserRound,
+  UsersRound,
   type LucideIcon,
 } from 'lucide-react';
 import { groupOf } from '@/lib/audience';
@@ -31,6 +36,17 @@ export const CATEGORY_LOOK: Record<AudienceCategory, Look> = {
   healthcare_professional: { icon: Stethoscope, tint: 'bg-teal-600' },
   patient: { icon: HeartPulse, tint: 'bg-red-600' },
   caregiver: { icon: HandHeart, tint: 'bg-rose-600' },
+};
+export const AUDIENCE_LOOK: Record<SurveyAudience, Look> = {
+  adults: { icon: UserRound, tint: 'bg-indigo-600' },
+  parents: { icon: UsersRound, tint: 'bg-rose-600' },
+  teens: { icon: GraduationCap, tint: 'bg-teal-600' },
+};
+export const DEVICE_LOOK: Record<DeviceKind, Look> = {
+  mobile: { icon: Smartphone, tint: 'bg-fuchsia-600' },
+  tablet: { icon: Tablet, tint: 'bg-orange-600' },
+  laptop: { icon: Laptop, tint: 'bg-indigo-600' },
+  desktop: { icon: Monitor, tint: 'bg-teal-600' },
 };
 const OTHER: Look = { icon: Tag, tint: 'bg-slate-600' };
 const TOPIC_LOOK: Record<string, Look> = {

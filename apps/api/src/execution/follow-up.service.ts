@@ -1,4 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
+import { SURVEY_AUDIENCES } from '@s360/contracts';
 import { executionPolicies, invitations, projects, quotaCells, reminderJobs, withTenant, type Db } from '@s360/db';
 import { and, asc, count, desc, eq, gt, inArray, isNull, max, sql } from 'drizzle-orm';
 import { actorOf, AuditService } from '../audit/audit.service.js';
@@ -49,6 +50,7 @@ export interface InvitedRow {
   /** Short code for the person, the same one MADP shows and searches, e.g. T2O-3FA9-C21B. */
   code: string;
   panel: string;
+  audience: string;
   countryCode: string;
   cell: string;
   sentAt: string | null;
@@ -101,7 +103,15 @@ export class FollowUpService {
   async list(
     ctx: RequestContext,
     projectId: string,
-    o: { country?: string; panel?: string; show?: string; page?: number; q?: string; result?: SurveyResult },
+    o: {
+      country?: string;
+      panel?: string;
+      show?: string;
+      page?: number;
+      q?: string;
+      result?: SurveyResult;
+      audience?: string;
+    },
   ) {
     return withTenant(this.db, ctx.tenantId, async (tx) => {
       const [p] = await tx.select({ id: projects.id }).from(projects).where(eq(projects.id, projectId));
@@ -112,10 +122,11 @@ export class FollowUpService {
         .from(executionPolicies)
         .where(eq(executionPolicies.projectId, projectId));
       const base = [eq(invitations.projectId, projectId)];
-      const parts = await tx
+      const all = await tx
         .select({
           countryCode: invitations.countryCode,
           panel: invitations.panel,
+          audience: invitations.audience,
           invited: count(),
           waiting: sql<number>`count(*) filter (where ${invitations.sentAt} is not null and ${invitations.clickedAt} is null and ${invitations.outcome} is null)::int`,
           opened: sql<number>`count(*) filter (where ${invitations.clickedAt} is not null)::int`,
@@ -128,7 +139,13 @@ export class FollowUpService {
         })
         .from(invitations)
         .where(and(...base))
-        .groupBy(invitations.countryCode, invitations.panel);
+        .groupBy(invitations.countryCode, invitations.panel, invitations.audience);
+      /** Adults, parents and teens, over the whole project. */
+      const byAudience = SURVEY_AUDIENCES.map((audience) => ({
+        audience,
+        ...addUp(all.filter((x) => x.audience === audience)),
+      })).filter((x) => x.invited);
+      const parts = o.audience ? all.filter((x) => x.audience === o.audience) : all;
       const byCountry = [...new Set(parts.map((x) => x.countryCode))].sort().map((countryCode) => ({
         countryCode,
         ...addUp(parts.filter((x) => x.countryCode === countryCode)),
@@ -141,6 +158,7 @@ export class FollowUpService {
       const where = [...base];
       if (o.country) where.push(eq(invitations.countryCode, o.country));
       if (o.panel) where.push(eq(invitations.panel, o.panel));
+      if (o.audience) where.push(eq(invitations.audience, o.audience));
       if (o.q) {
         const found = memberSearchSql(invitations.ref, invitations.panel, o.q);
         if (!found)
@@ -183,6 +201,7 @@ export class FollowUpService {
         countries: byCountry,
         /** The same counts by panel, within the chosen country. */
         panels: byPanel,
+        audiences: byAudience,
         total,
         page,
         more: rows.length > PAGE,
@@ -201,6 +220,7 @@ export class FollowUpService {
             ref: inv.ref,
             code: memberCode(inv.panel, inv.ref),
             panel: inv.panel,
+            audience: inv.audience,
             countryCode: inv.countryCode,
             cell,
             sentAt: inv.sentAt?.toISOString() ?? null,
@@ -225,7 +245,7 @@ export class FollowUpService {
   async followUp(
     ctx: RequestContext,
     projectId: string,
-    body: { ids?: string[]; countryCode?: string; panel?: string; all?: true },
+    body: { ids?: string[]; countryCode?: string; panel?: string; audience?: string; all?: true },
   ) {
     if (!body.ids?.length && !body.countryCode && !body.all)
       throw problem.badRequest('nothing_chosen', 'Choose people, a country or everyone');
@@ -237,6 +257,7 @@ export class FollowUpService {
       if (body.ids?.length) where.push(inArray(invitations.id, body.ids));
       if (body.countryCode) where.push(eq(invitations.countryCode, body.countryCode));
       if (body.panel) where.push(eq(invitations.panel, body.panel));
+      if (body.audience) where.push(eq(invitations.audience, body.audience));
       const invs = await tx
         .select()
         .from(invitations)

@@ -27,6 +27,33 @@ export const CATEGORY_LABELS: Record<AudienceCategory, string> = {
   caregiver: 'Caregiver',
 };
 
+/**
+ * Who a survey is for (2 Jan 2027). Parents are guardians of a member of 13 to 17 who said yes to surveys of their own.
+ * Teens are those members: an admin approves each of their surveys in MADP, and the mail goes to the parent.
+ */
+export const SURVEY_AUDIENCES = ['adults', 'parents', 'teens'] as const;
+export const SurveyAudience = z.enum(SURVEY_AUDIENCES);
+export type SurveyAudience = z.infer<typeof SurveyAudience>;
+export const SURVEY_AUDIENCE_LABELS: Record<SurveyAudience, string> = {
+  adults: 'Adults',
+  parents: 'Parents',
+  teens: 'Teens',
+};
+export const TEEN_AGES = [13, 14, 15, 16, 17] as const;
+
+/** The device a person last used the panel with, as MADP knows it. */
+export const DeviceKind = z.enum(['mobile', 'tablet', 'laptop', 'desktop']);
+export type DeviceKind = z.infer<typeof DeviceKind>;
+export const DEVICE_LABELS: Record<DeviceKind | 'unknown', string> = {
+  mobile: 'Mobile',
+  tablet: 'Tablet',
+  laptop: 'Laptop',
+  desktop: 'Desktop',
+  unknown: 'Not known yet',
+};
+export const DeviceOs = z.enum(['Android', 'iOS', 'Windows', 'macOS', 'ChromeOS', 'Linux', 'Other']);
+export type DeviceOs = z.infer<typeof DeviceOs>;
+
 /** MADP matches a person when any approved mapping holds one of the values. AND across filters, OR within one. */
 export const AttributeFilter = z.object({
   key: z.string().min(1).max(100),
@@ -43,6 +70,12 @@ export const AudienceCriteria = z.object({
     .optional(),
   verifiedEmailOnly: z.boolean().optional(),
   attributes: z.array(AttributeFilter).max(10).optional(),
+  /** Adults when left out. */
+  audience: SurveyAudience.optional(),
+  /** Teens of these ages, or parents of a teen of one of these ages. */
+  teenAges: z.array(z.number().int().min(13).max(17)).max(5).optional(),
+  devices: z.array(DeviceKind).max(4).optional(),
+  operatingSystems: z.array(DeviceOs).max(7).optional(),
 });
 export type AudienceCriteria = z.infer<typeof AudienceCriteria>;
 
@@ -132,6 +165,9 @@ export interface CountsResult {
   byPanel: CountsBreakdown[];
   byCategory: CountsBreakdown[];
   byCountry: CountsBreakdown[];
+  /** From a MADP that knows devices (2 Jan 2027). */
+  byDevice?: CountsBreakdown[];
+  bySystem?: CountsBreakdown[];
   minimumCellSize: number;
   computedAt: string;
   freshestSourceSyncAt: string | null;

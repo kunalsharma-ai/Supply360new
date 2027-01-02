@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import type { AudienceCriteria, PanelCode } from '@s360/contracts';
+import { DeviceKind, DeviceOs, type AudienceCriteria, type PanelCode, type SurveyAudience } from '@s360/contracts';
 import { AudienceError, type AudienceSource } from './source.js';
 import type {
   MdAttributes,
@@ -17,6 +17,8 @@ import type {
  * the same on every run, and many people belong to more than one panel, which is what the overlap rules are for.
  */
 const POPULATION = 6000;
+/** DEMO families after them: one teen of 13 to 17 and one parent each. */
+const FAMILIES = 900;
 const MIN_CELL = 5; // MADP's MIN_CELL_SIZE default.
 const MAX_RESERVATION_DAYS = 14;
 
@@ -86,6 +88,11 @@ interface Person {
   country: string;
   verified: boolean;
   attrs: Record<string, string>;
+  kind: SurveyAudience;
+  /** The teen's own age, or the age of a parent's teen. */
+  teenAge: number | null;
+  device: DeviceKind | null;
+  os: DeviceOs | null;
   memberships: Membership[];
 }
 
@@ -104,6 +111,23 @@ const weighted = (r: () => number, xs: [string, number][]) => {
   let x = r() * xs.reduce((a, [, w]) => a + w, 0);
   for (const [v, w] of xs) if ((x -= w) < 0) return v;
   return xs.at(-1)![0];
+};
+
+const DEVICES: [DeviceKind, DeviceOs][] = [
+  ['mobile', 'Android'],
+  ['mobile', 'Android'],
+  ['mobile', 'iOS'],
+  ['tablet', 'iOS'],
+  ['tablet', 'Android'],
+  ['laptop', 'Windows'],
+  ['laptop', 'macOS'],
+  ['desktop', 'Windows'],
+  ['desktop', 'Linux'],
+];
+/** One in ten has not been seen since panels tell devices. */
+const deviceOf = (n: number) => {
+  const d = n % 10 === 9 ? null : DEVICES[n % 9]!;
+  return { device: d?.[0] ?? null, os: d?.[1] ?? null };
 };
 
 let population: Person[] | null = null;
@@ -143,8 +167,38 @@ export function fixturePopulation(): Person[] {
         gate: g < 0.04 ? 'opted_out' : g < 0.06 ? 'bounced_or_complained' : g < 0.09 ? 'frequency_cap_week' : null,
       };
     });
-    return { n, country: weighted(r, COUNTRIES), verified: r() < 0.85, attrs, memberships };
+    return {
+      n,
+      country: weighted(r, COUNTRIES),
+      verified: r() < 0.85,
+      attrs,
+      kind: 'adults' as const,
+      teenAge: null,
+      ...deviceOf(n),
+      memberships,
+    };
   });
+  for (let f = 0; f < FAMILIES; f++) {
+    const panel = PANELS[f % 3]!;
+    const country = weighted(r, COUNTRIES);
+    const teenAge = 13 + Math.floor(r() * 5);
+    for (const kind of ['parents', 'teens'] as const) {
+      const n = population.length;
+      // A parent needs a yes of their own, and about four in ten have not given it.
+      const gate = kind === 'parents' && r() < 0.4 ? 'no_consent' : r() < 0.04 ? 'opted_out' : null;
+      population.push({
+        n,
+        country,
+        verified: r() < 0.85,
+        attrs: kind === 'teens' ? { 'demographics.gender': r() < 0.5 ? 'female' : 'male' } : {},
+        kind,
+        teenAge,
+        // Parents on T2O and MFR have no account there, so no device is known.
+        ...(kind === 'parents' && panel !== 'mho' ? { device: null, os: null } : deviceOf(n)),
+        memberships: [{ id: `fx-m-${n}-${panel}`, person: n, panel, categories: [], gate }],
+      });
+    }
+  }
   return population;
 }
 
@@ -223,7 +277,12 @@ export class FixtureMadp implements AudienceSource {
     for (const f of c.attributes ?? [])
       if (!known.has(f.key)) throw new AudienceError(`MADP HTTP 404: Unknown attribute ${f.key}`, false, 404);
     const out: { p: Person; m: Membership }[] = [];
+    const kind = c.audience ?? 'adults';
     for (const p of fixturePopulation()) {
+      if (p.kind !== kind) continue;
+      if (c.teenAges?.length && !c.teenAges.includes(p.teenAge ?? 0)) continue;
+      if (c.devices?.length && !(p.device && c.devices.includes(p.device))) continue;
+      if (c.operatingSystems?.length && !(p.os && c.operatingSystems.includes(p.os))) continue;
       if (c.countries?.length && !c.countries.includes(p.country)) continue;
       if (c.verifiedEmailOnly && !p.verified) continue;
       if (c.attributes?.some((f) => !f.values.includes(p.attrs[f.key] ?? ''))) continue;
@@ -265,6 +324,9 @@ export class FixtureMadp implements AudienceSource {
       byPanel: group((h) => [h.m.panel]).sort(byKey),
       byCategory: group((h) => h.m.categories).sort(byKey),
       byCountry: group((h) => [h.p.country]).sort((a, b) => (b.value ?? 0) - (a.value ?? 0) || byKey(a, b)),
+      byDevice: group((h) => [h.p.device ?? 'unknown']).sort(byKey),
+      bySystem: group((h) => [h.p.os ?? 'unknown']).sort(byKey),
+      ...(c.audience ? { audience: c.audience } : {}),
       minimumCellSize: MIN_CELL,
       computedAt: new Date().toISOString(),
       freshestSourceSyncAt: synced,
@@ -348,6 +410,7 @@ export class FixtureMadp implements AudienceSource {
       dataMode: 'demo',
       projectRef: q.projectRef,
       ...(q.onePerPerson ? { onePerPerson: true } : {}),
+      ...(q.audience ? { audience: q.audience } : {}),
       eligible: enough ? eligible.length : null,
       suppressed: !enough,
       minimumCellSize: MIN_CELL,
@@ -363,7 +426,7 @@ export class FixtureMadp implements AudienceSource {
   }
 
   async reserve(
-    q: { projectRef: string; refs: string[]; expiresAt: string; onePerPerson?: boolean },
+    q: { projectRef: string; refs: string[]; expiresAt: string; onePerPerson?: boolean; audience?: SurveyAudience },
     key: string,
   ): Promise<MdReservation> {
     const prior = this.store.idem.get(key);
@@ -377,7 +440,7 @@ export class FixtureMadp implements AudienceSource {
     let memberships = new Set<string>();
     for (const ref of q.refs) {
       const m = byRef.get(ref);
-      if (!m) refused.push({ ref, reason: 'unknown_ref' });
+      if (!m || this.kindOf(m) !== (q.audience ?? 'adults')) refused.push({ ref, reason: 'unknown_ref' });
       else if (elsewhere.has(m)) refused.push({ ref, reason: 'reserved_elsewhere' });
       else memberships.add(m);
     }
@@ -392,6 +455,7 @@ export class FixtureMadp implements AudienceSource {
       reservationId: id,
       projectRef: q.projectRef,
       ...(q.onePerPerson ? { onePerPerson: true } : {}),
+      ...(q.audience ? { audience: q.audience } : {}),
       expiresAt: new Date(expiresAt).toISOString(),
       held: memberships.size,
       refused,
@@ -405,6 +469,10 @@ export class FixtureMadp implements AudienceSource {
     if (!h) throw new AudienceError('MADP HTTP 404: No such reservation', false, 404);
     if (h.status !== 'active') throw new AudienceError(`MADP HTTP 409: This reservation is ${h.status}`, false, 409);
     h.status = 'released';
+  }
+
+  private kindOf(m: string): SurveyAudience {
+    return fixturePopulation()[Number(/^fx-m-(\d+)-/.exec(m)![1])]!.kind;
   }
 
   private gateOf(ref: string): string | null {
@@ -443,10 +511,11 @@ export class FixtureMadp implements AudienceSource {
     return structuredClone(out);
   }
 
-  async consent(refs: string[]): Promise<MdConsent> {
+  async consent(refs: string[], audience: SurveyAudience = 'adults'): Promise<MdConsent> {
     const known = refs.filter((r) => refIndex().has(r));
     return {
       purpose: 'survey_invitation',
+      ...(audience === 'adults' ? {} : { audience }),
       results: known.map((ref) => {
         const reason = this.gateOf(ref);
         const m = refIndex().get(ref)!;
@@ -454,7 +523,7 @@ export class FixtureMadp implements AudienceSource {
           ref,
           panel: m.split('-').at(-1)!,
           consent: this.store.withdrawn.has(ref) ? 'withdrawn' : 'granted',
-          eligible: !reason,
+          eligible: !reason && this.kindOf(m) === audience,
         };
       }),
       unknownRefs: refs.filter((r) => !refIndex().has(r)),

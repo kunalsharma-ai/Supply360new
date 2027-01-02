@@ -56,6 +56,9 @@ describe('marketplace matching', () => {
       categories: ['consumer'],
       attributes: [{ key: 'demographics.gender', values: ['male'] }],
     });
-    expect(criteriaOf({ key: 'teen', segment: 'teen' }, [], new Map())).toEqual({ panels: ['t2o', 'mfr'] });
+    expect(criteriaOf({ key: 'teen', segment: 'teen' }, [], new Map())).toEqual({
+      panels: ['t2o', 'mfr'],
+      audience: 'teens',
+    });
   });
 });

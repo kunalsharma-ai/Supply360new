@@ -1,5 +1,12 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { AudienceCategory, type AudienceCriteria, type ReachView, type ReserveRequest } from '@s360/contracts';
+import {
+  AudienceCategory,
+  TEEN_AGES,
+  type AudienceCriteria,
+  type ReachView,
+  type ReserveRequest,
+  type SurveyAudience,
+} from '@s360/contracts';
 import {
   audienceConnections,
   audienceSelections,
@@ -34,6 +41,9 @@ export const projectRef = (projectId: string) => `s360:${projectId}`;
 
 const DAY = 86_400_000;
 const HOLD_DAYS = 7;
+/** An admin has to approve a survey for teens first, so those holds last as long as MADP allows. */
+const TEEN_HOLD_DAYS = 14;
+export const audienceOf = (c: AudienceCriteria | null | undefined): SurveyAudience => c?.audience ?? 'adults';
 /** MADP's reasons for leaving someone out, in plain words. */
 const EXCLUDED_TEXT: Record<string, string> = {
   membership_not_active: 'not active on the panel',
@@ -47,6 +57,9 @@ const EXCLUDED_TEXT: Record<string, string> = {
   frequency_cap_month: 'got enough mails this month',
   reserved_elsewhere: 'picked for another survey',
   same_person: 'the same person on a second panel',
+  teen_permission_missing: 'no active permission from the parent',
+  teen_age: 'not between 13 and 17',
+  parent_not_listed: 'not a parent of a teen on the panel any more',
 };
 const tooOld = () =>
   problem.conflict(
@@ -98,6 +111,7 @@ export class AudienceService {
       return await fn();
     } catch (e) {
       if (e instanceof AudienceError) {
+        if (e.outdated) throw problem.conflict('madp_update_needed', e.message);
         if (e.status === 400 || e.status === 404) throw problem.badRequest('madp_rejected', e.message);
         throw problem.badGateway('madp_unavailable', e.message);
       }
@@ -113,6 +127,14 @@ export class AudienceService {
 
   /** Every attribute must be one MADP lists for Samp360 DIY, and none may be special-category. */
   async validate(c: AudienceConnection, criteria: AudienceCriteria) {
+    const family = audienceOf(criteria) !== 'adults';
+    if (family && criteria.categories?.length)
+      throw problem.badRequest(
+        'not_for_family',
+        'The type of person is only for adults. Clear it for parents or teens',
+      );
+    if (!family && criteria.teenAges?.length)
+      throw problem.badRequest('not_for_adults', "A teen's age is only for parents or teens");
     if (!criteria.attributes?.length) return;
     const all = await this.call(() => this.sourceFor(c).attributes());
     for (const f of criteria.attributes) {
@@ -251,6 +273,7 @@ export class AudienceService {
           refs: picked.map((x) => x.ref),
           expiresAt: expiresAt.toISOString(),
           ...(h.onePerPerson ? { onePerPerson: true } : {}),
+          ...(audienceOf(h.criteria) === 'adults' ? {} : { audience: audienceOf(h.criteria) }),
         },
         `s360-${selectionId}`,
       ),
@@ -421,7 +444,7 @@ export class AudienceService {
               picked,
               {
                 requested: want,
-                expiresInDays: HOLD_DAYS,
+                expiresInDays: audienceOf(h.criteria) === 'teens' ? TEEN_HOLD_DAYS : HOLD_DAYS,
                 origin: 'match',
                 criteria: { ...h.criteria, ...part },
                 dataMode: m.dataMode,
@@ -440,10 +463,14 @@ export class AudienceService {
     left = first.unseen;
     if (held < count && first.unseen > 0) {
       const { panels = [], categories, verifiedEmailOnly } = first.criteria;
-      const groups = categories?.length ? categories : AudienceCategory.options;
+      const family = audienceOf(first.criteria) !== 'adults';
+      // Parents and teens have no type of person: they are asked for by the teen's age instead.
+      const groups = family ? [] : categories?.length ? categories : AudienceCategory.options;
+      const ages = family ? (first.criteria.teenAges?.length ? first.criteria.teenAges : [...TEEN_AGES]) : [];
       const parts: AudienceCriteria[] = [
         ...(panels.length > 1 ? panels.map((p) => ({ panels: [p] })) : []),
         ...panels.flatMap((p) => (groups.length > 1 ? groups.map((c) => ({ panels: [p], categories: [c] })) : [])),
+        ...panels.flatMap((p) => (ages.length > 1 ? ages.map((a) => ({ panels: [p], teenAges: [a] })) : [])),
         ...(verifiedEmailOnly ? [] : panels.map((p) => ({ panels: [p], verifiedEmailOnly: true }))),
       ];
       for (const part of parts) {

@@ -1,0 +1,1 @@
+ALTER TABLE "invitations" ADD COLUMN "audience" text DEFAULT 'adults' NOT NULL;

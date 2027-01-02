@@ -38,6 +38,10 @@ export const MdCounts = z.looseObject({
   byPanel: z.array(cell),
   byCategory: z.array(cell),
   byCountry: z.array(cell),
+  byDevice: z.array(cell).optional(),
+  bySystem: z.array(cell).optional(),
+  /** Repeated by a MADP that applied it; an older one answers for adults and leaves it out. */
+  audience: z.string().optional(),
   minimumCellSize: z.number().int(),
   computedAt: iso,
   freshestSourceSyncAt: nullableIso,
@@ -60,6 +64,7 @@ export const MdMatch = z.looseObject({
   projectRef: z.string(),
   /** Repeated by a MADP that applied it; an older MADP ignores the request flag and leaves it out. */
   onePerPerson: z.boolean().optional(),
+  audience: z.string().optional(),
   eligible: z.number().int().nullable(),
   suppressed: z.boolean(),
   minimumCellSize: z.number().int(),
@@ -80,6 +85,7 @@ export const MdReservation = z.looseObject({
   reservationId: z.string().min(1),
   projectRef: z.string(),
   onePerPerson: z.boolean().optional(),
+  audience: z.string().optional(),
   expiresAt: iso,
   held: z.number().int(),
   refused: z.array(z.looseObject({ ref: z.string(), reason: z.string() })),
@@ -105,6 +111,7 @@ export type MdAuthorize = z.infer<typeof MdAuthorize>;
 
 export const MdConsent = z.looseObject({
   purpose: z.string(),
+  audience: z.string().optional(),
   results: z.array(z.looseObject({ ref: z.string(), panel: z.string(), consent: z.string(), eligible: z.boolean() })),
   unknownRefs: z.array(z.string()),
 });

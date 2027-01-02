@@ -19,11 +19,11 @@ import {
 } from '@s360/db';
 import { type SQL, and, asc, count, desc, eq, gte, inArray, isNotNull, isNull, lt, lte, or, sql } from 'drizzle-orm';
 import { actorOf, AuditService, type Actor } from '../audit/audit.service.js';
-import { AudienceService } from '../audience/audience.service.js';
+import { audienceOf, AudienceService } from '../audience/audience.service.js';
 import type { RequestContext } from '../common/context.js';
 import { problem } from '../common/problem.js';
 import { DB } from '../db/db.module.js';
-import { ExecutionService, REASON_TEXT } from '../execution/execution.service.js';
+import { consentKey, consentOf, ExecutionService, REASON_TEXT, waitReason } from '../execution/execution.service.js';
 
 const DAY = 86_400_000;
 /** At least this long between two invitations of one person to the same survey. */
@@ -171,7 +171,8 @@ export class RecontactService {
           projectId: invitations.projectId,
         })
         .from(invitations)
-        .where(and(source, isNotNull(invitations.clickedAt)))
+        // Parents and teens are asked again only as parents and teens, never for an adults' quota.
+        .where(and(source, isNotNull(invitations.clickedAt), eq(invitations.audience, audienceOf(h.criteria))))
         .orderBy(asc(invitations.ref))
         .limit(20_000);
       const invited = new Set(
@@ -213,7 +214,10 @@ export class RecontactService {
           requested: picked.length,
           expiresInDays: body.expiresInDays,
           origin: 'recontact',
-          criteria: { recontact: body.invitationIds ? { picked: body.invitationIds.length } : body.filter },
+          criteria: {
+            ...(h.criteria.audience ? { audience: h.criteria.audience } : {}),
+            recontact: body.invitationIds ? { picked: body.invitationIds.length } : body.filter,
+          },
           dataMode: 'recontact',
           eligible: null,
           returned: picked.length,
@@ -368,10 +372,7 @@ export class RecontactService {
       };
 
     // Consent and contact rules are checked at MADP right before sending.
-    const consent = await this.audience.call(() =>
-      this.audience.sourceFor(prep.conn).consent([...new Set(prep.todo.map((i) => i.ref))]),
-    );
-    const eligible = new Set(consent.results.filter((x) => x.eligible).map((x) => x.ref));
+    const eligible = await this.audience.call(() => consentOf(this.audience.sourceFor(prep.conn), prep.todo));
     const channel = this.exec.delivery(prep.conn);
     const [t] = await this.db.select({ slug: tenants.slug }).from(tenants).where(eq(tenants.id, tenantId));
     let reinvited = 0;
@@ -384,7 +385,7 @@ export class RecontactService {
         return;
       }
       for (const i of prep.todo) {
-        if (!eligible.has(i.ref)) {
+        if (!eligible.get(consentKey(i))) {
           refused++;
           continue;
         }
@@ -428,7 +429,7 @@ export class RecontactService {
           })
           .onConflictDoNothing();
         if (r.status === 'unavailable') {
-          stopped = 'delivery_unavailable';
+          stopped = waitReason(r);
           break;
         }
         const validTo = new Date(prep.now.getTime() + prep.policy.linkValidDays * DAY);
