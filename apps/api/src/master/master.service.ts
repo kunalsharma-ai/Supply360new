@@ -3,12 +3,14 @@ import {
   CONSOLE_ROLES,
   EMPTY_SUBSCRIPTION,
   FEATURES,
+  PRICE_STATE_LABELS,
   SUBSCRIPTION_LABELS,
   TICKET_CATEGORY_LABELS,
   TICKET_STATUS_LABELS,
   type ConsoleAdmin,
   type ConsoleAuditEvent,
   type ConsoleEnquiry,
+  type ConsolePriceRequest,
   type ConsoleSettings,
   type ConsoleSettingsKey,
   type ConsoleTicket,
@@ -26,6 +28,7 @@ import { problem, ProblemException } from '../common/problem.js';
 import { ConsoleAdminService } from '../console/console.admin.js';
 import { inDays, inOneTransaction, on, readSetting, today, type ConsoleContext } from '../console/console.common.js';
 import { ConsoleMail } from '../console/console.mail.js';
+import { ConsolePrices } from '../console/console.prices.js';
 import { ConsoleTrial } from '../console/console.trial.js';
 import { ConsoleTickets } from '../console/console.tickets.js';
 import { ConsoleWorkspaces } from '../console/console.workspaces.js';
@@ -65,7 +68,7 @@ type Section =
     }
   | { kind: 'messages'; title: string; messages: { who: string; at: string; text: string; note?: string }[] };
 
-const workspaceRow = ({ s, ...w }: WorkspaceSummary & { s: SubscriptionInput }) =>
+const workspaceRow = ({ s, ...w }: WorkspaceSummary & { s: SubscriptionInput }, subscribed: boolean) =>
   row(
     w.id,
     w.name,
@@ -91,7 +94,7 @@ const workspaceRow = ({ s, ...w }: WorkspaceSummary & { s: SubscriptionInput }) 
       note: s.note,
     },
     [
-      'organisation.subscription',
+      ...(subscribed ? ['organisation.subscription'] : []),
       'organisation.rename',
       ...(w.status === 'active'
         ? [...(w.lastSignInAt ? [] : ['organisation.invite']), 'organisation.suspend']
@@ -145,6 +148,10 @@ const planRow = (p: Plan) =>
       features: featureNames(p.features).join(', '),
       workspaces: p.workspaces,
       featureKeys: p.features.join(','),
+      public: p.public,
+      priceText: p.priceText,
+      points: p.points.join('\n'),
+      highlighted: p.highlighted,
     },
     ['plan.update', p.status === 'active' ? 'plan.archive' : 'plan.reopen'],
   );
@@ -177,6 +184,30 @@ const ticketRow = (t: ConsoleTicket) =>
     priorityKey: t.priority,
     assigneeId: t.assignedTo,
   });
+const priceRow = (r: ConsolePriceRequest) =>
+  row(
+    r.id,
+    `#${r.number} ${r.title}`,
+    {
+      number: r.number,
+      title: r.title,
+      workspace: r.workspace,
+      askedBy: r.askedBy,
+      status: PRICE_STATE_LABELS[r.status],
+      price: r.price,
+      currency: r.currency,
+      validUntil: r.validUntil,
+      neededBy: r.neededBy,
+      createdAt: r.createdAt,
+      updatedAt: r.updatedAt,
+      teamNote: r.teamNote,
+    },
+    [
+      ...(['asked', 'priced', 'declined'].includes(r.status) ? ['price.answer'] : []),
+      ...(['asked', 'priced'].includes(r.status) ? ['price.refuse'] : []),
+      ...(r.status === 'confirmed' ? ['price.launched'] : []),
+    ],
+  );
 const enquiryRow = (e: ConsoleEnquiry) =>
   row(
     e.id,
@@ -201,20 +232,28 @@ const auditRow = (e: ConsoleAuditEvent) =>
     reason: e.reason,
   });
 const SETTINGS: Record<ConsoleSettingsKey, string> = {
-  workspaces: 'Workspaces',
+  accounts: 'Registration',
+  subscriptions: 'Subscriptions',
   support: 'Support',
   security: 'Sign-in and security',
 };
 function settingsRows(s: ConsoleSettings, plans: Plan[]) {
-  const defaultPlan = plans.find((p) => p.id === s.workspaces.defaultPlanId)?.name ?? null;
+  const defaultPlan = plans.find((p) => p.id === s.subscriptions.defaultPlanId)?.name ?? null;
   const make = (key: ConsoleSettingsKey, summary: string, fields: Record<string, Field>) =>
     row(key, SETTINGS[key], { name: SETTINGS[key], summary, ...fields }, [`settings.${key}`]);
   const { adminDomains, ...security } = s.security;
   return [
     make(
-      'workspaces',
-      `Plan for a new workspace: ${defaultPlan ?? 'none'}. Ending soon: ${s.workspaces.endingSoonDays} days before.`,
-      { ...s.workspaces, defaultPlan },
+      'subscriptions',
+      s.subscriptions.on
+        ? `On. Plan for a new workspace: ${defaultPlan ?? 'none'}. Ending soon: ${s.subscriptions.endingSoonDays} days before.`
+        : 'Off: Samp360 DIY is free for everybody.',
+      { ...s.subscriptions, defaultPlan },
+    ),
+    make(
+      'accounts',
+      s.accounts.registerUrl ? `People register at ${s.accounts.registerUrl}` : 'No link on the sign-in page',
+      s.accounts,
     ),
     make(
       'support',
@@ -268,9 +307,14 @@ export class MasterService {
     private readonly admin: ConsoleAdminService,
     private readonly mail: ConsoleMail,
     private readonly trial: ConsoleTrial,
+    private readonly prices: ConsolePrices,
   ) {}
   private get db() {
     return on(this.maybe);
+  }
+
+  async subscribed() {
+    return (await readSetting(this.db, 'subscriptions')).on;
   }
 
   async health() {
@@ -288,11 +332,11 @@ export class MasterService {
 
   /** Samp360 DIY has no approval of new clients and no list of registrations, so those counts are left out. */
   async stats() {
-    const [list, t, { enquiriesNew }, { endingSoonDays }] = await Promise.all([
+    const [list, t, { enquiriesNew }, { on: subscribed, endingSoonDays }] = await Promise.all([
       this.work.list(),
       this.tickets.counts(),
       this.admin.newEnquiries(),
-      readSetting(this.db, 'workspaces'),
+      readSetting(this.db, 'subscriptions'),
     ]);
     const [from, until] = [today(), inDays(endingSoonDays)];
     const n = (f: (w: WorkspaceSummary) => unknown) => list.filter(f).length;
@@ -300,17 +344,21 @@ export class MasterService {
       clientsTotal: list.length,
       clientsActive: n((w) => w.status === 'active'),
       clientsSuspended: n((w) => w.status === 'suspended'),
-      clientsTrial: n((w) => w.subscription === 'trial'),
+      ...(subscribed
+        ? {
+            clientsTrial: n((w) => w.subscription === 'trial'),
+            subscriptionsActive: n((w) => w.subscription === 'active'),
+            subscriptionsExpiringSoon: n(
+              (w) =>
+                (w.subscription === 'trial' || w.subscription === 'active') &&
+                w.runsOutOn &&
+                w.runsOutOn >= from &&
+                w.runsOutOn <= until,
+            ),
+            subscriptionsExpired: n((w) => w.subscription === 'expired'),
+          }
+        : {}),
       usersTotal: list.reduce((sum, w) => sum + w.activeUsers, 0),
-      subscriptionsActive: n((w) => w.subscription === 'active'),
-      subscriptionsExpiringSoon: n(
-        (w) =>
-          (w.subscription === 'trial' || w.subscription === 'active') &&
-          w.runsOutOn &&
-          w.runsOutOn >= from &&
-          w.runsOutOn <= until,
-      ),
-      subscriptionsExpired: n((w) => w.subscription === 'expired'),
       ticketsOpen: t.open,
       ticketsResolved: t.resolved,
       enquiriesNew,
@@ -345,7 +393,8 @@ export class MasterService {
 
   private async workspaces(only?: string) {
     const [list, subs] = [await this.work.list(only), await this.work.subscriptions(only)];
-    return list.map((w) => workspaceRow({ ...w, s: subs.get(w.id) ?? EMPTY_SUBSCRIPTION }));
+    const subscribed = await this.subscribed();
+    return list.map((w) => workspaceRow({ ...w, s: subs.get(w.id) ?? EMPTY_SUBSCRIPTION }, subscribed));
   }
 
   async list(resource: ListKey, q: Query): Promise<Page> {
@@ -369,6 +418,10 @@ export class MasterService {
       case 'workspace-tickets': {
         const r = await this.tickets.list(part);
         return this.page(r.items.map(ticketRow), q, r.total);
+      }
+      case 'prices': {
+        const r = await this.prices.list(part);
+        return this.page(r.items.map(priceRow), q, r.total);
       }
       case 'enquiries': {
         const r = await this.admin.enquiries(part);
@@ -404,6 +457,10 @@ export class MasterService {
       case 'tickets': {
         const [t] = (await this.tickets.list(one)).items;
         return t ? of(ticketRow(t), { id: t.workspaceId, name: t.workspace }) : null;
+      }
+      case 'prices': {
+        const [r] = (await this.prices.list(one)).items;
+        return r ? of(priceRow(r), { id: r.workspaceId, name: r.workspace }) : null;
       }
       case 'enquiries':
         return of((await this.admin.enquiries(one)).items.map(enquiryRow)[0]);
@@ -452,44 +509,80 @@ export class MasterService {
       const messages = [{ who: e!.name, at: e!.createdAt, text: e!.message }];
       return { row: r, sections: [{ kind: 'messages', title: 'Message', messages }] };
     }
-    const w = await this.work.detail(id, false, false);
     const fact = (label: string, value: string | number | boolean | null, kind: Kind = 'text') => ({
       label,
       value,
       kind,
     });
+    if (list === 'prices') {
+      const p = (await this.prices.list({ id, limit: 1, offset: 0 })).items[0]!;
+      const messages = [
+        { who: p.askedBy, at: p.createdAt, text: p.details },
+        ...(p.teamNote ? [{ who: 'Samp360 DIY team', at: p.pricedAt ?? p.updatedAt, text: p.teamNote }] : []),
+        ...(p.clientNote
+          ? [{ who: p.decidedBy ?? p.askedBy, at: p.decidedAt ?? p.updatedAt, text: p.clientNote }]
+          : []),
+      ];
+      return {
+        row: r,
+        sections: [
+          {
+            kind: 'facts',
+            title: 'Project',
+            facts: [
+              fact('Countries', p.countries.join(', ')),
+              fact('Completes', p.completes, 'number'),
+              fact('Minutes to answer', p.minutes, 'number'),
+              fact('E-mail', p.email),
+              fact('Decided by', p.decidedBy),
+              fact('Decided', p.decidedAt, 'date'),
+            ],
+          },
+          { kind: 'messages', title: 'Messages', messages },
+        ],
+      };
+    }
+    const w = await this.work.detail(id, false, false);
+    const subscribed = await this.subscribed();
+    const plan: Section[] = subscribed
+      ? [
+          {
+            kind: 'facts',
+            title: 'Subscription',
+            facts: [
+              fact('Plan', w.planName ?? 'No plan: everything is on, without a limit'),
+              fact('Starts', w.settings.startsOn, 'date'),
+              fact('Trial ends', w.settings.trialEndsOn, 'date'),
+              fact('Ends', w.settings.endsOn, 'date'),
+              fact('Cancelled', w.settings.cancelled, 'boolean'),
+              fact('Own limit of active people', w.settings.userLimit, 'number'),
+              fact('Note', w.settings.note || null),
+            ],
+          },
+        ]
+      : [];
     return {
       row: r,
       sections: [
-        {
-          kind: 'facts',
-          title: 'Subscription',
-          facts: [
-            fact('Plan', w.planName ?? 'No plan: everything is on, without a limit'),
-            fact('Starts', w.settings.startsOn, 'date'),
-            fact('Trial ends', w.settings.trialEndsOn, 'date'),
-            fact('Ends', w.settings.endsOn, 'date'),
-            fact('Cancelled', w.settings.cancelled, 'boolean'),
-            fact('Own limit of active people', w.settings.userLimit, 'number'),
-            fact('Note', w.settings.note || null),
-          ],
-        },
+        ...plan,
         {
           kind: 'table',
           title: 'Features',
           columns: [
             { key: 'name', label: 'Feature', kind: 'text' },
             { key: 'on', label: 'Can use it', kind: 'boolean' },
-            { key: 'own', label: 'Set for this workspace', kind: 'text' },
+            ...(subscribed ? [{ key: 'own', label: 'Set for this workspace', kind: 'text' as const }] : []),
           ],
           rows: FEATURES.map((f) => ({
             name: f.name,
             on: !w.featuresOff.includes(f.key),
-            own: w.settings.featuresOn.includes(f.key)
-              ? 'Extra'
-              : w.settings.featuresOff.includes(f.key)
-                ? 'Taken away'
-                : null,
+            own: !subscribed
+              ? null
+              : w.settings.featuresOn.includes(f.key)
+                ? 'Extra'
+                : w.settings.featuresOff.includes(f.key)
+                  ? 'Taken away'
+                  : null,
           })),
         },
       ],
@@ -572,7 +665,11 @@ export class MasterService {
         throw problem.conflict('changed_meanwhile', 'Someone changed this since your preview.');
     }
     const done: Done =
-      (await def.run({ a, work: this.work, tickets: this.tickets, admin: this.admin }, id, c.params)) ?? {};
+      (await def.run(
+        { a, work: this.work, tickets: this.tickets, prices: this.prices, admin: this.admin },
+        id,
+        c.params,
+      )) ?? {};
     const at = done.made ?? (def.target ? { list: def.target, id } : null);
     const after = at && (await this.record(at.list, at.id));
     const given = (): Change[] =>

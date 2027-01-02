@@ -1,32 +1,25 @@
 'use client';
 import { ALL_FEATURES, type FeatureKey, type Plan, type PlanInput } from '@s360/contracts';
-import { Archive, Check, Pencil, Plus, RotateCcw, X } from 'lucide-react';
+import { Archive, ArrowLeft, ArrowRight, Check, Pencil, Plus, RotateCcw, X } from 'lucide-react';
+import Link from 'next/link';
 import { useState, type FormEvent } from 'react';
 import { featureName, FeatureChips } from '@/components/console/parts';
-import { useAct, useConsole, useMay } from '@/components/console/session';
+import { useAct, useConsole, useMay, useSubscriptions } from '@/components/console/session';
 import { Top } from '@/components/console/shell';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
+import { Card, CardBody } from '@/components/ui/card';
+import { Toggle } from '@/components/ui/choice';
 import { Dialog } from '@/components/ui/dialog';
 import { Field } from '@/components/ui/field';
 import { Input, Label, Textarea } from '@/components/ui/input';
 import { Empty, ErrorState, Skeleton } from '@/components/ui/states';
-
-const money = (n: number, currency: string) => {
-  try {
-    return new Intl.NumberFormat('en', {
-      style: 'currency',
-      currency,
-      minimumFractionDigits: Number.isInteger(n) ? 0 : 2,
-    }).format(n);
-  } catch {
-    return `${currency} ${n}`;
-  }
-};
+import { money } from '@/lib/money';
 
 function PlanDialog({ plan, onClose }: { plan: Plan | null; onClose: () => void }) {
   const [features, setFeatures] = useState<FeatureKey[]>(plan?.features ?? ALL_FEATURES);
+  const [onSite, setOnSite] = useState(plan?.public ?? true);
+  const [highlighted, setHighlighted] = useState(plan?.highlighted ?? false);
   const act = useAct(onClose);
   const submit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -41,6 +34,13 @@ function PlanDialog({ plan, onClose }: { plan: Plan | null; onClose: () => void 
       trialDays: n('trialDays') ?? 0,
       userLimit: n('userLimit'),
       features,
+      priceText: String(f.get('priceText')),
+      points: String(f.get('points'))
+        .split('\n')
+        .map((p) => p.trim())
+        .filter(Boolean),
+      public: onSite,
+      highlighted,
     };
     act.mutate({
       path: plan ? `/plans/${plan.id}` : '/plans',
@@ -95,7 +95,24 @@ function PlanDialog({ plan, onClose }: { plan: Plan | null; onClose: () => void 
           <Label id="plan-features">Features in the plan</Label>
           <FeatureChips value={features} onChange={setFeatures} />
         </div>
-        <p className="text-sm text-muted">Prices are for your records. Samp360 DIY takes no payments.</p>
+        <div className="space-y-4 border-t border-border pt-4">
+          <p className="font-bold">On the websites</p>
+          <Field label="Text in place of a price" hint="Such as: On request. Empty: the prices are shown">
+            <Input name="priceText" defaultValue={plan?.priceText} maxLength={80} />
+          </Field>
+          <Field label="What speaks for it" hint="One on each line">
+            <Textarea name="points" defaultValue={plan?.points.join('\n')} rows={3} />
+          </Field>
+          <div className="flex flex-wrap gap-x-8 gap-y-3">
+            <Toggle id="plan-public" checked={onSite} onChange={setOnSite}>
+              Show this plan
+            </Toggle>
+            <Toggle id="plan-highlighted" checked={highlighted} onChange={setHighlighted}>
+              Recommend it
+            </Toggle>
+          </div>
+        </div>
+        <p className="text-sm text-muted">Samp360 DIY takes no payments itself.</p>
         <div className="flex justify-end gap-2">
           <Button type="button" onClick={onClose}>
             Cancel
@@ -114,6 +131,14 @@ export default function Plans() {
   const may = useMay('plans.manage');
   const [edit, setEdit] = useState<Plan | 'new' | null>(null);
   const act = useAct();
+  const subscriptions = useSubscriptions();
+  const settings = useMay('settings.manage');
+  const all = q.data?.items ?? [];
+  const move = (i: number, by: number) => {
+    const ids = all.map((p) => p.id);
+    [ids[i], ids[i + by]] = [ids[i + by]!, ids[i]!];
+    act.mutate({ path: '/plans-order', method: 'PUT', body: { ids } });
+  };
   const add = may && (
     <Button variant="primary" onClick={() => setEdit('new')}>
       <Plus /> New plan
@@ -122,6 +147,29 @@ export default function Plans() {
   return (
     <>
       <Top actions={add} />
+      {!subscriptions && (
+        <Card className="mb-6" data-testid="subscriptions-off">
+          <CardBody>
+            <p className="font-bold">Subscriptions are off, so Samp360 DIY is free</p>
+            <p className="mt-1 max-w-3xl text-muted">
+              Plans made here are only prepared. They count for nobody, and no website shows them or a price, until
+              subscriptions are switched on
+              {settings ? (
+                <>
+                  {' '}
+                  in the{' '}
+                  <Link href="/console/settings" className="font-semibold text-accent hover:underline">
+                    settings
+                  </Link>
+                </>
+              ) : (
+                ' by a primary admin'
+              )}
+              .
+            </p>
+          </CardBody>
+        </Card>
+      )}
       {q.error ? (
         <ErrorState error={q.error} />
       ) : !q.data ? (
@@ -136,7 +184,7 @@ export default function Plans() {
         </Card>
       ) : (
         <ul className="grid gap-5 md:grid-cols-2 2xl:grid-cols-3" aria-label="Plans">
-          {q.data.items.map((p) => {
+          {q.data.items.map((p, i) => {
             const old = p.status === 'archived';
             return (
               <li key={p.id} data-testid="plan">
@@ -149,8 +197,8 @@ export default function Plans() {
                   </div>
                   {p.description && <p className="mt-1 text-muted">{p.description}</p>}
                   <p className="mt-4">
-                    {p.monthlyPrice === null ? (
-                      <span className="font-display text-3xl font-extrabold">On request</span>
+                    {p.priceText || p.monthlyPrice === null ? (
+                      <span className="font-display text-3xl font-extrabold">{p.priceText || 'On request'}</span>
                     ) : (
                       <>
                         <span className="font-display text-4xl font-extrabold">
@@ -183,6 +231,12 @@ export default function Plans() {
                       );
                     })}
                   </ul>
+                  {(p.highlighted || !p.public) && (
+                    <p className="mb-4 flex flex-wrap gap-1.5">
+                      {p.highlighted && <Badge tone="accent">Recommended</Badge>}
+                      {!p.public && <Badge>Not on the websites</Badge>}
+                    </p>
+                  )}
                   {may && (
                     <div className="mt-auto flex flex-wrap gap-2">
                       {!old && (
@@ -203,6 +257,26 @@ export default function Plans() {
                       >
                         {old ? <RotateCcw /> : <Archive />} {old ? 'Use again' : 'Archive'}
                       </Button>
+                      {all.length > 1 && (
+                        <span className="ml-auto flex gap-2">
+                          <Button
+                            size="sm"
+                            aria-label={`Move ${p.name} forward`}
+                            disabled={!i || act.isPending}
+                            onClick={() => move(i, -1)}
+                          >
+                            <ArrowLeft />
+                          </Button>
+                          <Button
+                            size="sm"
+                            aria-label={`Move ${p.name} back`}
+                            disabled={i === all.length - 1 || act.isPending}
+                            onClick={() => move(i, 1)}
+                          >
+                            <ArrowRight />
+                          </Button>
+                        </span>
+                      )}
                     </div>
                   )}
                 </Card>

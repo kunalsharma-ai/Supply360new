@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { AuthFrame, type Mood } from '@/components/auth/auth-frame';
 import { Field, Notice, Strength } from '@/components/auth/fields';
+import { FreeAccount, OidcButtons, useWays } from '@/components/auth/oidc';
 import { Button } from '@/components/ui/button';
 import { Label, Select } from '@/components/ui/input';
 import { Title } from '@/components/ui/title';
@@ -66,6 +67,7 @@ export default function SignupPage() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(false);
+  const registerUrl = useWays().data?.registerUrl;
   const form = useRef<HTMLFormElement>(null);
   // The server and the browser may name a country differently, so the browser alone makes the list.
   const [countries, setCountries] = useState<{ c: string; name: string }[]>([]);
@@ -161,6 +163,11 @@ export default function SignupPage() {
         <div>
           <Title>Ask for an account</Title>
           <p className="mt-1.5 text-base text-muted">Three short steps. An admin of your workspace then lets you in.</p>
+          {registerUrl && (
+            <p className="mt-1.5 text-base text-muted">
+              Your company is not here yet? <FreeAccount url={registerUrl} />
+            </p>
+          )}
         </div>
         <ol className="flex items-start" aria-label="Steps">
           {STEPS.map((s, i) => (
@@ -298,6 +305,7 @@ export default function SignupPage() {
             {step < 2 && <ArrowRight />}
           </Button>
         </div>
+        {step === 0 && <OidcButtons asking className="justify-center" />}
         <p className="border-t border-border pt-5 text-center text-sm text-muted">
           Have an account?{' '}
           <Link href="/login" className="font-semibold text-accent hover:underline">

@@ -1,5 +1,14 @@
 import { Body, Controller, Get, HttpCode, Inject, Param, Post, Query, UseGuards } from '@nestjs/common';
-import { MailSave, MailTest, TrialSave, TrialStart } from '@s360/contracts';
+import {
+  IdentityFind,
+  IdentityState,
+  MailSave,
+  MailTest,
+  OidcSave,
+  PlansSave,
+  TrialSave,
+  TrialStart,
+} from '@s360/contracts';
 import { z } from 'zod';
 import { SignedInbound } from '../common/decorators.js';
 import { problem } from '../common/problem.js';
@@ -8,10 +17,13 @@ import { ENV, type Env } from '../config.js';
 import { ConsoleAuth } from '../console/console.auth.js';
 import { Admin, type ConsoleContext } from '../console/console.common.js';
 import { ConsoleMail } from '../console/console.mail.js';
+import { ConsoleCatalogue, planFields } from '../console/console.catalogue.js';
+import { OidcIdentities } from '../oidc/oidc.identities.js';
 import { ConsoleTrial } from '../console/console.trial.js';
 import { offered } from './commands.js';
 import { CommandRequest, CONNECTION_SCOPE, LISTS, manifest } from './manifest.js';
 import { MasterGuard, NeedsScope, OF_THE_COMMAND } from './master.guard.js';
+import { OidcConnection } from '../oidc/oidc.settings.js';
 import { MasterService } from './master.service.js';
 
 const ListQuery = z.object({
@@ -21,6 +33,11 @@ const ListQuery = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(25),
 });
 
+/** The message for each entry of the settings that does not fit. */
+const wrongFields = (e: z.ZodError, otherwise: string) =>
+  Object.fromEntries(
+    e.issues.filter((i) => i.path[0] === 'settings').map((i) => [String(i.path[1] ?? otherwise), i.message]),
+  );
 const LaunchRequest = z.object({ admin: z.string().min(1).max(200) });
 
 /** The connection to the Master Samp Console (docs/console.md). Off unless MASTER_CONSOLE_KEYS is set. */
@@ -32,14 +49,24 @@ export class MasterController {
     private readonly master: MasterService,
     private readonly mail: ConsoleMail,
     private readonly auth: ConsoleAuth,
+    private readonly oidc: OidcConnection,
     private readonly trial: ConsoleTrial,
+    private readonly catalogue: ConsoleCatalogue,
+    private readonly identities: OidcIdentities,
     @Inject(ENV) private readonly env: Env,
   ) {}
 
   @Get('manifest')
   @NeedsScope(CONNECTION_SCOPE)
-  manifest() {
-    return manifest(this.env.NODE_ENV, process.env.S360_VERSION || '0.1.0', offered);
+  async manifest() {
+    const subscriptions = await this.master.subscribed();
+    return manifest({
+      environment: this.env.NODE_ENV,
+      version: process.env.S360_VERSION || '0.1.0',
+      commands: offered(subscriptions),
+      subscriptions,
+      origin: new URL(this.env.WEB_ORIGIN).origin,
+    });
   }
   @Get('health')
   @NeedsScope(CONNECTION_SCOPE)
@@ -63,9 +90,7 @@ export class MasterController {
   async emailSave(@Admin() a: ConsoleContext, @Body() body: unknown) {
     const b = MailSave.safeParse(body);
     if (b.success) return this.mail.save(a, b.data);
-    const fields = Object.fromEntries(
-      b.error.issues.filter((i) => i.path[0] === 'settings').map((i) => [String(i.path[1] ?? 'host'), i.message]),
-    );
+    const fields = wrongFields(b.error, 'host');
     return { outcome: 'refused', message: 'Some entries do not fit', fields, status: await this.mail.status() };
   }
   @Post('email/test')
@@ -99,6 +124,56 @@ export class MasterController {
   @NeedsScope('trial.start')
   trialStart(@Admin() a: ConsoleContext, @Body(new ZodPipe(TrialStart)) b: TrialStart) {
     return this.master.startTrial(a, b);
+  }
+
+  @Get('oidc')
+  @NeedsScope('oidc.read')
+  oidcStatus() {
+    return this.oidc.status();
+  }
+  @Post('oidc')
+  @HttpCode(200)
+  @NeedsScope('oidc.write')
+  async oidcSave(@Admin() a: ConsoleContext, @Body() body: unknown) {
+    const b = OidcSave.safeParse(body);
+    if (b.success) return this.oidc.save(a, b.data);
+    const fields = wrongFields(b.error, 'issuer');
+    return { outcome: 'refused', message: 'Some entries do not fit', fields, status: await this.oidc.status() };
+  }
+  @Post('oidc/test')
+  @HttpCode(200)
+  @NeedsScope('oidc.write')
+  oidcTest(@Admin() a: ConsoleContext) {
+    return this.oidc.test(a);
+  }
+
+  /** The same person in every Samp application. Neither answer says anything about the others. */
+  @Post('identity/find')
+  @HttpCode(200)
+  @NeedsScope('identity.read')
+  identityFind(@Body(new ZodPipe(IdentityFind)) b: IdentityFind) {
+    return this.identities.find(b);
+  }
+  @Post('identity/state')
+  @HttpCode(200)
+  @NeedsScope('identity.write')
+  identityState(@Admin() a: ConsoleContext, @Body(new ZodPipe(IdentityState)) b: IdentityState) {
+    return this.identities.state(a, b);
+  }
+
+  @Get('plan-catalogue')
+  @NeedsScope('plans.read')
+  plans() {
+    return this.catalogue.status();
+  }
+  @Post('plan-catalogue')
+  @HttpCode(200)
+  @NeedsScope('plans.write')
+  async plansSave(@Admin() a: ConsoleContext, @Body() body: unknown) {
+    const b = PlansSave.safeParse(body);
+    if (b.success) return this.catalogue.save(a, b.data);
+    const status = await this.catalogue.status();
+    return { outcome: 'refused', message: 'Some entries do not fit', fields: planFields(b.error), status };
   }
 
   /** One sign-in: an address that opens the Console as the admin a Master Owner linked. The code stands after the #. */

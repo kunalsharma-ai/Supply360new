@@ -344,6 +344,13 @@
       "when": 1798885912554,
       "tag": "0048_console_launch",
       "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1798888844500,
+      "tag": "0049_identity_and_prices",
+      "breakpoints": true
     }
   ]
 }

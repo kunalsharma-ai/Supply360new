@@ -10,9 +10,18 @@ import {
   type MailStatus,
   type MailTestResult,
 } from '@s360/contracts';
-import { consoleMails, consoleSettings, passwordResets, tenants, users, type Db, type Tx } from '@s360/db';
+import {
+  consoleMails,
+  consoleSettings,
+  passwordResets,
+  tenants,
+  userIdentities,
+  users,
+  type Db,
+  type Tx,
+} from '@s360/db';
 import { and, desc, eq, lte, sql } from 'drizzle-orm';
-import { accountMail, newToken } from '../accounts/accounts.service.js';
+import { accountMail, newToken } from '../accounts/links.js';
 import { AlertSendError, liveTransport, type AlertTransport } from '../alerts/transport.js';
 import { ENV, type Env } from '../config.js';
 import { sealerFor, type Sealer } from '../crypto/sealer.js';
@@ -250,6 +259,11 @@ export class ConsoleMail implements OnModuleInit, OnApplicationShutdown {
     }
   }
 
+  /** Whether the platform can send one-time links. */
+  async ready(): Promise<boolean> {
+    return !held((await settingsOf(on(this.maybe))).saved, 'account.link');
+  }
+
   /** A one-time link goes at once or not at all: the person who made it can hand it over. Says whether it went. */
   async sendLink(to: string, subject: string, text: string, link: Link): Promise<boolean> {
     const db = on(this.maybe);
@@ -347,11 +361,21 @@ export class ConsoleMail implements OnModuleInit, OnApplicationShutdown {
 
   private async sendInvitation(tx: Tx, m: typeof consoleMails.$inferSelect) {
     const [w] = await tx
-      .select({ slug: tenants.slug, name: tenants.name, userId: users.id })
+      .select({ slug: tenants.slug, name: tenants.name, userId: users.id, linked: userIdentities.id })
       .from(tenants)
       .innerJoin(users, and(eq(users.tenantId, tenants.id), eq(users.id, m.userId!)))
+      .leftJoin(userIdentities, eq(userIdentities.userId, users.id))
       .where(eq(tenants.id, m.workspaceId!));
     if (!w) throw new AlertSendError('The account does not exist any more');
+    // Registered with a Sampledge account: that opens the workspace, and there is no password to choose.
+    if (w.linked)
+      return this.send(
+        m.toAddress,
+        `Your workspace ${w.name} is ready`,
+        `Welcome to Samp360 DIY. Your workspace ${w.name} is ready. Open it with the button below and your Sampledge account. ` +
+          `The first time, you set up two-step sign-in. Later you can also start at ${this.baseUrl}/login.`,
+        { href: `${this.baseUrl}/api/v1/auth/oidc/start`, label: 'Open Samp360 DIY' },
+      );
     const { token, hash } = newToken(m.workspaceId!);
     await tx.insert(passwordResets).values({
       tenantId: m.workspaceId!,
@@ -363,7 +387,7 @@ export class ConsoleMail implements OnModuleInit, OnApplicationShutdown {
       m.toAddress,
       `Your workspace ${w.name} is ready`,
       `Welcome to Samp360 DIY. Your workspace ${w.name} is ready. Choose your password with the button below; it works once, for ${INVITATION_HOURS} hours. ` +
-        `After that, sign in at ${this.baseUrl}/login with the workspace "${w.slug}", this e-mail address and your password, and set up two-step sign-in.`,
+        `After that, sign in at ${this.baseUrl}/login with this e-mail address and your password, and set up two-step sign-in.`,
       { href: `${this.baseUrl}/reset#${token}`, label: 'Choose your password' },
     );
   }

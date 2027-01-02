@@ -125,6 +125,11 @@ export const WORDS: { word: string; means: string; more?: string }[] = [
   { word: 'Tracker', means: 'A study that is repeated with the same questions, to see what changes over time.' },
 ];
 
+/** The same question while the app is sold with plans (components/plans.tsx). */
+export const COST_WITH_PLANS =
+  'That depends on the plan: [see the plans](/#plans). What a single project costs, our team tells you in writing before you decide to launch it.';
+export const COST =
+  'Using Samp360 DIY is free. Describe a project, and our team answers with its price. You pay only when you decide to launch it.';
 export const FAQ: { group: string; items: Faq[] }[] = [
   {
     group: 'About Samp360 DIY',
@@ -164,7 +169,7 @@ export const FAQ: { group: string; items: Faq[] }[] = [
       },
       {
         q: 'What do I write under Workspace?',
-        a: 'The short name your company uses, in small letters. A colleague who already signs in knows it.',
+        a: 'Only some sign-in pages ask for it. It is the short name your company uses, in small letters. A colleague who already signs in knows it.',
       },
       {
         q: 'I forgot my password. What now?',
@@ -172,7 +177,7 @@ export const FAQ: { group: string; items: Faq[] }[] = [
       },
       {
         q: 'What does it cost?',
-        a: 'There is no price list on this website yet. Tell us about your projects, and we answer with what fits. [Ask for access](/contact).',
+        a: COST,
       },
     ],
   },

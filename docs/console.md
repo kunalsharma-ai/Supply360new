@@ -3,8 +3,8 @@
 `/console` is for the team that runs Samp360 DIY. It stands above the workspaces, with accounts of its own: a workspace
 account does not work there, and a Console account does not work in a workspace.
 
-**It is off until you switch it on.** Then its addresses answer as if they did not exist. Switching it on changes nothing
-for existing workspaces: one without a plan has every feature and no limit.
+**It is off until you switch it on.** Then its addresses answer as if they did not exist. Switching it on changes
+nothing for existing workspaces.
 
 ## Switch it on
 
@@ -25,32 +25,77 @@ for existing workspaces: one without a plan has every feature and no limit.
 4. Open `/console` at the address of the app, and set up the authenticator app it asks for.
 5. Under **Mail**, enter the mail server and send a test. Until then no mail goes out, and links are handed over by hand.
 
-To switch it off again, empty `S360_CONSOLE_DB_PASSWORD` and restart the API. Plans and limits that were set stay in force.
+To switch it off again, empty `S360_CONSOLE_DB_PASSWORD` and restart the API. What was set up is kept.
+
+## Free, with a price for each project
+
+Samp360 DIY is a free platform: no subscription, trial, end date or limit. Anybody can have an account.
+
+1. A client describes a project under **Projects**, **Prices**, and asks what it costs.
+2. The team sees it under **Prices** here, or in the Master Console, and sends a price. The app never works one out.
+3. An admin of the workspace confirms the launch or declines. Confirming names the price on the screen, so nobody confirms
+   one that has just changed. A price with a last day cannot be confirmed after it.
+4. The team launches the project and marks it as launched.
+
+Everybody concerned gets a notification, and a mail once the mail server is set up. Mails to the team go to the support
+address in the settings. Samp360 DIY takes no payments.
+
+## Subscriptions, switched off
+
+Should Samp360 DIY be sold with plans one day, everything is there: plans, free trials, limits of people and features for
+each workspace. **Settings**, **Subscriptions**, or "Switch subscriptions on" under Plans and prices in the Master Console,
+turns it on. They are one and the same switch.
+
+- **Off**, as it starts: plans can be prepared, but they count for nobody, and no page of a workspace and no website
+  shows a plan or a price.
+- **On**: the plans count for the workspaces that have one. The website of Samp360 DIY and the Sampledge website show the
+  public ones with the prices set here, within a few minutes. A workspace without a plan still has everything.
+- **The end of a subscription or trial stops nothing.** It is shown, and you decide whether to suspend.
+- Switching it off again deletes nothing.
+
+## One Sampledge account
+
+With the connection under **Client sign-in**, one Sampledge account opens every Samp application. Signing in at the address
+of Samp360 DIY and coming from the Sampledge website both work, and existing accounts and passwords stay as they are.
+
+- **At sign-in** the e-mail address and password are enough. Whoever has several workspaces with them chooses one.
+- **Somebody new** registers once on the Sampledge website and gets a workspace here. Their Sampledge account opens it, so no
+  password has to be chosen. Put the address of that form under **Settings**, **New accounts**, and the sign-in page links
+  to it.
+- **Somebody with an account here** links it once: with its password, with a link from a mail, or under **Your account**.
+  The same address alone is never enough, unless the address was confirmed before. The link can be undone there.
+- Two-step sign-in follows in every case.
+- Signing out also signs out at the identity server, and the other way round. Somebody suspended in the Master Console is
+  signed out here at once.
+- Console accounts are never linked, listed or opened this way.
+
+On the identity server, register the redirect address that the page shows, the address of the app with `/login` as address
+after signing out, and `https://<address of the app>/api/v1/auth/oidc/backchannel-logout` for its own sign-out calls.
 
 ## What is in it
 
-| Page           | What it does                                                                                            |
-| -------------- | ------------------------------------------------------------------------------------------------------- |
-| Overview       | Counts from the database, what waits for you, the last changes                                          |
-| Workspaces     | Every client organisation: create, rename, suspend, reinstate, plan, limit, exceptions, people, history |
-| People         | Everybody in every workspace: disable, enable, make a password link                                     |
-| Plans          | Name, price, trial, limit of people, features                                                           |
-| Features       | One switch for each feature, for everybody at once                                                      |
-| Tickets        | Questions of workspace admins (they write under Help, Samp360 DIY team), with notes only the team sees  |
-| Enquiries      | Messages from the public website                                                                        |
-| Console admins | Who may come in, and with which role                                                                    |
-| Mail           | The mail server of Samp360 DIY itself, and which mails go out by themselves                             |
-| Settings       | Default plan, warnings, support address and hours, sign-in rules, what a free trial includes            |
-| Log            | Every change, with who made it and why. Changes to a workspace also stand in the log of that workspace  |
+| Page           | What it does                                                                                           |
+| -------------- | ------------------------------------------------------------------------------------------------------ |
+| Overview       | Counts from the database, what waits for you, the last changes                                         |
+| Workspaces     | Every client organisation: create, rename, suspend, reinstate, people, history                         |
+| People         | Everybody in every workspace: disable, enable, make a password link                                    |
+| Prices         | Projects that clients want a price for: send one, offer none, mark as launched                         |
+| Plans          | Prepared for later: name, price, trial, limit, features, what the websites say, order                  |
+| Features       | One switch for each feature, for everybody at once                                                     |
+| Tickets        | Questions of workspace admins (they write under Help, Samp360 DIY team), with notes only the team sees |
+| Enquiries      | Messages from the public website                                                                       |
+| Console admins | Who may come in, and with which role                                                                   |
+| Mail           | The mail server of Samp360 DIY itself, and which mails go out by themselves                            |
+| Client sign-in | The connection to the server with the Sampledge accounts                                               |
+| Settings       | Registration form, subscriptions, support address and hours, sign-in rules, what a free trial includes |
+| Log            | Every change, with who made it and why. Changes to a workspace also stand in the log of that workspace |
 
 Roles: primary admin, admin, support and viewer. Each page says what a role may not do by leaving the button out, and the
 API checks it again. There is always at least one primary admin.
 
 ## Good to know
 
-- **Prices are records.** Samp360 DIY takes no payments.
-- **The end of a subscription stops nothing.** It is shown, and you decide whether to suspend.
-- **The limit of people** counts when somebody is added, approved or enabled. Nobody is removed when a limit gets lower.
+- **The limit of people**, with subscriptions on, counts when somebody is added, approved or enabled. Nobody is removed when a limit gets lower.
 - **A feature that is off** disappears from the app and its API refuses. What is saved stays. Work that runs by itself in
   the background, such as sample requests already under way, goes on.
 - **Suspending** signs everybody out and stops sending. Nothing is deleted.
@@ -76,14 +121,14 @@ Every request is signed and counts once. What the Master Console does stands in 
 Password links go to the person by mail and never appear in the Master Console, so those need a working mail server.
 To cut the connection, empty `MASTER_CONSOLE_KEYS` and restart the API.
 
-## Free trials from the website
+## New accounts from the website
 
-A visitor of the Sampledge website who confirmed their address gets a workspace, without anybody here doing something. What
-it includes stands under **Settings**, **Free trial**, and is the same record in the Master Console: plan, days, people and
-features. Trials start once they are switched on in the Master Console, and only while the mail server and the invitation
-are on, because the invitation is the way in. An address that has an account already gets no second workspace. A change
-counts for later trials; a running one is changed on the page of its workspace. **The end of a trial stops nothing**, like
-the end of any subscription: suspend the workspace if it should stop.
+A visitor of the Sampledge website who confirmed their address gets a workspace, without anybody here doing something. It is
+free and has no end. This starts once it is switched on in the Master Console, and only while the mail server and the
+invitation are on, because the invitation is the way in. An address that has an account already gets no second workspace.
+
+With subscriptions on, the same visitor gets a free trial instead. What it includes stands under **Settings**, **Free trial**,
+and is the same record in the Master Console: plan, days, people and features. A change counts for later trials.
 
 ## For developers
 

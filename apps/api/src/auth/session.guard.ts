@@ -47,7 +47,7 @@ export class SessionGuard implements CanActivate {
     if (feature && rest.featuresOff.includes(feature))
       throw problem.forbidden(
         'feature_off',
-        `${FEATURES.find((f) => f.key === feature)!.name} is not part of your plan. Ask the Samp360 DIY team.`,
+        `${FEATURES.find((f) => f.key === feature)!.name} is switched off for your workspace. Ask the Samp360 DIY team.`,
       );
     return true;
   }

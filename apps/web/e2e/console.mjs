@@ -1,6 +1,6 @@
 // Browser check of the Console Admin on a running stack (API with the Console switched on, web) with the DEMO tenant.
 // Usage: E2E_PASSWORD=… CONSOLE_EMAIL=… CONSOLE_PASSWORD=… [E2E_BASE_URL=…] [SCREENSHOTS=dir] node e2e/console.mjs
-// It makes one workspace, one plan and one admin of its own, so run it on a throwaway database only.
+// Starts and ends with subscriptions off. It makes two workspaces, one plan and one admin of its own, so run it on a throwaway database only.
 import { createRequire } from 'node:module';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { chromium } from 'playwright';
@@ -89,7 +89,91 @@ await page.click('button[type=submit]');
 await page.getByTestId('console-numbers').waitFor();
 check('password and code open the overview', true);
 
-// A plan
+// Free, as it starts: a workspace without a plan, and a price for one project
+const firstAdmin = async (link, email) => {
+  const p = await open();
+  await p.goto(link.replace(/^https?:\/\/[^/]+/, BASE));
+  await p.fill('#password', E2E_PASSWORD);
+  await p.locator('input[type=password]').nth(1).fill(E2E_PASSWORD);
+  await p.click('button[type=submit]');
+  await p.getByText('Your new password is set').waitFor();
+  await p.goto(`${BASE}/login`);
+  await p.fill('#email', email);
+  await p.fill('#password', E2E_PASSWORD);
+  check('the e-mail address is enough to sign in', (await p.locator('#tenant').count()) === 0);
+  await p.click('button[type=submit]');
+  await p.fill('#code', code((await p.locator('code.font-mono').first().textContent()).trim()));
+  await p.click('button[type=submit]');
+  await p.waitForURL((u) => !u.pathname.startsWith('/login'));
+  return p;
+};
+const skipTour = (p) =>
+  p
+    .getByRole('button', { name: 'Go to my work' })
+    .click({ timeout: 4000 })
+    .catch(() => {});
+await page.goto(`${BASE}/console/workspaces`);
+await button('New workspace').click();
+check('while the app is free, nobody is asked for a plan', (await page.locator('form [name=planId]').count()) === 0);
+await dialog().getByLabel('Company').fill(`Free ${RUN}`);
+await page.fill('form [name=adminName]', 'Farid Free');
+await page.fill('form [name=adminEmail]', `farid-${RUN}@example.com`);
+await button('Create').click();
+const freeLink = await dialog().getByLabel('One-time link').inputValue();
+await button('Done').click();
+await page.waitForURL(/\/console\/workspaces\/[0-9a-f-]{36}/);
+await settle(page);
+check(
+  'and no page of a workspace speaks of a plan or a limit',
+  !/\bplan\b|limit|trial|subscription/i.test(await page.locator('main').innerText()),
+);
+const client = await firstAdmin(freeLink, `farid-${RUN}@example.com`);
+await client.goto(`${BASE}/prices`);
+await skipTour(client);
+await button('Ask for a price', client).first().click();
+await client.fill('form [name=title]', `Coffee study ${RUN}`);
+await client.fill('form [name=details]', 'People who drink coffee every day, 18 to 45.');
+await button('Send to the team', client).click();
+await client.getByText('Choose at least one country').waitFor();
+await button('Add a country', client).click();
+await client.getByRole('dialog', { name: 'Add a country' }).getByText('India', { exact: true }).first().click();
+await client.keyboard.press('Escape');
+await client.fill('form [name=completes]', '500');
+await client.fill('form [name=minutes]', '12');
+await shot('10-ask-for-a-price', client);
+await button('Send to the team', client).click();
+const mine = client.getByTestId('price').filter({ hasText: RUN });
+await mine.getByText('With the team').waitFor();
+check('a client asks for a price', true);
+await page.goto(`${BASE}/console/prices?show=asked`);
+const request = page.getByTestId('price-request').filter({ hasText: RUN });
+await request.getByRole('button', { name: 'Send a price' }).click();
+await page.fill('form [name=price]', '125000');
+await page.fill('form [name=note]', 'Includes the panel and quality checks. Tax is extra.');
+await shot('11-send-a-price');
+await button('Send the price').click();
+await toast('Price sent to Farid Free');
+await client.reload();
+await mine.getByText('₹1,25,000').waitFor();
+await settle(client);
+await shot('12-the-price', client);
+await audit('prices in the app', client);
+await mine.getByRole('button', { name: 'Confirm the launch' }).click();
+await dialog(client).getByText('₹1,25,000').waitFor();
+await dialog(client).getByRole('button', { name: 'Confirm the launch' }).click();
+await mine.getByText('Launch confirmed').waitFor();
+await page.goto(`${BASE}/console/prices?show=confirmed`);
+await request.getByRole('button', { name: 'The project is launched' }).click();
+await toast('Marked as launched');
+await client.reload();
+await mine.getByText('Launched', { exact: true }).waitFor();
+check('the team sends the price, the client confirms, the team launches', true);
+await client.goto(`${BASE}/account`);
+await client.getByText(`farid-${RUN}@example.com`).first().waitFor();
+await settle(client);
+await audit('your account', client);
+
+// Plans, prepared while subscriptions are off
 await page.goto(`${BASE}/console/plans`);
 await button('New plan').first().click();
 await page.fill('form [name=name]', `Starter ${RUN}`);
@@ -114,6 +198,18 @@ await button('Save').click();
 await plan.getByText('with a trial').waitFor();
 check('a plan is archived, used again and changed', true);
 
+const onSite = () => fetch(`${BASE}/api/v1/site/plans`).then((r) => r.json());
+check('prepared plans are on no website yet', (await onSite()).plans.length === 0);
+await page.getByTestId('subscriptions-off').waitFor();
+await settle(page);
+await shot('03b-plans-prepared');
+await page.goto(`${BASE}/console/settings`);
+await page.locator('label[for=subscriptions-on]').click();
+await page.locator('form').nth(1).locator('button[type=submit]').click();
+await toast('Saved');
+await page.getByText('Free trial', { exact: true }).waitFor();
+check('subscriptions are switched on, and the free trial appears', true);
+
 // A workspace, with a one-time link for its first admin
 await page.goto(`${BASE}/console/workspaces`);
 await button('New workspace').click();
@@ -135,29 +231,10 @@ await page.waitForURL(/\/console\/workspaces\/[0-9a-f-]{36}/);
 const workspace = page.url();
 
 // Its admin comes in and sees the plan
-const member = await open();
-await member.goto(link.replace(/^https?:\/\/[^/]+/, BASE));
-await member.fill('#password', E2E_PASSWORD);
-await member.locator('input[type=password]').nth(1).fill(E2E_PASSWORD);
-await member.click('button[type=submit]');
-await member
-  .getByText(/password is set|saved|Sign in/i)
-  .first()
-  .waitFor();
-await member.goto(`${BASE}/login`);
-await member.fill('#tenant', `acme-${RUN}`);
-await member.fill('#email', `asha-${RUN}@example.com`);
-await member.fill('#password', E2E_PASSWORD);
-await member.click('button[type=submit]');
-await member.fill('#code', code((await member.locator('code.font-mono').first().textContent()).trim()));
-await member.click('button[type=submit]');
-await member.waitForURL((u) => !u.pathname.startsWith('/login'));
+const member = await firstAdmin(link, `asha-${RUN}@example.com`);
 check('the first admin of the new workspace signs in with it', true);
 await member.goto(`${BASE}/help?view=team`);
-await member
-  .getByRole('button', { name: 'Go to my work' })
-  .click({ timeout: 4000 })
-  .catch(() => {});
+await skipTour(member);
 await button('Write to the team', member).first().click();
 await member.fill('form [name=subject]', 'We need a third person');
 await member.fill('form [name=message]', 'Can you raise our limit, please?');
@@ -335,7 +412,7 @@ check('the mail server is saved, and a test says how it went', true);
 await page.goto(`${BASE}/console/settings`);
 await page.getByLabel('Support address').fill('support@example.com');
 await page.getByLabel('When you answer').fill(`Monday to Friday, 9 to 18 IST (${RUN})`);
-await page.locator('form').nth(1).locator('button[type=submit]').click();
+await page.locator('form').nth(2).locator('button[type=submit]').click();
 await toast(/Saved/);
 await page.reload();
 await page.waitForFunction(() =>
@@ -343,7 +420,7 @@ await page.waitForFunction(() =>
 );
 check('settings are kept', true);
 await page.getByLabel('Days', { exact: true }).fill('21');
-await page.locator('form').nth(3).locator('button[type=submit]').click();
+await page.locator('form').nth(4).locator('button[type=submit]').click();
 await toast(/Saved/);
 await page.reload();
 await page.waitForFunction(() => [...document.querySelectorAll('input')].some((i) => i.value === '21'));
@@ -352,7 +429,7 @@ check('the free trial is kept', true);
 // Every page, on a computer and on a phone
 const phone = await open({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
 await phone.context().addCookies(await page.context().cookies());
-const PAGES = 'workspaces people plans features tickets enquiries admins mail settings log'.split(' ');
+const PAGES = 'workspaces people prices plans features tickets enquiries admins mail settings log'.split(' ');
 for (const name of ['', ...PAGES]) {
   for (const [p, kind] of [
     [page, 'computer'],
@@ -364,6 +441,16 @@ for (const name of ['', ...PAGES]) {
     await audit(`${name || 'overview'}, ${kind}`, p);
   }
 }
+// Back to free
+await page.goto(`${BASE}/console/settings`);
+await page.locator('label[for=subscriptions-on]').click();
+await page.locator('form').nth(1).locator('button[type=submit]').click();
+await toast('Saved');
+await page.getByText('Free trial', { exact: true }).waitFor({ state: 'detached' });
+await page.goto(`${BASE}/console/workspaces`);
+await page.getByTestId('workspace-row').first().waitFor();
+check('switched off again, plans are out of sight', (await page.getByText(`Starter ${RUN}`).count()) === 0);
+
 await phone.getByRole('button', { name: 'Open the menu' }).click();
 await phone.getByRole('dialog').getByRole('link', { name: 'Plans' }).click();
 await phone.waitForURL(/\/console\/plans/);

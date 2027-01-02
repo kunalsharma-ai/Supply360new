@@ -30,6 +30,9 @@ import {
   Feature,
   MailSave,
   MailTest,
+  OidcSave,
+  PriceAnswer,
+  PriceRefusal,
   PlanInput,
   PlanStatus,
   SubscriptionInput,
@@ -44,12 +47,14 @@ import type { Request, Response } from 'express';
 import { z } from 'zod';
 import { Public } from '../common/decorators.js';
 import { problem } from '../common/problem.js';
+import { OidcConnection } from '../oidc/oidc.settings.js';
 import { ZodPipe } from '../common/zod.pipe.js';
 import { ENV, limits, type Env } from '../config.js';
 import { ConsoleAdminService } from './console.admin.js';
 import { clientOf, CONSOLE_COOKIE, CONSOLE_COOKIE_PATH, ConsoleAuth, ConsoleGuard, ConsoleOn } from './console.auth.js';
 import { Admin, CONSOLE_CODE_OWED, ConsoleCan, type ConsoleContext } from './console.common.js';
 import { ConsoleMail } from './console.mail.js';
+import { ConsolePrices } from './console.prices.js';
 import { ConsoleTrial } from './console.trial.js';
 import { ConsoleTickets } from './console.tickets.js';
 import { ConsoleWorkspaces } from './console.workspaces.js';
@@ -67,6 +72,10 @@ const LogQuery = z.object({
   cursor: z.string().max(100).optional(),
   limit: z.coerce.number().int().min(1).max(200).default(50),
 });
+const PriceQuery = PageQuery.omit({ status: true }).extend({
+  show: z.enum(['asked', 'priced', 'confirmed', 'done']).optional(),
+});
+const PlanOrder = z.object({ ids: z.array(z.uuid()).max(200) });
 const ResetCode = z.object({ resetCode: z.boolean().default(false) });
 /** Any text is taken, so that every bad code gets the same answer. */
 const LaunchCode = z.object({ code: z.string().max(200) });
@@ -80,6 +89,7 @@ const signIn = () => Throttle({ default: { limit: () => limits.login, ttl: 60_00
 export class ConsoleAuthController {
   constructor(
     private readonly auth: ConsoleAuth,
+    private readonly admin: ConsoleAdminService,
     @Inject(ENV) private readonly env: Env,
   ) {}
   private cookie(res: Response, i: { token: string; maxAgeSeconds: number }) {
@@ -147,8 +157,8 @@ export class ConsoleAuthController {
   }
   @Get('me')
   @UseGuards(ConsoleGuard)
-  me(@Admin() a: ConsoleContext): ConsoleMe {
-    return { id: a.id, email: a.email, name: a.name, role: a.role, permissions: a.permissions };
+  me(@Admin() a: ConsoleContext): Promise<ConsoleMe> {
+    return this.admin.me(a);
   }
 }
 
@@ -161,7 +171,9 @@ export class ConsoleController {
     private readonly tickets: ConsoleTickets,
     private readonly admin: ConsoleAdminService,
     private readonly mail: ConsoleMail,
+    private readonly oidc: OidcConnection,
     private readonly trial: ConsoleTrial,
+    private readonly prices: ConsolePrices,
   ) {}
 
   @Get('overview')
@@ -174,7 +186,10 @@ export class ConsoleController {
   @Get('workspaces')
   @ConsoleCan('workspaces.read')
   async list() {
-    return { items: await this.work.list(), endingSoonDays: (await this.admin.settings()).workspaces.endingSoonDays };
+    return {
+      items: await this.work.list(),
+      endingSoonDays: (await this.admin.settings()).subscriptions.endingSoonDays,
+    };
   }
   @Get('workspaces/:id')
   @ConsoleCan('workspaces.read')
@@ -281,6 +296,12 @@ export class ConsoleController {
   ) {
     return this.work.setPlanStatus(a, id, b.status);
   }
+  @Put('plans-order')
+  @HttpCode(204)
+  @ConsoleCan('plans.manage')
+  planOrder(@Admin() a: ConsoleContext, @Body(new ZodPipe(PlanOrder)) b: { ids: string[] }) {
+    return this.work.orderPlans(a, b.ids);
+  }
   @Get('features')
   @ConsoleCan('plans.read')
   async features() {
@@ -295,6 +316,39 @@ export class ConsoleController {
     @Body(new ZodPipe(OnOff)) b: { on: boolean },
   ) {
     return this.work.setFeature(a, key, b.on);
+  }
+
+  // prices for single projects
+  @Get('prices')
+  @ConsoleCan('prices.read')
+  priceList(@Query(new ZodPipe(PriceQuery)) q: z.infer<typeof PriceQuery>) {
+    return this.prices.list(q);
+  }
+  @Post('prices/:id/answer')
+  @HttpCode(204)
+  @ConsoleCan('prices.manage')
+  priceAnswer(
+    @Admin() a: ConsoleContext,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodPipe(PriceAnswer)) b: PriceAnswer,
+  ) {
+    return this.prices.answer(a, id, b);
+  }
+  @Post('prices/:id/refusal')
+  @HttpCode(204)
+  @ConsoleCan('prices.manage')
+  priceRefuse(
+    @Admin() a: ConsoleContext,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodPipe(PriceRefusal)) b: { note: string },
+  ) {
+    return this.prices.refuse(a, id, b.note);
+  }
+  @Post('prices/:id/launched')
+  @HttpCode(204)
+  @ConsoleCan('prices.manage')
+  priceLaunched(@Admin() a: ConsoleContext, @Param('id', ParseUUIDPipe) id: string) {
+    return this.prices.launched(a, id);
   }
 
   // tickets
@@ -411,6 +465,24 @@ export class ConsoleController {
   @ConsoleCan('settings.manage')
   mailTest(@Admin() a: ConsoleContext, @Body(new ZodPipe(MailTest)) b: { to: string }) {
     return this.mail.test(a, b.to);
+  }
+
+  @Get('oidc')
+  @ConsoleCan('settings.manage')
+  oidcStatus() {
+    return this.oidc.status();
+  }
+  @Put('oidc')
+  @ConsoleCan('settings.manage')
+  oidcSave(@Admin() a: ConsoleContext, @Body(new ZodPipe(OidcSave)) b: OidcSave) {
+    return this.oidc.save(a, b);
+  }
+  @Post('oidc/test')
+  @HttpCode(200)
+  @Throttle({ default: { limit: 6, ttl: 60_000 } })
+  @ConsoleCan('settings.manage')
+  oidcTest(@Admin() a: ConsoleContext) {
+    return this.oidc.test(a);
   }
 
   @Get('trial')

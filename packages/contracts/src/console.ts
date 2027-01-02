@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { LoginRequest, PasswordPolicy } from './auth.js';
+import { Person } from './oidc.js';
 import { Feature, FEATURES, type FeatureKey } from './features.js';
 
 /**
@@ -51,6 +52,13 @@ export const PlanInput = z.object({
   /** Null: no limit. */
   userLimit,
   features: featureList,
+  /** In place of a price, such as "On request". */
+  priceText: z.string().trim().max(80),
+  /** What speaks for the plan, in plain words, for the websites. */
+  points: z.array(z.string().trim().min(1).max(160)).max(30),
+  /** Shown on the websites while subscriptions are on. */
+  public: z.boolean(),
+  highlighted: z.boolean(),
 });
 export type PlanInput = z.infer<typeof PlanInput>;
 export const PlanStatus = z.object({ status: z.enum(['active', 'archived']) });
@@ -169,6 +177,8 @@ export const CONSOLE_PERMISSIONS = [
   'plans.read',
   'plans.manage',
   'features.manage',
+  'prices.read',
+  'prices.manage',
   'tickets.read',
   'tickets.manage',
   'enquiries.read',
@@ -190,7 +200,7 @@ export const CONSOLE_ROLES: Record<ConsoleRole, { name: string; about: string; p
   },
   admin: {
     name: 'Admin',
-    about: 'Workspaces, plans, features, people, tickets and enquiries.',
+    about: 'Workspaces, people, prices, plans, features, tickets and enquiries.',
     permissions: CONSOLE_PERMISSIONS.filter((p) => p !== 'admins.manage' && p !== 'settings.manage'),
   },
   support: {
@@ -245,15 +255,17 @@ export interface ConsoleMe {
   name: string;
   role: ConsoleRole;
   permissions: ConsolePermission[];
+  /** Whether plans, trials and limits count at the moment (settings, `subscriptions`). */
+  subscriptions: boolean;
 }
 
 // ───────────────────────────── tickets to the Samp360 DIY team ─────────────────────────────
 
-export const TICKET_CATEGORIES = ['question', 'problem', 'plan', 'other'] as const;
+export const TICKET_CATEGORIES = ['question', 'problem', 'account', 'other'] as const;
 export const TICKET_CATEGORY_LABELS: Record<(typeof TICKET_CATEGORIES)[number], string> = {
   question: 'A question',
   problem: 'Something does not work',
-  plan: 'Our plan or our limits',
+  account: 'Our account',
   other: 'Something else',
 };
 export const TICKET_PRIORITIES = ['low', 'normal', 'high', 'urgent'] as const;
@@ -323,7 +335,20 @@ export interface TeamSupport {
 
 const optionalEmail = z.union([z.literal(''), z.email('Enter a full e-mail address').max(254)]);
 export const ConsoleSettings = z.object({
-  workspaces: z.object({
+  accounts: z.object({
+    /** The registration form of the Sampledge website. Empty: the sign-in page shows no link to it. */
+    registerUrl: z.union([
+      z.literal(''),
+      z
+        .string()
+        .trim()
+        .max(300)
+        .pipe(z.url({ protocol: /^https$/, error: 'Enter the full address, starting with https://' })),
+    ]),
+  }),
+  subscriptions: z.object({
+    /** Off: the app is free. No plan, trial, end date or limit counts or shows. What was set up is kept. */
+    on: z.boolean(),
     /** Chosen beforehand for a new workspace. */
     defaultPlanId: z.uuid().nullable(),
     /** A subscription counts as "ending soon" this many days before. */
@@ -354,7 +379,8 @@ export const ConsoleSettings = z.object({
 export type ConsoleSettings = z.infer<typeof ConsoleSettings>;
 export type ConsoleSettingsKey = keyof ConsoleSettings;
 export const DEFAULT_CONSOLE_SETTINGS: ConsoleSettings = {
-  workspaces: { defaultPlanId: null, endingSoonDays: 14 },
+  accounts: { registerUrl: '' },
+  subscriptions: { on: false, defaultPlanId: null, endingSoonDays: 14 },
   support: { ticketsOpen: true, email: '', hours: '' },
   security: { sessionHours: 8, lockAfter: 5, lockMinutes: 15, adminDomains: [] },
 };
@@ -369,6 +395,18 @@ export const AUTOMATIC_MAILS = [
     key: CLIENT_INVITATION,
     label: 'Invitation to a new client',
     description: 'Once to the first admin of each new workspace, with the link to sign in. Never to existing clients.',
+    fixed: false,
+  },
+  {
+    key: 'price.answer',
+    label: 'Price for a project',
+    description: 'To the person who asked, when the team sends a price or cannot offer one.',
+    fixed: false,
+  },
+  {
+    key: 'price.news',
+    label: 'Price asked for or confirmed, to the team',
+    description: 'To the support address in the Console settings.',
     fixed: false,
   },
   {
@@ -485,6 +523,8 @@ export interface ConsoleOverview {
   users: number;
   tickets: { open: number; resolved: number };
   enquiriesNew: number;
+  prices: { asked: number; confirmed: number };
+  subscriptions: boolean;
   newWorkspaces: { month: string; n: number }[];
   attention: { text: string; href: string }[];
 }
@@ -509,7 +549,8 @@ export interface TrialStatus {
   blocked: string | null;
   /** A change reaches later trials only. A running one is changed on the workspace's own page. */
   appliesTo: 'new';
-  days: number;
+  /** Null while the app is free: an account has no end. */
+  days: number | null;
   plan: string | null;
   plans: { value: string; label: string }[];
   features: { key: FeatureKey; label: string; group: null; included: boolean; fixed: boolean }[];
@@ -533,9 +574,11 @@ export const TrialStart = z.object({
     .regex(/^[A-Z]{2}$/)
     .nullable(),
   source: z.string().max(120),
+  /** The Sampledge account they registered with. It opens the workspace, so no password has to be chosen. */
+  identity: Person.optional(),
 });
 export type TrialStart = z.infer<typeof TrialStart>;
 export type TrialStartResult =
-  | { outcome: 'started'; client: { id: string; name: string }; endsAt: string }
+  | { outcome: 'started'; client: { id: string; name: string }; endsAt: string | null }
   | { outcome: 'exists'; message: string }
   | { outcome: 'refused'; message: string };

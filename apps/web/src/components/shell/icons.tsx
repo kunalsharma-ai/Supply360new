@@ -1,4 +1,6 @@
 import {
+  BadgeIndianRupee,
+  CircleUserRound,
   Activity,
   BarChart3,
   Bell,
@@ -79,6 +81,8 @@ const MAP: Record<string, (p: LucideProps) => React.ReactNode> = {
   audit: ScrollText,
   settings: Settings,
   help: LifeBuoy,
+  prices: BadgeIndianRupee,
+  account: CircleUserRound,
   'sample-requests': Inbox,
   'survey-questions': MessageCircleQuestion,
 };

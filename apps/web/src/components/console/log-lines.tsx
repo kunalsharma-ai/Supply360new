@@ -8,6 +8,8 @@ const PART: Record<string, string> = {
   user: 'Person',
   plan: 'Plan',
   feature: 'Feature',
+  price: 'Price',
+  oidc: 'Client sign-in',
   ticket: 'Ticket',
   enquiry: 'Enquiry',
   admin: 'Console admin',
@@ -27,6 +29,10 @@ const LABEL: Record<string, string> = {
   startsOn: 'Starts on',
   trialEndsOn: 'Trial ends on',
   mfaEnabled: 'Two-step sign-in',
+  validUntil: 'To confirm until',
+  priceText: 'Text in place of a price',
+  public: 'On the websites',
+  registerUrl: 'Registration form',
 };
 const label = (k: string) => {
   const t = LABEL[k] ?? k.replace(/([A-Z])/g, ' $1').toLowerCase();

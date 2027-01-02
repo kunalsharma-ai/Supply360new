@@ -14,6 +14,8 @@ export function useAdmin(): ConsoleMe {
   if (!a) throw new Error('useAdmin outside ConsoleGate');
   return a;
 }
+/** Whether plans, trials and limits count at the moment. While they do not, the Console shows them only where they are prepared. */
+export const useSubscriptions = () => useAdmin().subscriptions;
 export const useMay = (p: ConsolePermission) => useAdmin().permissions.includes(p);
 
 /** Something the Console reads. Every key starts the same, so one change refreshes whatever is open. */

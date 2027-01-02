@@ -2,10 +2,12 @@
 import {
   ALL_FEATURES,
   FEATURES,
+  PRICE_STATE_LABELS,
   SUBSCRIPTION_LABELS,
   TICKET_STATUS_LABELS,
   type FeatureKey,
   type OneTimeLink,
+  type PriceState,
   type SubscriptionState,
   type TicketStatus,
 } from '@s360/contracts';
@@ -55,6 +57,17 @@ export const TicketBadge = ({ s }: { s: TicketStatus }) => (
   <Badge tone={TICKET_TONE[s]}>{TICKET_STATUS_LABELS[s]}</Badge>
 );
 export const featureName = (k: FeatureKey) => FEATURES.find((f) => f.key === k)!.name;
+
+const PRICE_TONE: Record<PriceState, 'neutral' | 'accent' | 'success' | 'warning' | 'danger'> = {
+  asked: 'warning',
+  priced: 'accent',
+  confirmed: 'success',
+  declined: 'danger',
+  withdrawn: 'neutral',
+  refused: 'neutral',
+  launched: 'success',
+};
+export const PriceBadge = ({ s }: { s: PriceState }) => <Badge tone={PRICE_TONE[s]}>{PRICE_STATE_LABELS[s]}</Badge>;
 
 /** One number with its name, set in type like the numbers of Home. */
 export function Num({ label, value, hint, href }: { label: string; value: number; hint?: ReactNode; href?: string }) {

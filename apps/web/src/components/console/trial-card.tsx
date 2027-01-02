@@ -28,7 +28,7 @@ export function TrialCard() {
 }
 
 function Offer({ s }: { s: TrialStatus }) {
-  const [days, setDays] = useState(s.days);
+  const [days, setDays] = useState(s.days ?? 0);
   const [plan, setPlan] = useState(s.plan);
   const [people, setPeople] = useState(s.limits[0]!.value);
   // Only what was switched here: the rest follows the plan.
@@ -40,7 +40,8 @@ function Offer({ s }: { s: TrialStatus }) {
     else toast.error(r.message ?? 'Not saved');
   });
   const limits: Record<string, number | null> = people === s.limits[0]!.value ? {} : { users: people };
-  const nothing = days === s.days && plan === s.plan && !Object.keys(limits).length && !Object.keys(features).length;
+  const nothing =
+    days === (s.days ?? 0) && plan === s.plan && !Object.keys(limits).length && !Object.keys(features).length;
   const submit = (e: FormEvent) => {
     e.preventDefault();
     const body: TrialSave = { baseVersion: s.version, settings: { days, plan, features, limits } };

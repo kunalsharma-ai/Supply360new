@@ -11,7 +11,7 @@ export const CONNECTION_SCOPE = 'connection';
 export const SCOPES = [
   {
     key: 'clients.read',
-    label: 'See workspaces, with their plan and number of users',
+    label: 'See workspaces, with their number of users',
     area: 'clients',
     access: 'read',
   },
@@ -26,17 +26,21 @@ export const SCOPES = [
     access: 'read',
   },
   { key: 'enquiries.read', label: 'See website enquiries, with contact details', area: 'enquiries', access: 'read' },
+  { key: 'prices.read', label: 'See prices asked for by clients', area: 'enquiries', access: 'read' },
+  { key: 'identity.read', label: 'See who has an account', area: 'users', access: 'read' },
   { key: 'audit.read', label: 'See the Console log', area: 'audit', access: 'read' },
   { key: 'stats.read', label: 'See counts', area: 'stats', access: 'read' },
   { key: 'email.read', label: 'See mail settings', area: 'settings', access: 'read' },
   { key: 'email.write', label: 'Change mail settings and send tests', area: 'settings', access: 'write' },
+  { key: 'oidc.read', label: 'See client sign-in settings (OIDC)', area: 'settings', access: 'read' },
+  { key: 'oidc.write', label: 'Change client sign-in settings (OIDC)', area: 'settings', access: 'write' },
   {
     key: 'console.open',
     label: 'Open the Samp360 DIY Console as a linked admin',
     area: 'admins',
     access: 'write',
   },
-  { key: 'trial.read', label: 'See what a free trial includes', area: 'subscriptions', access: 'read' },
+  { key: 'trial.read', label: 'See what a free account or trial includes', area: 'subscriptions', access: 'read' },
   { key: 'settings.read', label: 'See the settings of the Console', area: 'settings', access: 'read' },
   {
     key: 'clients.write',
@@ -51,7 +55,12 @@ export const SCOPES = [
     access: 'write',
   },
   { key: 'trial.write', label: 'Change what a free trial includes', area: 'subscriptions', access: 'write' },
-  { key: 'trial.start', label: 'Start a free trial for a visitor of the website', area: 'clients', access: 'write' },
+  {
+    key: 'trial.start',
+    label: 'Open a free account or trial for a visitor of the website',
+    area: 'clients',
+    access: 'write',
+  },
   {
     key: 'users.write',
     label: 'Disable and enable people, and mail them a password link',
@@ -62,6 +71,13 @@ export const SCOPES = [
   { key: 'features.write', label: 'Switch features on and off for everybody', area: 'features', access: 'write' },
   { key: 'tickets.write', label: 'Answer and change tickets', area: 'tickets', access: 'write' },
   { key: 'enquiries.write', label: 'Mark website enquiries as answered', area: 'enquiries', access: 'write' },
+  {
+    key: 'prices.write',
+    label: 'Send and refuse prices, and mark projects as launched',
+    area: 'enquiries',
+    access: 'write',
+  },
+  { key: 'identity.write', label: 'Suspend a person everywhere', area: 'users', access: 'write' },
   { key: 'admins.write', label: 'Invite, change and disable Console admins', area: 'admins', access: 'write' },
   { key: 'settings.write', label: 'Change the settings of the Console', area: 'settings', access: 'write' },
 ] as const;
@@ -165,6 +181,7 @@ export const LISTS = [
     yearly: ['Yearly', 'number'],
     userLimit: ['User limit', 'number'],
     trialDays: ['Trial days', 'number'],
+    public: ['On the websites', 'boolean'],
     features: ['Features'],
     workspaces: ['Workspaces on it', 'number'],
   }),
@@ -175,6 +192,26 @@ export const LISTS = [
     plans: ['In plans'],
     workspaces: ['Workspaces that can use it', 'number'],
   }),
+  list(
+    'prices',
+    'Clients',
+    'Prices for projects',
+    'prices.read',
+    {
+      number: ['Number', 'number'],
+      title: ['Project'],
+      workspace: ['Workspace'],
+      askedBy: ['From'],
+      status: ['Status', 'status'],
+      price: ['Price', 'number'],
+      currency: ['Currency'],
+      validUntil: ['Can be confirmed until', 'date'],
+      neededBy: ['Needed by', 'date'],
+      createdAt: ['Asked', 'date'],
+      updatedAt: ['Last change', 'date'],
+    },
+    { details: true },
+  ),
   list(
     'tickets',
     'Help',
@@ -266,14 +303,38 @@ export interface CommandResult {
   targetLabel: string | null;
 }
 
-export const manifest = (env: string, version: string, commands: object[]) => ({
+/** Shown only while plans count: for everybody the app is free otherwise. */
+const OF_PLANS: Partial<Record<ListKey, string[]>> = {
+  organisations: ['plan', 'subscription', 'runsOutOn', 'userLimit'],
+  features: ['plans'],
+};
+
+export const manifest = (o: {
+  environment: string;
+  version: string;
+  commands: object[];
+  subscriptions: boolean;
+  /** The app's own address. */
+  origin: string;
+}) => ({
   contract: 1,
-  application: { key: MASTER_APP_KEY, name: 'Samp360 DIY', version, environment: env },
+  application: { key: MASTER_APP_KEY, name: 'Samp360 DIY', version: o.version, environment: o.environment },
   modules: FEATURES.map((f) => ({ key: f.key, label: f.name })),
   scopes: SCOPES,
-  resources: LISTS,
+  resources: LISTS.map((l) => ({
+    ...l,
+    columns: l.columns.filter((c) => o.subscriptions || !OF_PLANS[l.resource]?.includes(c.key)),
+  })),
   email: { readScope: 'email.read', writeScope: 'email.write' },
+  oidc: { readScope: 'oidc.read', writeScope: 'oidc.write' },
+  identity: {
+    readScope: 'identity.read',
+    writeScope: 'identity.write',
+    startUrl: `${o.origin}/api/v1/auth/oidc/start`,
+    backchannelUrl: `${o.origin}/api/v1/auth/oidc/backchannel-logout`,
+  },
+  plans: { readScope: 'plans.read', writeScope: 'plans.write' },
   launch: { scope: 'console.open' },
   trial: { readScope: 'trial.read', writeScope: 'trial.write', startScope: 'trial.start' },
-  commands,
+  commands: o.commands,
 });

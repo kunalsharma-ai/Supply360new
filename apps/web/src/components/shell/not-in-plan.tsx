@@ -2,11 +2,11 @@ import Link from 'next/link';
 import { Button } from '../ui/button';
 import { Empty } from '../ui/states';
 
-/** In place of a page whose feature the workspace's plan leaves out. */
+/** In place of a page whose feature is switched off for the workspace, or for everybody. */
 export const NotInPlan = ({ name }: { name: string }) => (
   <div className="card rounded-2xl">
     <Empty
-      title={`${name} is not in your plan`}
+      title={`${name} is switched off`}
       art="security"
       action={
         <Button asChild>

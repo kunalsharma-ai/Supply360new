@@ -1,5 +1,5 @@
 import { cache } from 'react';
-import { DEFAULT_SITE, SITE_IMAGES, type SiteSettings, sitePage } from '@s360/contracts';
+import { DEFAULT_SITE, type PublicPlans, SITE_IMAGES, type SiteSettings, sitePage } from '@s360/contracts';
 
 /** The public address, without a slash at the end. Until it is set, search engines are kept out (robots.ts). */
 export const SITE_URL = (process.env.SITE_URL || '').replace(/\/$/, '');
@@ -34,6 +34,24 @@ export const getSite = cache(async (): Promise<SiteSettings> => {
     // At build time there is no API. Later, an error keeps the page that is already there.
     if (process.env.NEXT_PHASE === 'phase-production-build' || process.env.SITE_OFFLINE) return DEFAULT_SITE;
     console.error(JSON.stringify({ level: 'error', msg: 'website settings', error: String(e) }));
+    throw e;
+  }
+});
+
+const FREE: PublicPlans = { subscriptions: false, per: '', currencies: [], yearlyByMonth: false, plans: [] };
+/** The plans and prices that the Samp360 DIY team set, or none while the app is free. No price is ever written here. */
+export const getPlans = cache(async (): Promise<PublicPlans> => {
+  const building = process.env.NEXT_PHASE === 'phase-production-build' || process.env.SITE_OFFLINE;
+  try {
+    const r = await fetch(`${API}/api/v1/site/plans`, {
+      signal: AbortSignal.timeout(3000),
+      next: { revalidate: 300 },
+    });
+    if (!r.ok) throw new Error(`The API answered ${r.status} for the plans`);
+    return (await r.json()) as PublicPlans;
+  } catch (e) {
+    if (building) return FREE;
+    console.error(JSON.stringify({ level: 'error', msg: 'plans', error: String(e) }));
     throw e;
   }
 });

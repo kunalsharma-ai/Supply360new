@@ -18,3 +18,6 @@ export * from './greetings.js';
 export * from './site.js';
 export * from './features.js';
 export * from './console.js';
+export * from './oidc.js';
+export * from './prices.js';
+export * from './plan-catalogue.js';

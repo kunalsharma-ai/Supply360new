@@ -18,7 +18,7 @@ export function useCan(p: Permission): boolean {
   return useSession().permissions.includes(p);
 }
 
-/** Whether the workspace's plan has a feature. */
+/** Whether a feature is on for the workspace. */
 export function useHas(f: FeatureKey): boolean {
   return !useSession().featuresOff.includes(f);
 }

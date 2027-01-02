@@ -77,7 +77,7 @@ export function TeamSupportView({ d }: { d: TeamSupport }) {
       {!d.tickets.length ? (
         <div className="card rounded-2xl">
           <Empty title="Nothing asked yet" art="help" action={add}>
-            Ask the people who run Samp360 DIY about your plan, your limits or a problem. Their answer appears here.
+            Ask the people who run Samp360 DIY about your account, a price or a problem. Their answer appears here.
           </Empty>
         </div>
       ) : (

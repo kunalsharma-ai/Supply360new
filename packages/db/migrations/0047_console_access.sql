@@ -58,7 +58,7 @@ CREATE POLICY no_team_notes ON platform_ticket_messages AS RESTRICTIVE TO s360_a
 GRANT SELECT (key, value) ON console_settings TO s360_app;--> statement-breakpoint
 ALTER TABLE console_settings ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE POLICY console_access ON console_settings TO s360_console USING (true) WITH CHECK (true);--> statement-breakpoint
-CREATE POLICY support_contact ON console_settings FOR SELECT TO s360_app USING (key = 'support');--> statement-breakpoint
+CREATE POLICY app_reads ON console_settings FOR SELECT TO s360_app USING (key IN ('support', 'subscriptions'));--> statement-breakpoint
 
 ALTER TABLE plans ADD CONSTRAINT plans_status_known CHECK (status IN ('active', 'archived'));--> statement-breakpoint
 ALTER TABLE console_admins ADD CONSTRAINT console_admins_role_known CHECK (role IN ('owner', 'admin', 'support', 'viewer'));--> statement-breakpoint

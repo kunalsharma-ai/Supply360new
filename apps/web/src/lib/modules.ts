@@ -1,7 +1,7 @@
 import type { FeatureKey, Permission } from '@s360/contracts';
 
 /**
- * The Samp360 DIY modules (spec §3, which numbers 35; 7 and 8 share one screen; 36 is SampTrek Marketplace sample requests, 37 members' survey questions). `phase` is when it is built; a module whose phase has not arrived opens an
+ * The Samp360 DIY modules (spec §3, which numbers 35; 7 and 8 share one screen; 36 is SampTrek Marketplace sample requests, 37 members' survey questions, 41 prices for single projects, 42 one's own account). `phase` is when it is built; a module whose phase has not arrived opens an
  * honest status page instead of a mock screen. `ready: true` marks modules that work in this build.
  */
 export interface ModuleDef {
@@ -521,6 +521,31 @@ export const MODULES: ModuleDef[] = [
     also: 'Sample Requests',
   },
   {
+    n: 41,
+    key: 'prices',
+    under: 'execution',
+    name: 'Prices',
+    group: 'Projects',
+    href: '/prices',
+    phase: 8,
+    permission: 'projects.read',
+    ready: true,
+    summary: 'Ask what a project costs, then confirm or decline its launch.',
+    also: 'Pricing quote offer cost launch',
+  },
+  {
+    n: 42,
+    key: 'account',
+    under: 'topbar',
+    name: 'Your account',
+    group: 'Platform',
+    href: '/account',
+    phase: 8,
+    ready: true,
+    summary: 'Who you are here, and your Sampledge account.',
+    also: 'Profile password Sampledge account link single sign-on',
+  },
+  {
     n: 37,
     key: 'survey-questions',
     name: 'Member questions',
@@ -569,6 +594,7 @@ export const PAGE_TABS: { label: string; tabs: { href: string; label: string }[]
       { href: '/schedule', label: 'Schedule' },
       { href: '/quality', label: 'Quality flags' },
       { href: '/rewards', label: 'Rewards' },
+      { href: '/prices', label: 'Prices' },
     ],
   },
   {

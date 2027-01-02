@@ -26,7 +26,7 @@ export default function HelpPage() {
         title={toTeam ? 'Write to the Samp360 DIY team' : asking ? 'Ask for support' : 'How can we help?'}
         description={
           toTeam
-            ? 'About your plan, your limits, or a problem your own admins cannot solve.'
+            ? 'About your account, a price, or a problem your own admins cannot solve.'
             : asking
               ? 'Write to the admins of your workspace and read their answers.'
               : 'Answers, step-by-step guides, and people to ask.'

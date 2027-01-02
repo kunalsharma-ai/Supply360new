@@ -115,13 +115,16 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   const noExample = useCallback(() => setExample(null), []);
   const signOut = async () => {
+    let to: string | undefined;
     try {
-      await api('/auth/logout', { method: 'POST' });
+      to = (await api<{ to?: string } | undefined>('/auth/logout', { method: 'POST' }))?.to;
     } catch {
       /* already signed out */
     }
     qc.clear();
     forgetPlaces();
+    // Whoever came with a Sampledge account is signed out there as well, and comes back to the sign-in page.
+    if (to) return window.location.assign(to);
     toast.success('Signed out');
     router.replace('/login');
   };

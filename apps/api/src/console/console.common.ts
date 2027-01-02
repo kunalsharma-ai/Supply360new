@@ -9,12 +9,12 @@ import {
   type ConsoleSettingsKey,
 } from '@s360/contracts';
 import { auditLogs, consoleAudit, consoleSettings, type Db, type Tx } from '@s360/db';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import type { Request } from 'express';
 import { problem } from '../common/problem.js';
 
 /** A Console admin at work. It has no tenant: that is the difference to RequestContext. */
-export interface ConsoleContext extends ConsoleMe {
+export interface ConsoleContext extends Omit<ConsoleMe, 'subscriptions'> {
   sessionId: string;
   ip: string | null;
   correlationId: string;
@@ -122,6 +122,12 @@ export async function tellWorkspace(
     details: e.details ?? {},
   });
 }
+
+/**
+ * Whether plans, trials and limits count at the moment. Joins with plans and subscriptions carry it, so that nothing that
+ * was prepared or kept has an effect while the app is free. Works with the app's role and with the Console's.
+ */
+export const subscriptionsOn = sql<boolean>`coalesce((select (${consoleSettings.value} ->> 'on')::boolean from ${consoleSettings} where ${consoleSettings.key} = 'subscriptions'), false)`;
 
 /** What is stored for one part of the settings, filled up with the defaults. */
 export async function readSetting<K extends ConsoleSettingsKey>(tx: Db | Tx, key: K): Promise<ConsoleSettings[K]> {

@@ -7,6 +7,8 @@ import {
   ConsoleUserStatus,
   FEATURES,
   PlanInput,
+  PriceAnswer,
+  PriceRefusal,
   SubscriptionInput,
   TICKET_PRIORITIES,
   TICKET_STATUSES,
@@ -21,6 +23,7 @@ import type { z } from 'zod';
 import { problem } from '../common/problem.js';
 import type { ConsoleAdminService } from '../console/console.admin.js';
 import type { ConsoleContext } from '../console/console.common.js';
+import type { ConsolePrices } from '../console/console.prices.js';
 import type { ConsoleTickets } from '../console/console.tickets.js';
 import type { ConsoleWorkspaces } from '../console/console.workspaces.js';
 import type { Change, CommandRequest, ListKey, MasterScope } from './manifest.js';
@@ -47,6 +50,7 @@ interface Services {
   a: ConsoleContext;
   work: ConsoleWorkspaces;
   tickets: ConsoleTickets;
+  prices: ConsolePrices;
   admin: ConsoleAdminService;
 }
 /** What a command says beyond the difference it makes to its record. */
@@ -106,6 +110,22 @@ const planFields: Field[] = [
   { key: 'trialDays', label: 'Trial days', kind: 'number', min: 0, max: 365, from: 'trialDays' },
   { key: 'userLimit', label: 'User limit', kind: 'number', min: 1, from: 'userLimit', help: 'Empty: no limit.' },
   { key: 'features', label: 'Features', kind: 'multiselect', options: featureOptions, from: 'featureKeys' },
+  text('priceText', 'Text in place of a price', { from: 'priceText', help: 'Such as "On request". Empty: the price.' }),
+  {
+    key: 'points',
+    label: 'Selling points',
+    kind: 'textarea',
+    from: 'points',
+    help: 'One on each line, for the websites.',
+  },
+  {
+    key: 'public',
+    label: 'Show on the websites',
+    kind: 'boolean',
+    from: 'public',
+    help: 'Only while subscriptions are on.',
+  },
+  { key: 'highlighted', label: 'Highlight on the websites', kind: 'boolean', from: 'highlighted' },
 ];
 const plan = (p: Params) =>
   check(PlanInput, {
@@ -116,6 +136,13 @@ const plan = (p: Params) =>
     trialDays: p.trialDays ?? 0,
     userLimit: p.userLimit ?? null,
     features: many(p.features),
+    priceText: p.priceText ?? '',
+    points: String(p.points ?? '')
+      .split('\n')
+      .map((l) => l.trim())
+      .filter(Boolean),
+    public: p.public ?? false,
+    highlighted: p.highlighted ?? false,
   });
 const settings = <K extends ConsoleSettingsKey>(
   key: K,
@@ -363,7 +390,7 @@ export const COMMANDS: Command[] = [
   {
     type: 'feature.off',
     label: 'Switch off for everybody',
-    description: 'No workspace can use it, whatever its plan says. What is saved there is kept.',
+    description: 'No workspace can use it. What is saved there is kept.',
     scope: 'features.write',
     target: 'features',
     sensitive: true,
@@ -373,11 +400,52 @@ export const COMMANDS: Command[] = [
   {
     type: 'feature.on',
     label: 'Switch on',
-    description: 'Workspaces get it again as their plan says.',
+    description: 'Workspaces can use it again.',
     scope: 'features.write',
     target: 'features',
     fields: [],
     run: (s, id) => s.work.setFeature(s.a, id as FeatureKey, true),
+  },
+
+  // ───────────────────────────── prices for single projects ─────────────────────────────
+  {
+    type: 'price.answer',
+    label: 'Send a price',
+    description: 'For the whole project. The client hears of it, and confirms or declines the launch.',
+    scope: 'prices.write',
+    target: 'prices',
+    fields: [
+      { key: 'price', label: 'Price', kind: 'number', required: true, min: 0.01, from: 'price' },
+      text('currency', 'Currency', { required: true, from: 'currency', help: 'Three letters, such as INR.' }),
+      {
+        key: 'validUntil',
+        label: 'Can be confirmed until',
+        kind: 'date',
+        from: 'validUntil',
+        help: 'The last day. Empty: no end.',
+      },
+      { key: 'note', label: 'Note to the client', kind: 'textarea', from: 'teamNote' },
+    ],
+    run: (s, id, p) =>
+      s.prices.answer(s.a, id, check(PriceAnswer, { ...p, validUntil: p.validUntil || null, note: p.note ?? '' })),
+  },
+  {
+    type: 'price.refuse',
+    label: 'No offer possible',
+    description: 'The client gets the reason, and can ask again.',
+    scope: 'prices.write',
+    target: 'prices',
+    fields: [{ key: 'note', label: 'Reason, for the client', kind: 'textarea', required: true }],
+    run: (s, id, p) => s.prices.refuse(s.a, id, check(PriceRefusal, p).note),
+  },
+  {
+    type: 'price.launched',
+    label: 'Mark as launched',
+    description: 'For a project whose launch the client has confirmed. The client hears of it.',
+    scope: 'prices.write',
+    target: 'prices',
+    fields: [],
+    run: (s, id) => s.prices.launched(s.a, id),
   },
 
   // ───────────────────────────── tickets and enquiries ─────────────────────────────
@@ -543,9 +611,27 @@ export const COMMANDS: Command[] = [
 
   // ───────────────────────────── settings ─────────────────────────────
   settings(
-    'workspaces',
+    'accounts',
     'Change',
     [
+      text('registerUrl', 'Address of the registration form', {
+        from: 'registerUrl',
+        help: 'On the Sampledge website. Empty: the sign-in page shows no "Create a free account".',
+      }),
+    ],
+    (p) => ({ registerUrl: p.registerUrl ?? '' }),
+  ),
+  settings(
+    'subscriptions',
+    'Change',
+    [
+      {
+        key: 'on',
+        label: 'Subscriptions are on',
+        kind: 'boolean',
+        from: 'on',
+        help: 'Off: Samp360 DIY is free, and nobody sees or is limited by a plan. Plans are kept.',
+      },
       {
         key: 'defaultPlanId',
         label: 'Plan chosen beforehand for a new workspace',
@@ -563,7 +649,7 @@ export const COMMANDS: Command[] = [
         from: 'endingSoonDays',
       },
     ],
-    (p) => ({ ...p, defaultPlanId: p.defaultPlanId || null }),
+    (p) => ({ ...p, on: p.on ?? false, defaultPlanId: p.defaultPlanId || null }),
   ),
   settings(
     'support',
@@ -624,5 +710,13 @@ export const COMMANDS: Command[] = [
 ];
 
 /** As they stand in the manifest. */
-export const offered = COMMANDS.map(({ run: _, sensitive = false, ...c }) => ({ ...c, sensitive }));
+export const offered = (subscriptions: boolean) =>
+  COMMANDS.filter((c) => subscriptions || c.scope !== 'subscriptions.write').map(
+    ({ run: _, sensitive = false, ...c }) => ({
+      ...c,
+      // A new workspace has a plan only while plans count.
+      fields: c.fields.filter((f) => subscriptions || f.key !== 'planId'),
+      sensitive,
+    }),
+  );
 export const commandScope = (type: unknown) => COMMANDS.find((c) => c.type === type)?.scope;

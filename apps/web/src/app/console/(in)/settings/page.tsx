@@ -80,14 +80,44 @@ export default function Settings() {
       ) : (
         <div className="grid items-start gap-6 xl:grid-cols-2">
           <Part
-            key={`w${JSON.stringify(s.workspaces)}`}
-            k="workspaces"
-            title="Workspaces"
-            description="What a new workspace starts with"
-            now={s.workspaces}
+            key={`a${JSON.stringify(s.accounts)}`}
+            k="accounts"
+            title="New accounts"
+            description="Anybody can make an account on the Sampledge website"
+            now={s.accounts}
+          >
+            {(v, set, error) => (
+              <Field
+                label="Registration form"
+                hint="Its full address. The sign-in page then shows a link to it. Empty: no link."
+                error={error('registerUrl')}
+              >
+                <Input
+                  type="url"
+                  value={v.registerUrl}
+                  placeholder="https://"
+                  onChange={(e) => set({ registerUrl: e.target.value.trim() })}
+                />
+              </Field>
+            )}
+          </Part>
+          <Part
+            key={`w${JSON.stringify(s.subscriptions)}`}
+            k="subscriptions"
+            title="Subscriptions"
+            description="Off: Samp360 DIY is free, and no plan, trial, end date or limit counts or shows"
+            now={s.subscriptions}
           >
             {(v, set, error) => (
               <>
+                <Toggle id="subscriptions-on" checked={v.on} onChange={(on) => set({ on })}>
+                  Sell Samp360 DIY with plans
+                </Toggle>
+                <p className="text-sm text-muted">
+                  {v.on
+                    ? 'The plans count for every workspace that has one, and the websites show the public ones with their prices.'
+                    : 'Plans can be prepared on the Plans page in the meantime. They start to count when this is switched on.'}
+                </p>
                 <Field label="Plan of a new workspace" hint="Chosen beforehand. You can pick another one each time.">
                   <Select
                     value={v.defaultPlanId ?? ''}
@@ -172,7 +202,7 @@ export default function Settings() {
               </>
             )}
           </Part>
-          <TrialCard />
+          {s.subscriptions.on && <TrialCard />}
         </div>
       )}
     </>

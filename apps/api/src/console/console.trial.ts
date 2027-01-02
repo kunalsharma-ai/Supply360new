@@ -20,6 +20,7 @@ import { z } from 'zod';
 import { problem } from '../common/problem.js';
 import { CONSOLE_DB } from '../db/db.module.js';
 import { inDays, inOneTransaction, on, readSetting, record, today, type ConsoleContext } from './console.common.js';
+import { OidcConnection } from '../oidc/oidc.settings.js';
 import { ConsoleMail } from './console.mail.js';
 import { ConsoleWorkspaces } from './console.workspaces.js';
 
@@ -36,13 +37,17 @@ const Offer = z.object({
 });
 type Offer = z.infer<typeof Offer>;
 
-/** Free trials for visitors of the Sampledge website: what they include, and starting one. */
+/**
+ * Accounts for visitors of the Sampledge website: a workspace of their own. Free and without an end while subscriptions are
+ * switched off, otherwise a trial of a plan.
+ */
 @Injectable()
 export class ConsoleTrial {
   constructor(
     @Inject(CONSOLE_DB) private readonly maybe: Db | null,
     private readonly work: ConsoleWorkspaces,
     private readonly mail: ConsoleMail,
+    private readonly oidc: OidcConnection,
   ) {}
   private get db() {
     return on(this.maybe);
@@ -53,7 +58,7 @@ export class ConsoleTrial {
     const saved = Offer.safeParse(r?.value);
     if (saved.success) return saved.data;
     // A suggestion until somebody saves. Nothing starts from it before trials are switched on in the Master Console.
-    const { defaultPlanId } = await readSetting(this.db, 'workspaces');
+    const { defaultPlanId } = await readSetting(this.db, 'subscriptions');
     const inUse = plans.filter((p) => p.status === 'active');
     const plan = inUse.find((p) => p.id === defaultPlanId) ?? inUse[0];
     return {
@@ -65,7 +70,23 @@ export class ConsoleTrial {
     };
   }
 
+  private async subscribed() {
+    return (await readSetting(this.db, 'subscriptions')).on;
+  }
+
   async status(): Promise<TrialStatus> {
+    // Free: whoever registers gets an account without an end, a plan or a limit.
+    if (!(await this.subscribed()))
+      return {
+        version: 'free',
+        blocked: await this.mailBlocked(),
+        appliesTo: 'new',
+        days: null,
+        plan: null,
+        plans: [],
+        features: [],
+        limits: [],
+      };
     const all = await this.work.plans();
     const o = await this.offer(all);
     const plan = all.find((p) => p.id === o.planId);
@@ -99,11 +120,16 @@ export class ConsoleTrial {
         .map((p) => ({ value: p.id, label: p.status === 'active' ? p.name : `${p.name} (archived)` })),
     };
   }
-  private async blocked(plan: Plan | undefined): Promise<string | null> {
+  private async mailBlocked(): Promise<string | null> {
     const m = await this.mail.status();
     if (!m.configured) return 'Mail is not set up, so nobody would get the invitation.';
     if (!m.automatic.find((x) => x.key === CLIENT_INVITATION)?.enabled)
       return 'The invitation to new clients is switched off in the mail settings.';
+    return null;
+  }
+  private async blocked(plan: Plan | undefined): Promise<string | null> {
+    const mail = await this.mailBlocked();
+    if (mail) return mail;
     if (!plan) return 'Make a plan first, under Plans. A trial runs on a plan.';
     return plan.status === 'active' ? null : 'The plan of the trial is archived. Choose another one.';
   }
@@ -111,6 +137,8 @@ export class ConsoleTrial {
   async save(a: ConsoleContext, { baseVersion, settings: s }: TrialSave): Promise<TrialSaveResult> {
     const result = await inOneTransaction(this.db, false, async (tx): Promise<Omit<TrialSaveResult, 'status'>> => {
       await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended('console-trial', 0))`);
+      if (!(await this.subscribed()))
+        return { outcome: 'refused', message: 'Samp360 DIY is free: there is no trial while subscriptions are off.' };
       const now = await this.status();
       if (now.version !== baseVersion)
         return { outcome: 'conflict', message: 'Someone else has changed the free trial. Look at it again.' };
@@ -176,11 +204,15 @@ export class ConsoleTrial {
       .where(eq(sql`lower(${users.email})`, b.email))
       .limit(1);
     if (known) return { outcome: 'exists', message: 'This address already has an account in Samp360 DIY' };
-    const plans = await this.work.plans();
-    const o = await this.offer(plans);
-    const blocked = await this.blocked(plans.find((p) => p.id === o.planId));
-    if (blocked) throw problem.conflict('trial_blocked', blocked);
-    const trialEndsOn = inDays(o.days);
+    if (b.identity) {
+      if (!(await this.oidc.live()) || b.identity.issuer !== (await this.oidc.issuer()))
+        throw problem.conflict('other_issuer', 'Samp360 DIY is not connected to this identity server');
+      if (await this.oidc.suspended(b.identity))
+        throw problem.conflict('suspended', 'This Sampledge account is suspended');
+    }
+    const s = (await this.subscribed()) ? await this.subscription(b) : null;
+    const blocked = s ? s.blocked : await this.mailBlocked();
+    if (blocked) throw problem.conflict('accounts_blocked', blocked);
     const made = await this.work.create(
       a,
       {
@@ -189,29 +221,36 @@ export class ConsoleTrial {
         // The Console asks for two letters at least; a visitor may have a shorter name.
         adminName: b.name.length < 2 ? b.email.slice(0, 120) : b.name,
         adminEmail: b.email,
-        planId: o.planId,
+        planId: s?.input.planId ?? null,
       },
-      {
-        source: b.source,
-        subscription: {
-          ...EMPTY_SUBSCRIPTION,
-          planId: o.planId,
-          startsOn: today(),
-          trialEndsOn,
-          userLimit: o.userLimit,
-          featuresOn: o.featuresOn,
-          featuresOff: o.featuresOff,
-          note: [`Free trial from ${b.source}.`, b.phone && `Phone: ${b.phone}.`, b.country && `Country: ${b.country}.`]
-            .filter(Boolean)
-            .join(' '),
-        },
-      },
+      { source: b.source, subscription: s?.input, identity: b.identity },
     );
     // The trial includes the day itself.
-    return { outcome: 'started', client: { id: made.id, name: b.company }, endsAt: `${trialEndsOn}T23:59:59Z` };
+    const endsAt = s ? `${s.input.trialEndsOn}T23:59:59Z` : null;
+    return { outcome: 'started', client: { id: made.id, name: b.company }, endsAt };
   }
 
-  /** From the company's name. Letters without a plain form fall away; then it is "trial" with a number. */
+  private async subscription(b: TrialStart) {
+    const plans = await this.work.plans();
+    const o = await this.offer(plans);
+    return {
+      blocked: await this.blocked(plans.find((p) => p.id === o.planId)),
+      input: {
+        ...EMPTY_SUBSCRIPTION,
+        planId: o.planId,
+        startsOn: today(),
+        trialEndsOn: inDays(o.days),
+        userLimit: o.userLimit,
+        featuresOn: o.featuresOn,
+        featuresOff: o.featuresOff,
+        note: [`Free trial from ${b.source}.`, b.phone && `Phone: ${b.phone}.`, b.country && `Country: ${b.country}.`]
+          .filter(Boolean)
+          .join(' '),
+      },
+    };
+  }
+
+  /** From the company's name. Letters without a plain form fall away; then it is "company" with a number. */
   private async freeSlug(company: string): Promise<string> {
     const plain = company
       .normalize('NFKD')
@@ -219,8 +258,8 @@ export class ConsoleTrial {
       .replace(/[^a-z0-9]+/g, '-')
       .slice(0, 30)
       .replace(/^-+|-+$/g, '');
-    const start = plain.length < 2 ? 'trial' : plain;
-    let slug = start === 'trial' ? `${start}-${randomInt(1000, 10_000)}` : start;
+    const start = plain.length < 2 ? 'company' : plain;
+    let slug = plain.length < 2 ? `${start}-${randomInt(1000, 10_000)}` : start;
     for (let n = 2; ; n++) {
       const [taken] = await this.db.select({ id: tenants.id }).from(tenants).where(eq(tenants.slug, slug));
       if (!taken) return LoginRequest.shape.tenant.parse(slug);

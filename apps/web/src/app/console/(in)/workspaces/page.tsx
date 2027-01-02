@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useState, type FormEvent } from 'react';
 import { LinkDialog, OnBadge, SubBadge } from '@/components/console/parts';
-import { useAct, useConsole, useMay } from '@/components/console/session';
+import { useAct, useConsole, useMay, useSubscriptions } from '@/components/console/session';
 import { Top } from '@/components/console/shell';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -27,6 +27,9 @@ const SHOW = {
   none: 'Without a plan',
 } as const;
 type Show = keyof typeof SHOW;
+/** The ones that mean something without subscriptions. */
+const PLAIN: readonly string[] = ['all', 'active', 'suspended'];
+const OF_PLANS = ['plan', 'sub', 'until'];
 const soon = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
 const fits = (w: WorkspaceSummary, s: Show, days: number) =>
   ({
@@ -95,7 +98,11 @@ function NewWorkspace({
   onMade: (w: WorkspaceCreated, name: string) => void;
 }) {
   const plans = useConsole<{ items: Plan[] }>('/plans');
-  const preset = useConsole<{ workspaces: { defaultPlanId: string | null } }>('/settings', useMay('settings.manage'));
+  const subscriptions = useSubscriptions();
+  const preset = useConsole<{ subscriptions: { defaultPlanId: string | null } }>(
+    '/settings',
+    useMay('settings.manage'),
+  );
   const [name, setName] = useState('');
   const [slug, setSlug] = useState<string | null>(null);
   const act = useAct<WorkspaceCreated>((r) => onMade(r, name));
@@ -114,7 +121,7 @@ function NewWorkspace({
       slug: slug ?? own,
       adminName: String(f.get('adminName')),
       adminEmail: String(f.get('adminEmail')),
-      planId: String(f.get('planId')) || null,
+      planId: String(f.get('planId') ?? '') || null,
     };
     act.mutate({ path: '/workspaces', body, done: `${name} is ready` });
   };
@@ -147,19 +154,21 @@ function NewWorkspace({
             <Input name="adminEmail" type="email" maxLength={254} />
           </Field>
         </div>
-        <Field label="Plan" hint="Without a plan everything is on and there is no limit.">
-          <Select name="planId" defaultValue={preset.data?.workspaces.defaultPlanId ?? ''}>
-            <option value="">No plan</option>
-            {plans.data.items
-              .filter((p) => p.status === 'active')
-              .map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                  {p.trialDays ? `, starts with ${p.trialDays} trial days` : ''}
-                </option>
-              ))}
-          </Select>
-        </Field>
+        {subscriptions && (
+          <Field label="Plan" hint="Without a plan everything is on and there is no limit.">
+            <Select name="planId" defaultValue={preset.data?.subscriptions.defaultPlanId ?? ''}>
+              <option value="">No plan</option>
+              {plans.data.items
+                .filter((p) => p.status === 'active')
+                .map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                    {p.trialDays ? `, starts with ${p.trialDays} trial days` : ''}
+                  </option>
+                ))}
+            </Select>
+          </Field>
+        )}
         <div className="flex justify-end gap-2">
           <Button type="button" onClick={onClose}>
             Cancel
@@ -176,7 +185,9 @@ function NewWorkspace({
 function Workspaces() {
   const router = useRouter();
   const wanted = useSearchParams().get('show') ?? 'all';
-  const show = (Object.hasOwn(SHOW, wanted) ? wanted : 'all') as Show;
+  const subscriptions = useSubscriptions();
+  const shows = Object.entries(SHOW).filter(([k]) => subscriptions || PLAIN.includes(k));
+  const show = (shows.some(([k]) => k === wanted) ? wanted : 'all') as Show;
   const q = useConsole<{ items: WorkspaceSummary[]; endingSoonDays: number }>('/workspaces');
   const may = useMay('workspaces.manage');
   const [adding, setAdding] = useState(false);
@@ -200,7 +211,7 @@ function Workspaces() {
             id="console-workspaces"
             label="Workspaces"
             rows={rows}
-            columns={COLUMNS}
+            columns={subscriptions ? COLUMNS : COLUMNS.filter((c) => !OF_PLANS.includes(c.key))}
             rowKey={(w) => w.id}
             rowTestId="workspace-row"
             search={(w) => `${w.name} ${w.slug} ${w.planName ?? ''}`}
@@ -215,7 +226,7 @@ function Workspaces() {
                   router.replace(e.target.value === 'all' ? '/console/workspaces' : `?show=${e.target.value}`)
                 }
               >
-                {Object.entries(SHOW).map(([k, v]) => (
+                {shows.map(([k, v]) => (
                   <option key={k} value={k}>
                     {v}
                   </option>

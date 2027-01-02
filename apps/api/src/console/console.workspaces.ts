@@ -14,6 +14,7 @@ import {
   type PlanInput,
   type SubscriptionImpact,
   type SubscriptionInput,
+  type Person,
   type WorkspaceCreate,
   type WorkspaceCreated,
   type WorkspaceDetail,
@@ -33,11 +34,21 @@ import {
 } from '@s360/db';
 import { randomBytes } from 'node:crypto';
 import { and, asc, count, desc, eq, ilike, isNull, or, sql } from 'drizzle-orm';
-import { newToken } from '../accounts/accounts.service.js';
+import { newToken } from '../accounts/links.js';
 import { AuthService } from '../auth/auth.service.js';
 import { problem } from '../common/problem.js';
 import { CONSOLE_DB } from '../db/db.module.js';
-import { inDays, isTaken, on, record, tellWorkspace, today, type ConsoleContext } from './console.common.js';
+import {
+  inDays,
+  isTaken,
+  on,
+  readSetting,
+  record,
+  subscriptionsOn,
+  tellWorkspace,
+  today,
+  type ConsoleContext,
+} from './console.common.js';
 import { ConsoleMail, queueInvitation } from './console.mail.js';
 
 const FIRST_LINK_HOURS = 72;
@@ -96,7 +107,7 @@ export class ConsoleWorkspaces {
       })
       .from(tenants)
       .leftJoin(people, eq(people.tenantId, tenants.id))
-      .leftJoin(subscriptions, eq(subscriptions.tenantId, tenants.id))
+      .leftJoin(subscriptions, and(eq(subscriptions.tenantId, tenants.id), subscriptionsOn))
       .leftJoin(plans, eq(plans.id, subscriptions.planId))
       .where(only ? eq(tenants.id, only) : undefined)
       .orderBy(asc(sql`lower(${tenants.name})`), asc(tenants.id));
@@ -122,7 +133,7 @@ export class ConsoleWorkspaces {
     const rows = await this.db
       .select()
       .from(subscriptions)
-      .where(only ? eq(subscriptions.tenantId, only) : undefined);
+      .where(and(subscriptionsOn, only ? eq(subscriptions.tenantId, only) : undefined));
     return new Map(rows.map((s) => [s.tenantId, toInput(s)]));
   }
 
@@ -133,7 +144,10 @@ export class ConsoleWorkspaces {
   async detail(id: string, seesPeople: boolean, seesHistory: boolean): Promise<WorkspaceDetail> {
     const [w] = await this.list(id);
     if (!w) throw problem.notFound('Workspace not found');
-    const [s] = await this.db.select().from(subscriptions).where(eq(subscriptions.tenantId, id));
+    const [s] = await this.db
+      .select()
+      .from(subscriptions)
+      .where(and(eq(subscriptions.tenantId, id), subscriptionsOn));
     const [p] = s?.planId ? await this.db.select().from(plans).where(eq(plans.id, s.planId)) : [];
     const settings = toInput(s);
     return {
@@ -150,16 +164,26 @@ export class ConsoleWorkspaces {
     };
   }
 
-  /** `trial`: what it starts with instead of the plan as it is, and where it came from. */
+  /** A workspace gets a plan only while plans count. */
+  private async needsSubscriptions(tx: Db | Tx) {
+    if (!(await readSetting(tx, 'subscriptions')).on)
+      throw problem.conflict('subscriptions_off', 'Subscriptions are switched off: Samp360 DIY is free for everybody');
+  }
+
+  /**
+   * `visitor`: somebody who registered by themselves, where, and what they start with instead of the plan as it is. Their
+   * address is confirmed. With `identity` their Sampledge account opens the workspace, and there is no password.
+   */
   async create(
     a: ConsoleContext,
     b: WorkspaceCreate,
-    trial?: { subscription: SubscriptionInput; source: string },
+    visitor?: { source: string; subscription?: SubscriptionInput; identity?: Person },
   ): Promise<WorkspaceCreated> {
     // Nobody knows this password: the person chooses their own with the link.
     const passwordHash = await AuthService.hashPassword(randomBytes(32).toString('base64'));
     const made = await this.db
       .transaction(async (tx) => {
+        if (b.planId) await this.needsSubscriptions(tx);
         const plan = b.planId ? await this.plan(tx, b.planId) : null;
         // Written out, because this role may fill in only these columns.
         const t = await tx.execute<{ id: string }>(
@@ -167,13 +191,18 @@ export class ConsoleWorkspaces {
         );
         const id = t.rows[0]!.id;
         const u = await tx.execute<{ id: string }>(
-          sql`insert into users (tenant_id, email, name, roles, password_hash) values (${id}, ${b.adminEmail}, ${b.adminName}, array['tenant_admin'], ${passwordHash}) returning id`,
+          sql`insert into users (tenant_id, email, name, roles, password_hash, own_password, email_confirmed_at) values (${id}, ${b.adminEmail}, ${b.adminName}, array['tenant_admin'], ${passwordHash}, false, ${visitor ? sql`now()` : null}) returning id`,
         );
+        const who = visitor?.identity;
+        if (who)
+          await tx.execute(
+            sql`insert into user_identities (tenant_id, user_id, issuer, sub) values (${id}, ${u.rows[0]!.id}, ${who.issuer}, ${who.sub})`,
+          );
         if (plan)
           await tx.insert(subscriptions).values({
             tenantId: id,
             planId: plan.id,
-            ...(trial?.subscription ?? {
+            ...(visitor?.subscription ?? {
               startsOn: today(),
               trialEndsOn: plan.trialDays ? inDays(plan.trialDays) : null,
             }),
@@ -184,13 +213,13 @@ export class ConsoleWorkspaces {
           action: 'workspace.created',
           workspaceId: id,
           target: b.name,
-          after: { slug: b.slug, name: b.name, admin: b.adminEmail, plan: plan?.name ?? null, source: trial?.source },
+          after: { slug: b.slug, name: b.name, admin: b.adminEmail, plan: plan?.name, source: visitor?.source },
         });
         await tellWorkspace(tx, a, id, {
           action: 'tenant.provisioned',
           targetType: 'tenant',
           targetId: id,
-          details: { slug: b.slug, firstAdmin: b.adminEmail, via: trial ? 'free trial' : 'console' },
+          details: { slug: b.slug, firstAdmin: b.adminEmail, via: visitor ? 'registration' : 'console' },
         });
         return { id, link, invitation };
       })
@@ -291,6 +320,7 @@ export class ConsoleWorkspaces {
 
   /** What a change would do. Reads only. */
   async impact(id: string, next: SubscriptionInput): Promise<SubscriptionImpact> {
+    await this.needsSubscriptions(this.db);
     const [w] = await this.list(id);
     if (!w) throw problem.notFound('Workspace not found');
     const [s] = await this.db.select().from(subscriptions).where(eq(subscriptions.tenantId, id));
@@ -322,6 +352,7 @@ export class ConsoleWorkspaces {
 
   setSubscription(a: ConsoleContext, id: string, next: SubscriptionInput) {
     return this.db.transaction(async (tx) => {
+      await this.needsSubscriptions(tx);
       const t = await this.workspace(tx, id);
       const [s] = await tx.select().from(subscriptions).where(eq(subscriptions.tenantId, id));
       const before = toInput(s);
@@ -370,8 +401,8 @@ export class ConsoleWorkspaces {
       .from(plans)
       .leftJoin(subscriptions, eq(subscriptions.planId, plans.id))
       .groupBy(plans.id)
-      .orderBy(asc(plans.status), asc(plans.monthlyPrice), asc(plans.name));
-    return rows.map(({ p, n }) => ({
+      .orderBy(asc(plans.status), asc(plans.position), asc(plans.monthlyPrice), asc(plans.name));
+    return rows.map(({ p: { position: _, ...p }, n }) => ({
       ...p,
       status: p.status as Plan['status'],
       features: p.features as FeatureKey[],
@@ -386,7 +417,10 @@ export class ConsoleWorkspaces {
   createPlan(a: ConsoleContext, b: PlanInput) {
     return this.db
       .transaction(async (tx) => {
-        const [p] = await tx.insert(plans).values(b).returning({ id: plans.id });
+        const [p] = await tx
+          .insert(plans)
+          .values({ ...b, position: sql`(select coalesce(max(position), 0) + 1 from plans)` })
+          .returning({ id: plans.id });
         await record(tx, a, { action: 'plan.created', target: b.name, after: b });
         return { id: p!.id };
       })
@@ -398,7 +432,7 @@ export class ConsoleWorkspaces {
         const [p] = await tx.select().from(plans).where(eq(plans.id, id)).for('update');
         if (!p) throw problem.notFound('Plan not found');
         await tx.update(plans).set(b).where(eq(plans.id, id));
-        const { id: _, createdAt: __, status: ___, ...before } = p;
+        const { id: _, createdAt: __, status: ___, position: ____, ...before } = p;
         await record(tx, a, { action: 'plan.changed', target: b.name, before, after: b });
         return { id };
       })
@@ -419,13 +453,32 @@ export class ConsoleWorkspaces {
     });
   }
 
+  /** As the websites show them. Every plan has to be named, so that nobody orders a list that has just changed. */
+  orderPlans(a: ConsoleContext, ids: string[]) {
+    return this.db.transaction(async (tx) => {
+      const all = await tx.select({ id: plans.id, name: plans.name }).from(plans).for('update');
+      if (ids.length !== all.length || !all.every((p) => ids.includes(p.id)))
+        throw problem.conflict('changed_meanwhile', 'The plans have changed. Look at them again.');
+      for (const [i, id] of ids.entries())
+        await tx
+          .update(plans)
+          .set({ position: i + 1 })
+          .where(eq(plans.id, id));
+      await record(tx, a, {
+        action: 'plan.order_changed',
+        target: 'Plans',
+        after: { order: ids.map((id) => all.find((p) => p.id === id)!.name) },
+      });
+    });
+  }
+
   /** Every feature, whether it is on at all, and how many workspaces can use it right now. */
   async features() {
     const off = await this.platformOff(this.db);
     const rows = await this.db
       .select({ planFeatures: plans.features, on: subscriptions.featuresOn, off: subscriptions.featuresOff })
       .from(tenants)
-      .leftJoin(subscriptions, eq(subscriptions.tenantId, tenants.id))
+      .leftJoin(subscriptions, and(eq(subscriptions.tenantId, tenants.id), subscriptionsOn))
       .leftJoin(plans, eq(plans.id, subscriptions.planId));
     const without = rows.map((r) =>
       featuresOffFor({

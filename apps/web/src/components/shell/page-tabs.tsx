@@ -4,6 +4,7 @@ import { usePathname } from 'next/navigation';
 import { useEffect, useRef } from 'react';
 import { cn } from '@/lib/cn';
 import { mayOpen, moduleForPath, PAGE_TABS, pagesUnder } from '@/lib/modules';
+import { usePrices } from '../prices/use-prices';
 import { useSession } from '../session';
 
 /** Links that look like tabs: each one is a page with its own address. */
@@ -50,7 +51,9 @@ export function PageTabs() {
   const mod = moduleForPath(path);
   const pages =
     mod && mod.href === path && path !== '/settings' && mod.under !== 'topbar' ? pagesUnder(mod.under ?? mod.key) : [];
-  const open = pages.filter((m) => mayOpen(m, me));
+  // Nobody could answer while the Console is off, so the page is offered only while it is on.
+  const prices = usePrices(pages.some((m) => m.key === 'prices'));
+  const open = pages.filter((m) => mayOpen(m, me) && (m.key !== 'prices' || m.href === path || prices.data?.open));
   // Settings has more pages than fit beside each other: the open one is brought into view.
   useEffect(() => {
     const el = box.current;

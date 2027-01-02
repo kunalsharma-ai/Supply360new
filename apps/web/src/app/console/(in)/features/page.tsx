@@ -1,7 +1,7 @@
 'use client';
 import type { FeatureKey } from '@s360/contracts';
 import { useState } from 'react';
-import { useAct, useConsole, useMay } from '@/components/console/session';
+import { useAct, useConsole, useMay, useSubscriptions } from '@/components/console/session';
 import { Top } from '@/components/console/shell';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -23,6 +23,7 @@ interface Row {
 export default function Features() {
   const q = useConsole<{ items: Row[] }>('/features');
   const may = useMay('features.manage');
+  const subscriptions = useSubscriptions();
   const [off, setOff] = useState<Row | null>(null);
   const act = useAct(() => setOff(null));
   const set = (f: Row, on: boolean) =>
@@ -34,7 +35,13 @@ export default function Features() {
     });
   return (
     <>
-      <Top say="Plans decide who gets which feature. The switch here turns one off for everybody at once, whatever the plan." />
+      <Top
+        say={
+          subscriptions
+            ? 'Plans decide who gets which feature. The switch here turns one off for everybody at once, whatever the plan.'
+            : 'Every workspace has every feature. The switch here turns one off for everybody at once.'
+        }
+      />
       {q.error ? (
         <ErrorState error={q.error} />
       ) : !q.data ? (
@@ -49,7 +56,7 @@ export default function Features() {
                 <div className="min-w-0 flex-1 basis-64">
                   <h2 className="text-lg font-bold">{f.name}</h2>
                   <p className="text-sm text-muted">{f.about}</p>
-                  {f.plans.length > 0 && (
+                  {subscriptions && f.plans.length > 0 && (
                     <p className="mt-2 flex flex-wrap gap-1.5">
                       {f.plans.map((p) => (
                         <Badge key={p}>{p}</Badge>

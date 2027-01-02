@@ -206,10 +206,13 @@ const PAGES: Record<string, () => React.ReactNode> = {
             title: 'What you need to sign in',
             text: ['The first time takes about as long as reading this. After that, it is one code.'],
             list: [
-              ['Your workspace', 'The short name your company uses. A colleague who signs in already knows it.'],
               [
                 'Your work e-mail and password',
                 'Forgot the password? The sign-in page sends you a link that works once, for 30 minutes.',
+              ],
+              [
+                'Your workspace',
+                'Only if the page asks for it: the short name your company uses. A colleague who signs in already knows it.',
               ],
               [
                 'Your phone',
@@ -221,7 +224,7 @@ const PAGES: Record<string, () => React.ReactNode> = {
             title: 'What happens when you ask for access',
             text: [
               'You write to us through the [contact form](/contact). We ask what kind of studies you run, show you the tool, and create a workspace for your team. You then invite your colleagues yourself and give each of them a role.',
-              'There is no price list on this website yet. We answer with what fits your projects, in writing, before you decide anything.',
+              'What a project costs, we tell you in writing before you decide to launch it.',
             ],
           },
         ]}

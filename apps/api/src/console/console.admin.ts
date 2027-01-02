@@ -6,6 +6,7 @@ import {
   type ConsoleAdminCreate,
   type ConsoleAdminUpdate,
   type ConsoleEnquiry,
+  type ConsoleMe,
   type ConsoleOverview,
   type ConsoleRole,
   type ConsoleSettings,
@@ -18,6 +19,7 @@ import { problem } from '../common/problem.js';
 import { CONSOLE_DB } from '../db/db.module.js';
 import { inDays, isTaken, newSecret, on, readSetting, record, today, type ConsoleContext } from './console.common.js';
 import { ConsoleMail } from './console.mail.js';
+import { ConsolePrices } from './console.prices.js';
 import { ConsoleTickets } from './console.tickets.js';
 import { ConsoleWorkspaces } from './console.workspaces.js';
 
@@ -31,9 +33,15 @@ export class ConsoleAdminService {
     private readonly mail: ConsoleMail,
     private readonly workspaces: ConsoleWorkspaces,
     private readonly tickets: ConsoleTickets,
+    private readonly prices: ConsolePrices,
   ) {}
   private get db() {
     return on(this.maybe);
+  }
+
+  async me(a: ConsoleContext): Promise<ConsoleMe> {
+    const { on: subscriptions } = await readSetting(this.db, 'subscriptions');
+    return { id: a.id, email: a.email, name: a.name, role: a.role, permissions: a.permissions, subscriptions };
   }
 
   // ───────────────────────────── admins ─────────────────────────────
@@ -223,11 +231,12 @@ export class ConsoleAdminService {
   // ───────────────────────────── the first page ─────────────────────────────
 
   async overview(): Promise<ConsoleOverview> {
-    const [list, tickets, { enquiriesNew }, { endingSoonDays }] = await Promise.all([
+    const [list, tickets, { enquiriesNew }, { on: subscribed, endingSoonDays }, prices] = await Promise.all([
       this.workspaces.list(),
       this.tickets.counts(),
       this.newEnquiries(),
-      readSetting(this.db, 'workspaces'),
+      readSetting(this.db, 'subscriptions'),
+      this.prices.counts(),
     ]);
     const from = today();
     const until = inDays(endingSoonDays);
@@ -254,8 +263,17 @@ export class ConsoleAdminService {
       users: list.reduce((n, w) => n + w.activeUsers, 0),
       tickets: { open: tickets.open, resolved: tickets.resolved },
       enquiriesNew,
+      prices,
+      subscriptions: subscribed,
       newWorkspaces: months.map((month) => ({ month, n: list.filter((w) => w.createdAt.startsWith(month)).length })),
       attention: [
+        ...say(prices.asked, 'project waits for a price', 'projects wait for a price', '/console/prices'),
+        ...say(
+          prices.confirmed,
+          'confirmed project to launch',
+          'confirmed projects to launch',
+          '/console/prices?show=confirmed',
+        ),
         ...say(tickets.fresh, 'ticket waits for the team', 'tickets wait for the team', '/console/tickets'),
         ...say(enquiriesNew, 'new enquiry from the website', 'new enquiries from the website', '/console/enquiries'),
         ...say(

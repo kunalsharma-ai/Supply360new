@@ -42,10 +42,10 @@ export default function Overview() {
         />
         <Num label="Active people" value={d.users} hint="in all workspaces" href="/console/people" />
         <Num
-          label="On trial"
-          value={w.trial}
-          hint={w.endingSoon ? `${w.endingSoon} subscriptions end soon` : 'Nothing ends soon'}
-          href="/console/workspaces?show=trial"
+          label="Waiting for a price"
+          value={d.prices.asked}
+          hint={d.prices.confirmed ? `${d.prices.confirmed} confirmed, to be launched` : 'Nothing waits to be launched'}
+          href="/console/prices?show=asked"
         />
         <Num
           label="Open tickets"
@@ -53,6 +53,14 @@ export default function Overview() {
           hint={`${d.tickets.resolved} settled so far`}
           href="/console/tickets"
         />
+        {d.subscriptions && (
+          <Num
+            label="On trial"
+            value={w.trial}
+            hint={w.endingSoon ? `${w.endingSoon} subscriptions end soon` : 'Nothing ends soon'}
+            href="/console/workspaces?show=trial"
+          />
+        )}
       </div>
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)]">
         <Card>

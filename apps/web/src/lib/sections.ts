@@ -29,6 +29,7 @@ const SECTION: Record<string, Section> = {
   reports: 'reports',
   settings: 'settings',
   help: 'help',
+  account: 'settings',
 };
 /** Pages whose picture differs from that of their section. */
 const ART: Record<string, ArtName> = {

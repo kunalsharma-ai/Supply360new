@@ -6,6 +6,7 @@ import {
   Bot,
   ChevronRight,
   CircleHelp,
+  CircleUserRound,
   Download,
   LifeBuoy,
   LogOut,
@@ -283,6 +284,11 @@ function Account({ onLook, onHow, onSignOut }: { onLook: () => void; onHow: () =
             </p>
           </div>
           <div className="mt-1.5">
+            <DropdownMenu.Item className={row} asChild>
+              <Link href="/account">
+                <CircleUserRound /> Your account
+              </Link>
+            </DropdownMenu.Item>
             <DropdownMenu.Item className={row} onSelect={onLook}>
               <Palette /> Colours and style
             </DropdownMenu.Item>

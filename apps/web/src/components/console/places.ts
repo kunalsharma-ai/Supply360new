@@ -1,11 +1,13 @@
 import type { ConsolePermission } from '@s360/contracts';
 import {
+  BadgeIndianRupee,
   Blocks,
   Building2,
   Gauge,
   Inbox,
   Layers,
   LifeBuoy,
+  LogIn,
   Mail,
   ScrollText,
   Settings,
@@ -42,7 +44,7 @@ export const PLACES: ConsolePlace[] = [
     icon: Building2,
     section: 'projects',
     permission: 'workspaces.read',
-    say: 'Every client organisation, with its plan and its people.',
+    say: 'Every client organisation, with its people.',
   },
   {
     href: '/console/people',
@@ -52,6 +54,15 @@ export const PLACES: ConsolePlace[] = [
     section: 'people',
     permission: 'users.read',
     say: 'Everybody who can sign in to a workspace.',
+  },
+  {
+    href: '/console/prices',
+    name: 'Prices',
+    group: 'Clients',
+    icon: BadgeIndianRupee,
+    section: 'projects',
+    permission: 'prices.read',
+    say: 'Clients describe a project and ask what it costs. You send each price, and they decide about the launch.',
   },
   {
     href: '/console/plans',
@@ -69,7 +80,7 @@ export const PLACES: ConsolePlace[] = [
     icon: Blocks,
     section: 'automation',
     permission: 'plans.read',
-    say: 'The parts of Samp360 DIY that plans switch on and off.',
+    say: 'The parts of Samp360 DIY that can be switched on and off.',
   },
   {
     href: '/console/tickets',
@@ -108,13 +119,22 @@ export const PLACES: ConsolePlace[] = [
     say: 'The mail server, and the mails that go out by themselves.',
   },
   {
+    href: '/console/client-sign-in',
+    name: 'Client sign-in',
+    group: 'Console',
+    icon: LogIn,
+    section: 'settings',
+    permission: 'settings.manage',
+    say: 'One Sampledge account for all applications. Direct sign-in with a password keeps working.',
+  },
+  {
     href: '/console/settings',
     name: 'Settings',
     group: 'Console',
     icon: Settings,
     section: 'settings',
     permission: 'settings.manage',
-    say: 'Workspaces, support, sign-in rules and free trials.',
+    say: 'Accounts, subscriptions, support and the rules for signing in here.',
   },
   {
     href: '/console/log',

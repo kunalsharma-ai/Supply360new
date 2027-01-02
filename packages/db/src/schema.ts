@@ -10,6 +10,7 @@ import {
   numeric,
   pgEnum,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   uniqueIndex,
@@ -66,6 +67,10 @@ export const users = pgTable(
     lastSignInAt: timestamp('last_sign_in_at', { withTimezone: true }),
     /** How the app looks for this person (contracts: Look). Null follows the workspace. */
     look: jsonb('look'),
+    /** When somebody showed that the address is theirs, where the app knows it. */
+    emailConfirmedAt: timestamp('email_confirmed_at', { withTimezone: true }),
+    /** False until the person has chosen a password: then the hash is of a random one that nobody knows. */
+    ownPassword: boolean('own_password').notNull().default(true),
     createdAt: createdAt(),
   },
   (t) => [uniqueIndex('users_tenant_email').on(t.tenantId, t.email), index('users_tenant').on(t.tenantId)],
@@ -85,6 +90,10 @@ export const sessions = pgTable(
     revokedAt: timestamp('revoked_at', { withTimezone: true }),
     userAgent: text('user_agent'),
     ip: text('ip'),
+    /** The session at the identity server it came from, so that it ends with it. */
+    oidcSid: text('oidc_sid'),
+    /** The sealed ID token, needed to sign out there as well. */
+    oidcIdToken: text('oidc_id_token'),
     createdAt: createdAt(),
   },
   (t) => [index('sessions_user').on(t.tenantId, t.userId)],
@@ -1363,6 +1372,9 @@ export const accessRequests = pgTable(
     /** SHA-256 of the token mailed to the address, where the workspace sends mail. */
     verifyHash: text('verify_hash'),
     emailVerifiedAt: timestamp('email_verified_at', { withTimezone: true }),
+    /** Who it is at the OIDC server, for a request that came from there. Then there is no password. */
+    oidcIssuer: text('oidc_issuer'),
+    oidcSub: text('oidc_sub'),
     /** pending | approved | declined */
     status: text('status').notNull().default('pending'),
     decidedBy: uuid('decided_by'),
@@ -1530,6 +1542,12 @@ export const plans = pgTable('plans', {
   userLimit: integer('user_limit'),
   /** contracts FEATURES */
   features: text('features').array().notNull(),
+  /** For the websites: shown in place of a price, selling points, whether it is shown at all, and where. */
+  priceText: text('price_text').notNull().default(''),
+  points: text('points').array().notNull().default([]),
+  public: boolean('public').notNull().default(false),
+  highlighted: boolean('highlighted').notNull().default(false),
+  position: integer('position').notNull().default(0),
   createdAt: createdAt(),
 });
 
@@ -1722,3 +1740,103 @@ export const masterRequestIds = pgTable('master_request_ids', {
   jti: text('jti').primaryKey(),
   expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
 });
+
+/** Who an account is at the OIDC server of Samp360 DIY: issuer and subject, never just an e-mail address. */
+export const userIdentities = pgTable(
+  'user_identities',
+  {
+    id: id(),
+    tenantId: tenantId(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    issuer: text('issuer').notNull(),
+    sub: text('sub').notNull(),
+    /** Suspended everywhere by the Master Console. Lifting it leaves the account's own status alone. */
+    blocked: boolean('blocked').notNull().default(false),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex('user_identities_person').on(t.tenantId, t.issuer, t.sub),
+    uniqueIndex('user_identities_user').on(t.userId),
+    index('user_identities_sub').on(t.issuer, t.sub),
+  ],
+);
+
+/** A sign-in through the OIDC server that is under way, for ten minutes at most. */
+export const oidcAttempts = pgTable('oidc_attempts', {
+  id: id(),
+  /** SHA-256 of the cookie of the browser that started it. */
+  browserHash: text('browser_hash').notNull().unique(),
+  state: text('state').notNull(),
+  nonce: text('nonce').notNull(),
+  verifier: text('verifier').notNull(),
+  button: text('button'),
+  /** enter: sign in; link: connect it to the account that is signed in already. */
+  purpose: text('purpose').notNull().default('enter'),
+  /** A page of this app to go to afterwards. */
+  returnTo: text('return_to'),
+  /** Set once the OIDC server has confirmed who it is: contracts OidcPerson. */
+  identity: jsonb('identity'),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+});
+/** How sign-ins through the OIDC server ended, for the Console. Kept for 30 days. */
+export const oidcSignIns = pgTable(
+  'oidc_sign_ins',
+  {
+    id: id(),
+    at: timestamp('at', { withTimezone: true }).notNull().defaultNow(),
+    email: text('email'),
+    button: text('button'),
+    result: text('result').notNull(),
+    detail: text('detail'),
+  },
+  (t) => [index('oidc_sign_ins_at').on(t.at.desc().nullsFirst())],
+);
+
+/** The last word of the Master Console on a person, kept also before any account is linked. */
+export const identityStates = pgTable(
+  'identity_states',
+  {
+    issuer: text('issuer').notNull(),
+    sub: text('sub').notNull(),
+    active: boolean('active').notNull(),
+    /** When it was said there. An older message changes nothing. */
+    at: timestamp('at', { withTimezone: true }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.issuer, t.sub] })],
+);
+
+/** A client asks what a project would cost; the Samp360 DIY team answers; the client confirms or declines the launch. */
+export const priceRequests = pgTable(
+  'price_requests',
+  {
+    id: id(),
+    tenantId: tenantId(),
+    number: integer('number').generatedAlwaysAsIdentity({ startWith: 1001 }).unique(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'restrict' }),
+    title: text('title').notNull(),
+    details: text('details').notNull(),
+    countries: text('countries').array().notNull(),
+    completes: integer('completes').notNull(),
+    minutes: integer('minutes').notNull(),
+    neededBy: date('needed_by', { mode: 'string' }),
+    /** contracts PRICE_STATES */
+    status: text('status').notNull().default('asked'),
+    price: numeric('price', { precision: 14, scale: 2, mode: 'number' }),
+    currency: text('currency'),
+    /** What the team wrote with the price, or why it cannot offer one. */
+    teamNote: text('team_note'),
+    validUntil: date('valid_until', { mode: 'string' }),
+    pricedAt: timestamp('priced_at', { withTimezone: true }),
+    /** What the client wrote when deciding. */
+    clientNote: text('client_note'),
+    decidedBy: text('decided_by'),
+    decidedAt: timestamp('decided_at', { withTimezone: true }),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+    createdAt: createdAt(),
+  },
+  (t) => [index('price_requests_updated').on(t.tenantId, t.updatedAt.desc().nullsFirst())],
+);

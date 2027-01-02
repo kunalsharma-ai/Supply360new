@@ -7,7 +7,7 @@ import { useState, type FormEvent } from 'react';
 import { LogLines } from '@/components/console/log-lines';
 import { featureName, Num, OnBadge, ReasonDialog, SubBadge } from '@/components/console/parts';
 import { PeopleTable } from '@/components/console/people-table';
-import { useAct, useConsole, useMay } from '@/components/console/session';
+import { useAct, useConsole, useMay, useSubscriptions } from '@/components/console/session';
 import { Top } from '@/components/console/shell';
 import { SubscriptionForm } from '@/components/console/subscription-form';
 import { Button } from '@/components/ui/button';
@@ -41,6 +41,7 @@ export default function WorkspacePage() {
   const may = useMay('workspaces.manage');
   const seesPeople = useMay('users.read');
   const seesLog = useMay('audit.read');
+  const subscriptions = useSubscriptions();
   const [tab, setTab] = useState<'plan' | 'people' | 'log'>('plan');
   const [open, setOpen] = useState<'status' | 'rename' | null>(null);
   const act = useAct(() => setOpen(null));
@@ -73,7 +74,8 @@ export default function WorkspacePage() {
         above={back}
         say={
           <span className="flex flex-wrap items-center gap-2">
-            <OnBadge s={w.status} /> <SubBadge s={w.subscription} /> Signs in as {w.slug}, since {fmtDate(w.createdAt)}
+            <OnBadge s={w.status} /> {subscriptions && <SubBadge s={w.subscription} />} Signs in as {w.slug}, since{' '}
+            {fmtDate(w.createdAt)}
           </span>
         }
         actions={
@@ -103,7 +105,7 @@ export default function WorkspacePage() {
         <Num
           label="Active people"
           value={w.activeUsers}
-          hint={w.userLimit ? `of ${w.userLimit} allowed` : 'No limit'}
+          hint={subscriptions ? (w.userLimit ? `of ${w.userLimit} allowed` : 'No limit') : undefined}
         />
         <Num
           label="Features on"
@@ -116,18 +118,30 @@ export default function WorkspacePage() {
         value={tab}
         onChange={setTab}
         items={[
-          { key: 'plan', label: 'Plan and limits' },
-          ...(seesPeople ? [{ key: 'people' as const, label: 'People', extra: <span className="ml-1.5 opacity-75">{w.users.length}</span> }] : []),
+          { key: 'plan', label: subscriptions ? 'Plan and limits' : 'Features' },
+          ...(seesPeople
+            ? [
+                {
+                  key: 'people' as const,
+                  label: 'People',
+                  extra: <span className="ml-1.5 opacity-75">{w.users.length}</span>,
+                },
+              ]
+            : []),
           ...(seesLog ? [{ key: 'log' as const, label: 'History' }] : []),
         ]}
       />
       {tab === 'plan' && (
         <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
-          <SubscriptionForm key={JSON.stringify(w.settings)} w={w} readOnly={!may} />
+          {subscriptions && <SubscriptionForm key={JSON.stringify(w.settings)} w={w} readOnly={!may} />}
           <Card>
             <CardHeader
               title="What the workspace can use"
-              description="From the plan, the exceptions and the Features page"
+              description={
+                subscriptions
+                  ? 'From the plan, the exceptions and the Features page'
+                  : 'Everything, except what the Features page switches off for everybody'
+              }
             />
             <CardBody>
               <ul className="space-y-2.5">

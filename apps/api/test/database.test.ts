@@ -53,8 +53,8 @@ describe('database', () => {
       select tablename as t, policyname as name, permissive, roles::text from pg_policies
       where schemaname = 'public' and policyname <> 'tenant_isolation' and roles::text <> '{s360_console}' order by 2`);
     expect(rows).toEqual([
+      { t: 'console_settings', name: 'app_reads', permissive: 'PERMISSIVE', roles: '{s360_app}' },
       { t: 'platform_ticket_messages', name: 'no_team_notes', permissive: 'RESTRICTIVE', roles: '{s360_app}' },
-      { t: 'console_settings', name: 'support_contact', permissive: 'PERMISSIVE', roles: '{s360_app}' },
     ]);
     const con = new pg.Client({ connectionString: h.consoleUrl });
     await con.connect();
